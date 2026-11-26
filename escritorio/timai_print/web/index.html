@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timai Print</title>
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="estilo.css?v=6">
+</head>
+<body>
+<header class="barra">
+  <div class="marca"><img src="icono.svg" alt=""><span>Timai Print</span></div>
+  <div id="pildora" class="pildora apagada"><i></i><span>Conectando…</span></div>
+  <div class="barra-acciones">
+    <button class="btn chico manos" id="btn-manos" title="Escuchar siempre: decí «Timai…» y la orden">Manos libres</button>
+    <button class="btn-icono" id="btn-config" title="Configuración" aria-label="Configuración">
+      <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div id="retiro" class="retiro" hidden>
+  <div>
+    <strong id="retiro-texto">Terminó la pieza. ¿La saco?</strong>
+    <small id="retiro-sub"></small>
+  </div>
+  <div class="retiro-botones">
+    <button class="btn primario" data-retiro="si">Sí, sacala</button>
+    <button class="btn" data-retiro="no">No</button>
+    <span class="en-min">en <input id="retiro-min" type="number" min="1" max="1440" value="10"> min
+      <button class="btn" data-retiro="luego">Programar</button></span>
+  </div>
+</div>
+
+<div class="banner-cuenta" id="banner-cuenta" hidden></div>
+<main class="tablero">
+  <section class="tarjeta camara-tarjeta">
+    <div class="tarjeta-cab">
+      <h2>Cámara</h2>
+      <div class="cab-acciones">
+        <button class="btn chico" id="btn-luz">Luz</button>
+        <button class="btn chico" id="btn-camara">Ver en vivo</button>
+      </div>
+    </div>
+    <div class="camara" id="camara">
+      <img id="camara-img" alt="Cámara de la impresora" hidden>
+      <div class="camara-vacia" id="camara-vacia">La cámara está apagada para no gastar red.<br>Tocá «Ver en vivo».</div>
+    </div>
+  </section>
+
+  <section class="tarjeta estado-tarjeta">
+    <div class="tarjeta-cab"><h2>Impresora</h2><span class="etiqueta" id="est-texto">—</span></div>
+    <div class="archivo" id="est-archivo">Sin impresión</div>
+    <div class="etapa" id="est-etapa"></div>
+    <div class="progreso"><div id="est-barra"></div></div>
+    <div class="progreso-datos"><span id="est-pct">0%</span><span id="est-capa"></span><span id="est-resta"></span></div>
+    <div class="temps">
+      <div><small>Boquilla</small><b id="t-boq">—</b></div>
+      <div><small>Cama</small><b id="t-cama">—</b></div>
+      <div><small>Velocidad</small><b id="t-vel">—</b></div>
+    </div>
+    <div class="controles">
+      <button class="btn" id="btn-pausar">Pausar</button>
+      <button class="btn" id="btn-reanudar">Reanudar</button>
+      <button class="btn peligro" id="btn-cancelar">Cancelar</button>
+    </div>
+    <div class="firmware" id="firmware"></div>
+  </section>
+
+  <section class="tarjeta ams-tarjeta">
+    <div class="tarjeta-cab"><h2>Filamentos (AMS)</h2></div>
+    <div class="ams" id="ams"><p class="tenue">Esperando datos de la impresora…</p></div>
+  </section>
+
+  <section class="tarjeta imprimir-tarjeta">
+    <div class="tarjeta-cab"><h2>Imprimir</h2><button class="btn chico" id="btn-archivos">Archivos de la tarjeta</button></div>
+    <label class="zona" id="zona">
+      <input type="file" id="archivo" accept=".3mf">
+      <span><b>Elegí un .3mf laminado</b> o arrastralo acá<br><small>En Bambu Studio: Laminar → «Exportar archivo de placa laminada»</small></span>
+    </label>
+    <div id="analisis" hidden>
+      <div class="fila"><b id="an-nombre"></b></div>
+      <div class="fila">
+        <label>Placa <select id="an-placa"></select></label>
+        <label class="check"><input type="checkbox" id="an-ams" checked> Usar AMS</label>
+      </div>
+      <div id="an-mapeo" class="mapeo"></div>
+      <div class="fila">
+        <button class="btn primario" id="btn-imprimir">Subir e imprimir</button>
+        <button class="btn" id="btn-solo-subir">Solo subir</button>
+      </div>
+      <div class="progreso fino" id="subida" hidden><div id="subida-barra"></div></div>
+    </div>
+    <ul class="lista-archivos" id="lista-archivos" hidden></ul>
+  </section>
+
+  <section class="tarjeta chat-tarjeta">
+    <div class="tarjeta-cab"><h2>Timai</h2><span class="etiqueta" id="cerebro-nombre">comandos</span></div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <form class="chat-entrada" id="chat-form">
+      <button type="button" class="btn mic" id="btn-mic" title="Hablarle a Timai" aria-label="Hablarle a Timai">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <input id="chat-texto" autocomplete="off" placeholder="«¿cómo va?», «buscá un organizador de cables»…">
+      <button class="btn primario">Enviar</button>
+    </form>
+  </section>
+</main>
+
+<dialog id="config">
+  <form method="dialog" class="config">
+    <h2>Configuración</h2>
+
+    <fieldset>
+      <legend>Cuenta (para usarla desde el celular)</legend>
+      <p class="tenue" id="cu-estado">Sin cuenta vinculada.</p>
+      <div id="cu-form">
+        <label>Servidor <input id="cu-url" placeholder="https://timai-print.onrender.com"></label>
+        <label>Email <input id="cu-email" type="email" autocomplete="username"></label>
+        <label>Contraseña <input id="cu-clave" type="password" autocomplete="current-password"></label>
+        <label>Nombre de esta impresora <input id="cu-nombre" placeholder="Mi A1"></label>
+        <div class="fila">
+          <button type="button" class="btn primario" id="cu-entrar">Entrar</button>
+          <button type="button" class="btn" id="cu-crear">Crear cuenta</button>
+        </div>
+      </div>
+      <div class="fila" id="cu-vinculada" hidden>
+        <a class="btn chico" id="cu-abrir-web" target="_blank" rel="noopener">Abrir la app del celular</a>
+        <button type="button" class="btn chico peligro" id="cu-salir">Cerrar sesión en esta PC</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Impresora (modo LAN)</legend>
+      <p class="tenue">En la impresora: Ajustes → <b>WLAN</b> muestra la IP y el <b>código de acceso</b>.
+        Activá «LAN Only» y «LAN Mode Liveview». Si tu firmware lo tiene, activá también «Developer Mode»
+        para que se puedan mandar órdenes (imprimir, pausar).</p>
+      <div class="fila">
+        <button type="button" class="btn" id="btn-buscar">Buscar impresoras en la red</button>
+        <span id="buscar-estado" class="tenue"></span>
+      </div>
+      <ul id="encontradas" class="encontradas"></ul>
+      <label>IP de la impresora <input id="cf-ip" placeholder="192.168.1.50"></label>
+      <label>Número de serie <input id="cf-serie" placeholder="Se completa solo al conectar"></label>
+      <label>Código de acceso <input id="cf-codigo" type="password" autocomplete="off" placeholder="8 caracteres"></label>
+      <small class="tenue" id="cf-codigo-nota"></small>
+    </fieldset>
+
+    <fieldset>
+      <legend>Cerebro</legend>
+      <label class="check"><input type="radio" name="cerebro" value="comandos"> Comandos fijos (sin IA)</label>
+      <label class="check"><input type="radio" name="cerebro" value="timai"> Mi modelo Timai (servidor local)</label>
+      <label class="check"><input type="radio" name="cerebro" value="groq"> Groq (IA en la nube, entiende charla libre)</label>
+      <label>Dirección del servidor Timai <input id="cf-url" placeholder="http://127.0.0.1:11435"></label>
+      <div class="fila"><button type="button" class="btn chico" id="btn-probar-cerebro">Probar</button><span id="cerebro-prueba" class="tenue"></span></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Voz</legend>
+      <label class="check"><input type="radio" name="motor-voz" value="navegador"> Reconocimiento del navegador (gratis, sin clave)</label>
+      <label class="check"><input type="radio" name="motor-voz" value="groq"> Whisper de Groq (entiende mejor; necesita clave)</label>
+      <label class="check"><input type="checkbox" id="cf-hablar"> Que Timai responda hablando</label>
+      <label>Palabra para llamarlo <input id="cf-palabra" placeholder="timai"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Groq (opcional)</legend>
+      <p class="tenue">Creá una clave gratis en <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> y pegala acá. Se guarda cifrada en esta PC.</p>
+      <label>Clave de Groq <input id="cf-groq-clave" type="password" autocomplete="off" placeholder="gsk_…"></label>
+      <small class="tenue" id="cf-groq-nota"></small>
+      <label>Modelo de chat <input id="cf-groq-modelo" placeholder="openai/gpt-oss-120b (si deja de existir, elijo otro solo)"></label>
+      <label>Modelo de voz <input id="cf-groq-voz" placeholder="whisper-large-v3-turbo"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Plugins</legend>
+      <div id="plugins"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Avisos</legend>
+      <label class="check"><input type="checkbox" id="cf-preguntar"> Preguntar «¿la saco?» cuando termina una pieza</label>
+      <button type="button" class="btn chico" id="btn-notif">Permitir notificaciones de Windows</button>
+    </fieldset>
+
+    <div class="fila final">
+      <button type="button" class="btn peligro chico" id="btn-salir">Cerrar Timai Print del todo</button>
+      <span class="espacio"></span>
+      <button value="cancelar" class="btn">Cancelar</button>
+      <button type="button" class="btn primario" id="btn-guardar">Guardar y conectar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="bloqueo" class="bloqueo" hidden>
+  <div class="bloqueo-caja">
+    <img src="icono.svg" alt="" width="56" height="56">
+    <h2 id="bl-titulo">Timai Print</h2>
+    <p id="bl-texto"></p>
+    <pre id="bl-datos" class="datos-pago" hidden></pre>
+    <a id="bl-whatsapp" class="btn whatsapp" target="_blank" rel="noopener" hidden>Enviar comprobante por WhatsApp</a>
+    <button class="btn primario" id="bl-config">Iniciar sesión</button>
+  </div>
+</div>
+
+<div id="avisos" class="avisos" aria-live="polite"></div>
+<script src="voz.js?v=6"></script>
+<script src="app.js?v=6"></script>
+</body>
+</html>

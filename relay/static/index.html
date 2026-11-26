@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Timai Print</title>
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="Tu impresora 3D desde el celular">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Timai Print">
+  <link rel="stylesheet" href="estilo.css?v=1">
+</head>
+<body>
+
+<!-- ============ login ============ -->
+<section id="v-login" class="vista centro" hidden>
+  <div class="caja">
+    <img src="icono.svg" class="logo" alt="">
+    <h1>Timai Print</h1>
+    <p class="tenue">Tu impresora 3D desde el celular.</p>
+    <form id="f-login" class="form">
+      <label>Email <input id="l-email" type="email" autocomplete="username" required></label>
+      <label>Contraseña <input id="l-clave" type="password" autocomplete="current-password" required minlength="6"></label>
+      <button class="btn primario" type="submit">Entrar</button>
+      <button class="btn" type="button" id="b-crear">Crear cuenta nueva</button>
+      <p id="l-error" class="error" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<!-- ============ pago ============ -->
+<section id="v-pago" class="vista centro" hidden>
+  <div class="caja">
+    <img src="icono.svg" class="logo" alt="">
+    <h1>Renová tu suscripción</h1>
+    <p>Timai Print cuesta <b id="p-precio">USD 20</b> por mes. Pagá por transferencia y mandanos el comprobante:</p>
+    <pre id="p-datos" class="datos-pago"></pre>
+    <a id="p-whatsapp" class="btn whatsapp" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a>
+    <p class="tenue">Cuando confirmemos el pago se activa solo. <span id="p-cuenta"></span></p>
+    <button class="btn" id="p-actualizar">Ya me lo activaron, actualizar</button>
+    <button class="btn link" data-salir>Cerrar sesión</button>
+  </div>
+</section>
+
+<!-- ============ principal ============ -->
+<section id="v-app" class="vista" hidden>
+  <header class="barra">
+    <img src="icono.svg" alt="" class="mini-logo">
+    <select id="sel-equipo" aria-label="Impresora"></select>
+    <span id="pildora" class="pildora"><i></i><span>…</span></span>
+    <button class="btn-icono" id="b-menu" aria-label="Menú">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+    </button>
+  </header>
+  <nav id="menu" class="menu" hidden>
+    <button id="m-notif">Activar notificaciones</button>
+    <button id="m-probar">Probar notificación</button>
+    <button id="m-instalar">Instalar en el celular</button>
+    <a id="m-admin" href="/admin" hidden>Panel de administrador</a>
+    <button data-salir>Cerrar sesión</button>
+  </nav>
+
+  <div id="banner-vence" class="banner alerta" hidden></div>
+  <div id="banner-instalar" class="banner" hidden></div>
+
+  <div id="retiro" class="retiro" hidden>
+    <strong id="retiro-texto">Terminó la pieza. ¿La saco?</strong>
+    <small id="retiro-sub"></small>
+    <div class="fila">
+      <button class="btn primario" data-retiro="si">Sí, sacala</button>
+      <button class="btn" data-retiro="no">No</button>
+      <button class="btn" data-retiro="luego">En <input id="retiro-min" type="number" value="10" min="1" max="1440" inputmode="numeric"> min</button>
+    </div>
+  </div>
+
+  <main class="contenido">
+    <div id="sin-equipos" class="tarjeta" hidden>
+      <h2>Conectá tu impresora</h2>
+      <ol>
+        <li>Instalá <b>Timai Print</b> en la PC que está en la misma red que tu impresora.</li>
+        <li>En la app de la PC: ⚙ Configuración → <b>Cuenta</b> → entrá con este mismo email.</li>
+        <li>Listo: la impresora aparece acá sola.</li>
+      </ol>
+    </div>
+
+    <section class="tarjeta" id="t-estado">
+      <div class="cab"><h2 id="e-archivo">—</h2><span class="etiqueta" id="e-texto">—</span></div>
+      <div class="etapa" id="e-etapa"></div>
+      <div class="progreso"><div id="e-barra"></div></div>
+      <div class="datos"><b id="e-pct">0%</b><span id="e-capa"></span><span id="e-resta"></span></div>
+      <div class="temps">
+        <div><small>Boquilla</small><b id="e-boq">—</b></div>
+        <div><small>Cama</small><b id="e-cama">—</b></div>
+        <div><small>Luz</small><button class="btn chico" id="b-luz">—</button></div>
+      </div>
+      <div class="fila">
+        <button class="btn" id="b-pausar">Pausar</button>
+        <button class="btn" id="b-reanudar">Reanudar</button>
+        <button class="btn peligro" id="b-cancelar">Cancelar</button>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="cab"><h2>Cámara</h2><button class="btn chico" id="b-camara">Ver en vivo</button></div>
+      <div class="camara"><img id="cam" alt="Cámara de la impresora" hidden><span id="cam-vacia">Tocá «Ver en vivo».</span></div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="cab"><h2>Filamentos</h2></div>
+      <div id="ams" class="ams"></div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="cab"><h2>Imprimir</h2><button class="btn chico" id="b-archivos">En la tarjeta</button></div>
+      <label class="zona"><input type="file" id="archivo" accept=".3mf"><span><b>Elegí un .gcode.3mf</b><br><small>Laminado en Bambu Studio</small></span></label>
+      <div id="subiendo" class="tenue" hidden></div>
+      <ul id="lista-archivos" class="lista" hidden></ul>
+    </section>
+
+    <section class="tarjeta chat-t">
+      <div class="cab"><h2>Timai</h2></div>
+      <div id="chat" class="chat" aria-live="polite"></div>
+      <form id="f-chat" class="chat-entrada">
+        <button type="button" class="btn mic" id="b-mic" aria-label="Hablar">
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <input id="chat-texto" autocomplete="off" placeholder="¿Cómo va?">
+        <button class="btn primario">Enviar</button>
+      </form>
+    </section>
+  </main>
+</section>
+
+<div id="avisos" class="avisos" aria-live="polite"></div>
+<script src="voz.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

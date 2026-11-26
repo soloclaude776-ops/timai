@@ -1,0 +1,429 @@
+"""Relay de Timai Print.
+
+- La app de escritorio se conecta SALIENDO hacia acá por WebSocket (/ws/equipo): el cliente no toca el router.
+- Los celulares (PWA) se conectan a /ws/app con su sesión y ven sus impresoras en tiempo real.
+- Acá viven las cuentas, el cobro manual, el panel de administrador y las notificaciones push.
+"""
+
+import asyncio
+import json
+import logging
+import secrets
+import time
+from datetime import date
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from . import cuentas, db, push
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("relay")
+ESTATICOS = Path(__file__).resolve().parent.parent / "static"
+VERSION = "0.1.0"
+MAX_ARCHIVO = 60 * 1024 * 1024
+
+
+# ====================================================================== hub en memoria
+class Hub:
+    def __init__(self):
+        self.equipos = {}       # equipo_id -> {"ws", "usuario_id", "nombre", "estado", "camara": set(ws_app)}
+        self.apps = {}          # usuario_id -> set(ws)
+        self.pendientes = {}    # id -> Future
+        self.archivos = {}      # token -> (bytes, vence, equipo_id)
+
+    async def a_apps(self, uid, msg):
+        for ws in list(self.apps.get(uid, ())):
+            try:
+                await ws.send_json(msg)
+            except Exception:
+                self.apps.get(uid, set()).discard(ws)
+
+    def resumen_equipos(self, uid):
+        lista = []
+        for e in cuentas.equipos_de(uid):
+            vivo = self.equipos.get(e["id"])
+            lista.append({"id": e["id"], "nombre": e["nombre"], "conectado": bool(vivo),
+                          "ultimo_contacto": e["ultimo_contacto"], "estado": vivo["estado"] if vivo else None})
+        return lista
+
+    async def mandar_y_esperar(self, equipo_id, msg, timeout=60):
+        vivo = self.equipos.get(equipo_id)
+        if not vivo:
+            return {"ok": False, "texto": "La PC con Timai Print no está conectada. ¿Está prendida y con la app abierta?"}
+        mid = secrets.token_hex(8)
+        fut = asyncio.get_running_loop().create_future()
+        self.pendientes[mid] = fut
+        try:
+            await vivo["ws"].send_json({**msg, "id": mid})
+            return await asyncio.wait_for(fut, timeout)
+        except asyncio.TimeoutError:
+            return {"ok": False, "texto": "La PC no respondió a tiempo."}
+        finally:
+            self.pendientes.pop(mid, None)
+
+    async def camara(self, equipo_id, ws_app, activa):
+        vivo = self.equipos.get(equipo_id)
+        if not vivo:
+            return
+        antes = bool(vivo["camara"])
+        (vivo["camara"].add if activa else vivo["camara"].discard)(ws_app)
+        if antes != bool(vivo["camara"]):
+            await vivo["ws"].send_json({"tipo": "camara", "activa": bool(vivo["camara"])})
+
+
+hub = Hub()
+app = FastAPI(title="Timai Print relay", version=VERSION, docs_url=None, redoc_url=None)
+
+
+# ====================================================================== utilidades
+def _token(req: Request):
+    auth = req.headers.get("authorization", "")
+    return auth[7:] if auth.lower().startswith("bearer ") else req.query_params.get("token", "")
+
+
+def _usuario(req: Request):
+    u = cuentas.usuario_por_sesion(_token(req))
+    if not u:
+        raise HTTPException(401, "Iniciá sesión.")
+    return u
+
+
+def _admin(req: Request):
+    u = _usuario(req)
+    if not u["es_admin"]:
+        raise HTTPException(403, "Solo para el administrador.")
+    return u
+
+
+def _equipo_propio(u, equipo_id):
+    if not any(e["id"] == equipo_id for e in cuentas.equipos_de(u["id"])):
+        raise HTTPException(404, "Esa impresora no es tuya.")
+
+
+def _exigir_pago(u):
+    info = cuentas.estado_cuenta(u)
+    if not info["puede_usar"]:
+        raise HTTPException(402, "Tu suscripción venció. Renovala para seguir usando Timai Print.")
+    return info
+
+
+@app.exception_handler(cuentas.ErrorCuenta)
+async def _error_cuenta(req, e):
+    return JSONResponse({"detail": str(e)}, 400)
+
+
+@app.on_event("startup")
+async def _inicio():
+    db.crear_tablas()
+    push.clave_publica()  # genera las claves VAPID si no existen
+    asyncio.create_task(_tareas_diarias())
+    log.info("Relay listo (base: %s)", db.URL.split("@")[-1])
+
+
+async def _tareas_diarias():
+    """Cada hora: avisa por push a quien le vence el pago en 3 días."""
+    while True:
+        try:
+            if db.ajuste("modo") == "pago":
+                for u in await run_in_threadpool(cuentas.por_vencer_en, 3):
+                    await run_in_threadpool(
+                        push.enviar, u["id"], "Tu suscripción vence en 3 días",
+                        f"Timai Print vence el {u['pagado_hasta']}. Renovala para no quedarte sin control remoto.",
+                        "/?pago=1", "vencimiento")
+                    cuentas.marcar_avisado(u["id"], u["pagado_hasta"])
+                    for ws_eq in [v["ws"] for v in hub.equipos.values() if v["usuario_id"] == u["id"]]:
+                        await ws_eq.send_json({"tipo": "cuenta", "cuenta": cuentas.estado_cuenta(u)})
+            ahora = time.time()
+            for t, (_, vence, _) in list(hub.archivos.items()):
+                if vence < ahora:
+                    hub.archivos.pop(t, None)
+        except Exception:
+            log.exception("Falló la tarea periódica")
+        await asyncio.sleep(3600)
+
+
+# ====================================================================== cuentas
+@app.get("/api/salud")
+def salud():
+    return {"ok": True, "version": VERSION, "equipos_conectados": len(hub.equipos)}
+
+
+@app.post("/api/registro")
+async def registro(req: Request):
+    d = await req.json()
+    uid = await run_in_threadpool(cuentas.registrar, d.get("email"), d.get("clave"))
+    token = cuentas.crear_sesion(uid)
+    return {"token": token, "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
+
+
+@app.post("/api/login")
+async def login(req: Request):
+    d = await req.json()
+    uid = await run_in_threadpool(cuentas.login, d.get("email"), d.get("clave"))
+    return {"token": cuentas.crear_sesion(uid), "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
+
+
+@app.post("/api/logout")
+def logout(req: Request):
+    cuentas.cerrar_sesion(_token(req))
+    return {"ok": True}
+
+
+@app.get("/api/cuenta")
+def cuenta(req: Request):
+    u = _usuario(req)
+    return {"cuenta": cuentas.estado_cuenta(u), "equipos": hub.resumen_equipos(u["id"]),
+            "vapid": push.clave_publica()}
+
+
+# ====================================================================== equipos
+@app.post("/api/equipos/vincular")
+async def vincular(req: Request):
+    """La app de escritorio manda email + contraseña una sola vez y recibe su token de equipo."""
+    d = await req.json()
+    if d.get("crear"):
+        uid = await run_in_threadpool(cuentas.registrar, d.get("email"), d.get("clave"))
+    else:
+        uid = await run_in_threadpool(cuentas.login, d.get("email"), d.get("clave"))
+    eid, token = cuentas.vincular_equipo(uid, d.get("nombre") or "Mi impresora")
+    return {"equipo_id": eid, "token": token, "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
+
+
+@app.delete("/api/equipos/{eid}")
+def desvincular(eid: int, req: Request):
+    u = _usuario(req)
+    cuentas.borrar_equipo(u["id"], eid)
+    return {"ok": True}
+
+
+@app.post("/api/equipos/{eid}/archivo")
+async def subir_archivo(eid: int, req: Request, nombre: str, placa: int = 1, usar_ams: bool = True,
+                        forzar: bool = False):
+    """El celular sube un .3mf; la PC lo baja de acá y lo manda a la impresora."""
+    u = _usuario(req)
+    _equipo_propio(u, eid)
+    _exigir_pago(u)
+    datos = await req.body()
+    if len(datos) > MAX_ARCHIVO:
+        raise HTTPException(413, "El archivo es muy grande (máximo 60 MB).")
+    token = secrets.token_urlsafe(24)
+    hub.archivos[token] = (datos, time.time() + 900, eid)
+    return await hub.mandar_y_esperar(eid, {"tipo": "archivo", "url": f"/api/archivos/{token}", "nombre": nombre,
+                                            "placa": placa, "usar_ams": usar_ams, "forzar": forzar}, timeout=300)
+
+
+@app.get("/api/archivos/{token}")
+def bajar_archivo(token: str, req: Request):
+    eq = cuentas.equipo_por_token(_token(req))
+    item = hub.archivos.get(token)
+    if not eq or not item or item[2] != eq["id"]:
+        raise HTTPException(404, "No existe")
+    hub.archivos.pop(token, None)
+    return Response(item[0], media_type="application/octet-stream")
+
+
+# ====================================================================== push
+@app.post("/api/push/suscribir")
+async def push_suscribir(req: Request):
+    u = _usuario(req)
+    push.suscribir(u["id"], await req.json())
+    return {"ok": True}
+
+
+@app.post("/api/push/probar")
+def push_probar(req: Request):
+    u = _usuario(req)
+    n = push.enviar(u["id"], "Timai Print", "¡Las notificaciones funcionan! 🎉", "/", "prueba")
+    return {"ok": n > 0, "enviados": n}
+
+
+# ====================================================================== administrador
+@app.get("/api/admin")
+def admin_datos(req: Request):
+    _admin(req)
+    a = db.todos_los_ajustes()
+    return {"usuarios": cuentas.listar_usuarios(),
+            "ajustes": {k: v for k, v in a.items() if not k.startswith("_")},
+            "conectados": [{"equipo": k, "usuario_id": v["usuario_id"], "nombre": v["nombre"]}
+                           for k, v in hub.equipos.items()]}
+
+
+@app.post("/api/admin/ajustes")
+async def admin_ajustes(req: Request):
+    _admin(req)
+    d = await req.json()
+    for clave in db.AJUSTES_POR_DEFECTO:
+        if clave in d:
+            valor = str(d[clave]).strip()
+            if clave == "modo" and valor not in ("beta", "pago"):
+                raise HTTPException(400, "Modo inválido")
+            db.guardar_ajuste(clave, valor)
+    await _avisar_cuentas_a_todos()
+    return {"ok": True, "ajustes": {k: v for k, v in db.todos_los_ajustes().items() if not k.startswith("_")}}
+
+
+@app.post("/api/admin/usuarios/{uid}/pagado")
+async def admin_pagado(uid: int, req: Request):
+    _admin(req)
+    d = await req.json() if (await req.body()) else {}
+    hasta = cuentas.marcar_pagado(uid, d.get("hasta"), int(d.get("dias") or 30))
+    await _avisar_cuenta(uid)
+    return {"ok": True, "pagado_hasta": hasta}
+
+
+async def _avisar_cuenta(uid):
+    u = cuentas.usuario(uid)
+    if not u:
+        return
+    info = cuentas.estado_cuenta(u)
+    await hub.a_apps(uid, {"tipo": "cuenta", "cuenta": info})
+    for v in list(hub.equipos.values()):
+        if v["usuario_id"] == uid:
+            try:
+                await v["ws"].send_json({"tipo": "cuenta", "cuenta": info})
+            except Exception:
+                pass
+
+
+async def _avisar_cuentas_a_todos():
+    uids = {v["usuario_id"] for v in hub.equipos.values()} | set(hub.apps)
+    for uid in uids:
+        await _avisar_cuenta(uid)
+
+
+# ====================================================================== WebSocket: app de escritorio
+NOTIFICAR = {
+    "impresion_fin": lambda d: {
+        "ok": ("¡Tu pieza terminó!", f"«{d.get('nombre')}» está lista."),
+        "fallo": ("La impresión falló", f"«{d.get('nombre')}» falló. Revisá la impresora."),
+        "cancelada": ("Impresión cancelada", f"«{d.get('nombre')}» se canceló."),
+    }.get(d.get("resultado"), ("Impresión terminada", d.get("nombre", ""))),
+    "firmware_nuevo": lambda d: ("Firmware nuevo", f"Hay firmware {d.get('nueva')} para tu impresora."),
+}
+
+
+@app.websocket("/ws/equipo")
+async def ws_equipo(ws: WebSocket):
+    await ws.accept()
+    eq = await run_in_threadpool(cuentas.equipo_por_token, ws.query_params.get("token", ""))
+    if not eq:
+        await ws.send_json({"tipo": "error", "texto": "Token de equipo inválido. Volvé a vincular la cuenta."})
+        await ws.close(4001)
+        return
+    eid, uid = eq["id"], eq["usuario_id"]
+    anterior = hub.equipos.get(eid)
+    if anterior:
+        try:
+            await anterior["ws"].close(4002)
+        except Exception:
+            pass
+    hub.equipos[eid] = {"ws": ws, "usuario_id": uid, "nombre": eq["nombre"], "estado": None, "camara": set()}
+    u = cuentas.usuario(uid)
+    await ws.send_json({"tipo": "hola", "equipo_id": eid, "cuenta": cuentas.estado_cuenta(u)})
+    await hub.a_apps(uid, {"tipo": "equipos", "equipos": hub.resumen_equipos(uid)})
+    log.info("Equipo %s conectado (usuario %s)", eid, uid)
+    try:
+        while True:
+            m = await ws.receive_json()
+            t = m.get("tipo")
+            if t == "estado":
+                hub.equipos[eid]["estado"] = m.get("datos")
+                await hub.a_apps(uid, {"tipo": "estado", "equipo": eid, "datos": m.get("datos")})
+            elif t == "respuesta":
+                fut = hub.pendientes.get(m.get("id"))
+                if fut and not fut.done():
+                    fut.set_result(m.get("resultado"))
+            elif t == "cuadro":
+                for w in list(hub.equipos[eid]["camara"]):
+                    try:
+                        await w.send_json({"tipo": "cuadro", "equipo": eid, "jpeg": m.get("jpeg")})
+                    except Exception:
+                        hub.equipos[eid]["camara"].discard(w)
+            elif t == "evento":
+                await _evento_equipo(eid, uid, m.get("evento"), m.get("datos"))
+            elif t == "ping":
+                await ws.send_json({"tipo": "pong"})
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        if hub.equipos.get(eid, {}).get("ws") is ws:
+            hub.equipos.pop(eid, None)
+            await hub.a_apps(uid, {"tipo": "equipos", "equipos": hub.resumen_equipos(uid)})
+        log.info("Equipo %s desconectado", eid)
+
+
+async def _evento_equipo(eid, uid, evento, datos):
+    await hub.a_apps(uid, {"tipo": "evento", "equipo": eid, "evento": evento, "datos": datos})
+    if evento in NOTIFICAR and datos:
+        titulo, cuerpo = NOTIFICAR[evento](datos)
+        await run_in_threadpool(push.enviar, uid, titulo, cuerpo, f"/?equipo={eid}", f"{evento}-{eid}")
+    elif evento == "pregunta_retiro" and datos and not datos.get("programado_para"):
+        await run_in_threadpool(
+            push.enviar, uid, "¿La saco?", datos.get("texto") or "Terminó la pieza. ¿La saco?",
+            f"/?equipo={eid}&retiro=1", f"retiro-{eid}",
+            [{"action": "si", "title": "Sí, sacala"}, {"action": "no", "title": "No"},
+             {"action": "luego", "title": "En 10 min"}])
+
+
+# ====================================================================== WebSocket: celulares
+@app.websocket("/ws/app")
+async def ws_app(ws: WebSocket):
+    await ws.accept()
+    u = await run_in_threadpool(cuentas.usuario_por_sesion, ws.query_params.get("token", ""))
+    if not u:
+        await ws.send_json({"tipo": "error", "texto": "Sesión vencida. Iniciá sesión de nuevo."})
+        await ws.close(4001)
+        return
+    uid = u["id"]
+    hub.apps.setdefault(uid, set()).add(ws)
+    await ws.send_json({"tipo": "hola", "cuenta": cuentas.estado_cuenta(u), "equipos": hub.resumen_equipos(uid)})
+    try:
+        while True:
+            m = await ws.receive_json()
+            t = m.get("tipo")
+            eid = m.get("equipo")
+            if t == "ping":
+                await ws.send_json({"tipo": "pong"})
+                continue
+            if eid not in hub.equipos or hub.equipos[eid]["usuario_id"] != uid:
+                if t == "comando":
+                    await ws.send_json({"tipo": "respuesta", "id": m.get("id"),
+                                        "resultado": {"ok": False, "texto": "Esa impresora no está conectada."}})
+                continue
+            if t == "comando":
+                info = cuentas.estado_cuenta(cuentas.usuario(uid))
+                if not info["puede_usar"]:
+                    res = {"ok": False, "texto": "Tu suscripción venció. Renovala para seguir usando Timai Print.",
+                           "pago": True}
+                else:
+                    res = await hub.mandar_y_esperar(eid, {"tipo": "comando", "accion": m.get("accion"),
+                                                           "args": m.get("args") or {}}, timeout=120)
+                await ws.send_json({"tipo": "respuesta", "id": m.get("id"), "resultado": res})
+            elif t == "camara":
+                if cuentas.estado_cuenta(cuentas.usuario(uid))["puede_usar"]:
+                    await hub.camara(eid, ws, bool(m.get("activa")))
+    except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
+        pass
+    finally:
+        hub.apps.get(uid, set()).discard(ws)
+        for v in hub.equipos.values():
+            if ws in v["camara"]:
+                await hub.camara(next(k for k, x in hub.equipos.items() if x is v), ws, False)
+
+
+# ====================================================================== PWA
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(ESTATICOS / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/admin")
+def panel_admin():
+    return FileResponse(ESTATICOS / "admin.html")
+
+
+app.mount("/", StaticFiles(directory=ESTATICOS, html=True), name="pwa")

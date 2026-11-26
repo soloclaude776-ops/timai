@@ -1,0 +1,82 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...hijos) => { const n = Object.assign(document.createElement(tag), props); for (const h of hijos) if (h != null) n.append(h); return n; };
+let token = null;
+try { token = localStorage.getItem("token"); } catch (e) {}
+let datos = null;
+
+async function api(ruta, opciones = {}) {
+  const r = await fetch(ruta, { ...opciones, headers: { ...(opciones.headers || {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+function aviso(t, n = "ok") { const a = el("div", { className: `aviso ${n}`, textContent: t }); $("#avisos").append(a); setTimeout(() => a.remove(), 4000); }
+
+const fecha = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString("es-AR") : "—");
+function sumarDias(iso, dias) {
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  let base = iso ? new Date(iso + "T00:00:00") : hoy;
+  if (base < hoy) base = hoy;
+  base.setDate(base.getDate() + dias);
+  return base.toISOString().slice(0, 10);
+}
+
+function pintar() {
+  const a = datos.ajustes;
+  $("#modo-actual").textContent = a.modo === "pago" ? "Modo pago" : "Beta gratis";
+  $("#b-beta").className = "btn" + (a.modo === "beta" ? " primario" : "");
+  $("#b-pago").className = "btn" + (a.modo === "pago" ? " primario" : "");
+  $("#modo-explica").textContent = a.modo === "pago"
+    ? "Solo usan la app quienes tienen el pago al día. Al resto les aparece la pantalla para transferir y mandar el comprobante por WhatsApp. A 3 días del vencimiento se les avisa solo."
+    : "Todos los usuarios registrados usan todo gratis. Podés ir marcando pagos igual: cuenta desde que pases a modo pago.";
+  $("#a-precio").value = a.precio; $("#a-moneda").value = a.moneda; $("#a-datos").value = a.datos_bancarios; $("#a-whatsapp").value = a.whatsapp;
+  pintarUsuarios();
+}
+
+function pintarUsuarios() {
+  const filtro = $("#buscar").value.trim().toLowerCase();
+  const lista = datos.usuarios.filter((u) => u.email.includes(filtro));
+  $("#cuenta-usuarios").textContent = datos.usuarios.length;
+  const tb = $("#usuarios");
+  tb.replaceChildren();
+  for (const u of lista) {
+    const inp = el("input", { type: "date", value: sumarDias(u.pagado_hasta, 30) });
+    const b = el("button", { className: "btn chico primario", textContent: "Marcar pagado" });
+    b.onclick = async () => {
+      if (!confirm(`¿Marcar a ${u.email} como pagado hasta el ${inp.value}?`)) return;
+      try { await api(`/api/admin/usuarios/${u.id}/pagado`, { method: "POST", body: JSON.stringify({ hasta: inp.value }) }); aviso("Pago registrado."); cargar(); }
+      catch (e) { aviso(e.message, "error"); }
+    };
+    tb.append(el("tr", {},
+      el("td", {}, u.email, u.es_admin ? el("small", { className: "tenue", textContent: " (admin)" }) : null),
+      el("td", {}, el("span", { className: `estado ${u.estado}`, textContent: u.estado })),
+      el("td", { textContent: u.pagado_hasta || "—" }),
+      el("td", { textContent: u.equipos }),
+      el("td", { textContent: fecha(u.ultimo_acceso) }),
+      el("td", {}, el("div", { className: "fila" }, inp, b))));
+  }
+}
+
+async function guardarAjustes(cambios, msg) {
+  try { const r = await api("/api/admin/ajustes", { method: "POST", body: JSON.stringify(cambios) }); datos.ajustes = r.ajustes; pintar(); aviso(msg); }
+  catch (e) { aviso(e.message, "error"); }
+}
+$("#b-beta").onclick = () => datos.ajustes.modo !== "beta" && confirm("¿Pasar a BETA GRATIS? Todos los usuarios van a poder usar todo sin pagar.") && guardarAjustes({ modo: "beta" }, "Modo beta gratis activado.");
+$("#b-pago").onclick = () => {
+  if (datos.ajustes.modo === "pago") return;
+  if (!datos.ajustes.datos_bancarios || !datos.ajustes.whatsapp) { aviso("Primero cargá los datos de pago y tu WhatsApp.", "alerta"); return; }
+  if (confirm("¿Pasar a MODO PAGO? Los usuarios sin pago al día van a ver la pantalla para pagar.")) guardarAjustes({ modo: "pago" }, "Modo pago activado.");
+};
+$("#f-ajustes").onsubmit = (ev) => {
+  ev.preventDefault();
+  guardarAjustes({ precio: $("#a-precio").value, moneda: $("#a-moneda").value, datos_bancarios: $("#a-datos").value, whatsapp: $("#a-whatsapp").value }, "Datos de pago guardados.");
+};
+$("#buscar").oninput = pintarUsuarios;
+
+async function cargar() {
+  if (!token) { location.href = "/"; return; }
+  try { datos = await api("/api/admin"); pintar(); $("#error").textContent = ""; }
+  catch (e) { $("#error").textContent = e.message + " (entrá con la cuenta de administrador)"; }
+}
+cargar();

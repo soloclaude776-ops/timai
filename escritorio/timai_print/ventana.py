@@ -1,0 +1,22 @@
+"""Abre la interfaz completa como ventana propia (Edge en modo app) o en el navegador."""
+
+import os
+import shutil
+import subprocess
+import webbrowser
+
+from .config import CARPETA
+
+
+def abrir_ventana(url):
+    candidatos = [
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        shutil.which("msedge") or "",
+    ]
+    edge = next((c for c in candidatos if c and os.path.exists(c)), None)
+    if edge:
+        subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={CARPETA / 'ventana'}",
+                          "--window-size=1280,860", "--no-first-run", "--disable-features=Translate"])
+    else:
+        webbrowser.open(url)

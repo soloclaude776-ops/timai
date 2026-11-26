@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timai Print · Admin</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="estilo.css?v=1">
+</head>
+<body>
+<header class="barra">
+  <img src="icono.svg" alt="" class="mini-logo">
+  <b style="flex:1">Panel de administrador</b>
+  <a class="btn chico" href="/">Volver a la app</a>
+</header>
+<main class="contenido" style="max-width:1000px">
+  <p id="error" class="error"></p>
+
+  <section class="tarjeta">
+    <div class="cab"><h2>Modo de cobro</h2><span class="etiqueta" id="modo-actual">—</span></div>
+    <div class="interruptor">
+      <button class="btn" id="b-beta">Beta gratis</button>
+      <button class="btn" id="b-pago">Modo pago</button>
+    </div>
+    <p class="tenue" id="modo-explica"></p>
+  </section>
+
+  <section class="tarjeta">
+    <div class="cab"><h2>Datos de pago</h2></div>
+    <form id="f-ajustes" class="form">
+      <div class="fila">
+        <label style="flex:1">Precio por mes <input id="a-precio" inputmode="decimal"></label>
+        <label style="flex:1">Moneda <input id="a-moneda"></label>
+      </div>
+      <label>Datos para transferir (banco, cuenta, titular…) <textarea id="a-datos" placeholder="Banco: …&#10;Cuenta: …&#10;Titular: …"></textarea></label>
+      <label>Tu WhatsApp (con código de país, ej. 59899123456) <input id="a-whatsapp" inputmode="tel"></label>
+      <button class="btn primario">Guardar datos de pago</button>
+    </form>
+  </section>
+
+  <section class="tarjeta">
+    <div class="cab"><h2>Usuarios</h2><span class="etiqueta" id="cuenta-usuarios">0</span></div>
+    <input id="buscar" placeholder="Buscar por email…" style="width:100%;margin-bottom:8px">
+    <div class="tabla-wrap">
+      <table class="tabla">
+        <thead><tr><th>Email</th><th>Estado</th><th>Pagado hasta</th><th>PCs</th><th>Último uso</th><th>Marcar pagado hasta</th></tr></thead>
+        <tbody id="usuarios"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<div id="avisos" class="avisos"></div>
+<script src="admin.js?v=1"></script>
+</body>
+</html>

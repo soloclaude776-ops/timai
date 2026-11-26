@@ -1,0 +1,157 @@
+"""Configuración de la app, guardada en %APPDATA%\\TimaiPrint\\config.json.
+
+El código de acceso de la impresora se guarda cifrado con DPAPI de Windows (solo lo puede
+descifrar tu usuario en esta PC).
+"""
+
+import base64
+import copy
+import ctypes
+import ctypes.wintypes
+import json
+import os
+import threading
+from pathlib import Path
+
+CARPETA = Path(os.environ.get("APPDATA", Path.home())) / "TimaiPrint"
+ARCHIVO = CARPETA / "config.json"
+
+# Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
+SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token")]
+
+POR_DEFECTO = {
+    "puerto_local": 8765,
+    "impresora": {
+        "ip": "",
+        "serie": "",
+        "codigo_acceso": "",  # en disco va cifrado (ver _cifrar)
+        "modelo": "A1",
+        # Ruta que se le pasa a la impresora para imprimir un archivo subido por FTP.
+        "url_archivo": "file:///sdcard/{nombre}",
+    },
+    "cerebro": {
+        # "comandos": órdenes fijas, sin IA.  "timai": tu modelo propio (servidor tipo Ollama).
+        # "groq": IA en la nube de Groq (necesita clave en groq.clave).
+        "tipo": "comandos",
+        "url": "http://127.0.0.1:11435",
+        "modelo": "timai",
+        "tiempo_max_seg": 60,
+    },
+    "groq": {
+        "clave": "",  # en disco va cifrada
+        "modelo_chat": "openai/gpt-oss-120b",
+        "modelo_voz": "whisper-large-v3-turbo",
+    },
+    "voz": {
+        # "navegador": reconocimiento de voz de Edge (gratis, sin clave). "groq": Whisper de Groq.
+        "motor": "navegador",
+        "responder_hablando": True,
+        "palabra_clave": "timai",
+    },
+    "retiro": {
+        "preguntar_al_terminar": True,
+    },
+    # Timai flotante: mascota siempre arriba de las ventanas (posición en píxeles de pantalla).
+    "flotante": {
+        "visible": True,
+    },
+    "plugins": {
+        "habilitados": [],
+        "opciones": {},
+    },
+    "relay": {
+        "url": "",          # servidor relay (ej. https://timai-print.onrender.com)
+        "token": "",        # token de esta PC (cifrado en disco)
+        "email": "",
+        "equipo_id": None,
+    },
+}
+
+
+# ---------------------------------------------------------------- DPAPI (Windows)
+class _BLOB(ctypes.Structure):
+    _fields_ = [("cbData", ctypes.wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi(datos: bytes, cifrar: bool) -> bytes:
+    entrada = _BLOB(len(datos), ctypes.cast(ctypes.create_string_buffer(datos, len(datos)),
+                                            ctypes.POINTER(ctypes.c_char)))
+    salida = _BLOB()
+    crypt32 = ctypes.windll.crypt32
+    fn = crypt32.CryptProtectData if cifrar else crypt32.CryptUnprotectData
+    if not fn(ctypes.byref(entrada), None, None, None, None, 0x01, ctypes.byref(salida)):
+        raise OSError("DPAPI falló")
+    try:
+        return ctypes.string_at(salida.pbData, salida.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(salida.pbData)
+
+
+def _cifrar(texto: str) -> str:
+    if not texto:
+        return ""
+    try:
+        return "dpapi:" + base64.b64encode(_dpapi(texto.encode("utf-8"), True)).decode()
+    except Exception:
+        return texto  # fuera de Windows: queda en texto plano
+
+
+def _descifrar(texto: str) -> str:
+    if not texto or not texto.startswith("dpapi:"):
+        return texto or ""
+    try:
+        return _dpapi(base64.b64decode(texto[6:]), False).decode("utf-8")
+    except Exception:
+        return ""
+
+
+def _mezclar(base: dict, nuevo: dict) -> dict:
+    for k, v in (nuevo or {}).items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _mezclar(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
+class Config:
+    """Acceso thread-safe a la configuración. `datos` siempre tiene el código descifrado."""
+
+    def __init__(self, archivo: Path = ARCHIVO):
+        self.archivo = archivo
+        self._lock = threading.Lock()
+        self.datos = copy.deepcopy(POR_DEFECTO)
+        if archivo.exists():
+            try:
+                _mezclar(self.datos, json.loads(archivo.read_text(encoding="utf-8")))
+            except (OSError, json.JSONDecodeError):
+                pass
+        for seccion, clave in SECRETOS:
+            self.datos[seccion][clave] = _descifrar(self.datos[seccion].get(clave, ""))
+
+    def get(self, seccion: str) -> dict:
+        with self._lock:
+            return copy.deepcopy(self.datos.get(seccion, {}))
+
+    def actualizar(self, cambios: dict):
+        with self._lock:
+            _mezclar(self.datos, cambios)
+            self._guardar()
+
+    def _guardar(self):
+        self.archivo.parent.mkdir(parents=True, exist_ok=True)
+        disco = copy.deepcopy(self.datos)
+        for seccion, clave in SECRETOS:
+            disco[seccion][clave] = _cifrar(disco[seccion].get(clave, ""))
+        tmp = self.archivo.with_suffix(".tmp")
+        tmp.write_text(json.dumps(disco, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.archivo)
+
+    def publica(self) -> dict:
+        """Copia apta para mostrar en la interfaz: sin el código de acceso."""
+        with self._lock:
+            d = copy.deepcopy(self.datos)
+        d["impresora"]["tiene_codigo"] = bool(d["impresora"].pop("codigo_acceso", ""))
+        d["relay"]["tiene_token"] = bool(d["relay"].pop("token", ""))
+        d["groq"]["tiene_clave"] = bool(d["groq"].pop("clave", ""))
+        return d

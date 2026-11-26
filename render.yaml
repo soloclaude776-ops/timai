@@ -1,0 +1,17 @@
+﻿# Despliegue en Render (plan gratis). Render lee este archivo desde el repositorio.
+services:
+  - type: web
+    name: timai-print
+    runtime: python
+    plan: free
+    rootDir: relay
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.principal:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/salud
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL      # Postgres gratis que no se borra (Neon o Supabase): pegalo en Render
+        sync: false
+      - key: ADMIN_EMAIL       # tu email: esa cuenta es la del administrador
+        sync: false
