@@ -1,0 +1,763 @@
+"""Paleta futurista de Timai: una pastilla de vidrio siempre arriba que toma los colores de lo que
+tiene detrás, con borde de neón animado. Al pasarle el mouse por encima se despliega como paleta
+para escribirle o hablarle a Timai; cuando te vas, se vuelve a cerrar sola.
+
+  Pasar el mouse      se abre            Ctrl+Alt+T   abrir y escribir (desde cualquier programa)
+  Enter               enviar             Esc          cerrar
+  Arrastrar la carita mover              Clic derecho menú
+
+Se dibuja con Pillow en una ventana «layered» (transparencia real). El vidrio es una foto borrosa de
+lo que hay detrás de la ventana (la ventana se excluye de las capturas para poder «ver» a través).
+El campo de texto es una ventanita aparte con un Entry real, ubicada encima del campo dibujado.
+"""
+
+import ctypes
+import logging
+import math
+import queue
+import random
+import threading
+import time
+import tkinter as tk
+import webbrowser
+from ctypes import wintypes
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageGrab, ImageStat
+
+from .acceso_rapido import SinMicrofono, callar, escuchar_atajo, grabar_frase, hablar
+from .flotante import CapaWindows
+
+log = logging.getLogger("timai.paleta")
+
+ANCHO, ALTO = 640, 360          # ventana fija (lógica); la paleta se dibuja adentro, arriba al centro
+CERRADA = (300, 62)
+ABIERTA_ANCHO = 600
+NEON = [(45, 212, 191), (34, 211, 238), (167, 139, 250), (45, 212, 191)]
+OJO = (94, 234, 212)
+
+
+def _fuente(tam, negrita=False):
+    try:
+        return ImageFont.truetype("segoeuib.ttf" if negrita else "segoeui.ttf", tam)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _suave(x):
+    return x * x * (3 - 2 * x)
+
+
+def _envolver(texto, f, ancho):
+    out = []
+    for parrafo in texto.split("\n"):
+        actual = ""
+        for palabra in parrafo.split(" "):
+            prueba = (actual + " " + palabra).strip()
+            if f.getlength(prueba) <= ancho or not actual:
+                actual = prueba
+            else:
+                out.append(actual)
+                actual = palabra
+        out.append(actual)
+    return out
+
+
+def _tira_neon(largo):
+    """Gradiente horizontal largo (se recorta desplazado para animar el borde)."""
+    tira = Image.new("RGB", (largo, 1))
+    px = tira.load()
+    tramos = len(NEON) - 1
+    for i in range(largo):
+        f = (i / largo) * tramos
+        j = min(int(f), tramos - 1)
+        a, b, u = NEON[j], NEON[j + 1], f - j
+        px[i, 0] = tuple(int(a[c] + (b[c] - a[c]) * u) for c in range(3))
+    return tira
+
+
+class Paleta:
+    def __init__(self, nucleo, abrir_app, salir, abrir_voz=None):
+        self.nucleo, self.abrir_app, self.salir = nucleo, abrir_app, salir
+        self.cola = queue.Queue()
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            pass
+        self.root = r = tk.Tk()
+        self.esc = r.winfo_fpixels("1i") / 96
+        r.title("Timai")
+        r.overrideredirect(True)
+        r.attributes("-topmost", True)
+        self.W, self.H = self._px(ANCHO), self._px(ALTO)
+        cfg = nucleo.config.get("flotante") or {}
+        sw = r.winfo_screenwidth()
+        self.x = cfg.get("x_paleta", (sw - self.W) // 2)
+        self.y = cfg.get("y_paleta", self._px(4))
+        r.geometry(f"{self.W}x{self.H}+{self.x}+{self.y}")
+        self.capa = CapaWindows(r, self.W, self.H)
+        try:  # que las capturas de pantalla no nos vean: así «vemos» lo de atrás para el vidrio
+            ctypes.windll.user32.SetWindowDisplayAffinity(wintypes.HWND(self.capa.hwnd), 0x11)
+        except Exception:
+            pass
+
+        # campo de texto real, en una ventanita aparte
+        self.ven_campo = tk.Toplevel(r)
+        self.ven_campo.overrideredirect(True)
+        self.ven_campo.attributes("-topmost", True)
+        self.campo = tk.Entry(self.ven_campo, relief="flat", bd=0, highlightthickness=0, font=("Segoe UI", 12))
+        self.campo.pack(fill="both", expand=True)
+        self.campo.bind("<Return>", lambda e: self._enviar())
+        self.campo.bind("<Escape>", lambda e: self.cerrar(forzar=True))
+        self.campo.bind("<Key>", lambda e: self._tocar())
+        self.ven_campo.withdraw()
+        self.campo_visible = False
+
+        # estado
+        ahora = time.time()
+        self.t0 = ahora
+        self.apertura = 0.0          # 0 cerrada · 1 abierta (animada)
+        self.quiere_abierta = False
+        self.fijada = False          # abierta por atajo/aviso: no se cierra al sacar el mouse
+        self.ultimo_dentro = 0.0
+        self.respuesta = None        # {"texto", "botones": [(etiqueta, fn, principal)], "inicio", "hasta"}
+        self.pensando = self.escuchando = False
+        self.por_voz = False
+        self.estado = nucleo.impresora.estado()
+        self.pregunta = nucleo.retiro.pregunta
+        self.zonas = {}
+        self.arrastre = None
+        self.fondo = None
+        self.ultimo_fondo = 0.0
+        self.oscuro = True
+        self.tira = _tira_neon(1600)
+        self.mirada, self.mirada_obj = [0.0, 0.0], [0.0, 0.0]
+        self.prox_mirada = ahora + 1
+        self.prox_parpadeo, self.parpadeo = ahora + 2, 0.0
+        self.salto, self.vel_salto = 0.0, 0.0
+        self.hover = False
+        self.atajo_ok = True
+        self.ultimo_dibujo = 0.0
+        self.lienzo = (self.x, self.y)
+
+        for ev, fn in (("<ButtonPress-1>", self._apretar), ("<B1-Motion>", self._mover),
+                       ("<ButtonRelease-1>", self._soltar), ("<ButtonPress-3>", self._menu)):
+            r.bind(ev, fn)
+        self.menu = tk.Menu(r, tearoff=0)
+        self.menu.add_command(label="Abrir Timai Print completo", command=self.abrir_app)
+        self.menu.add_command(label="¿Cómo va?", command=lambda: self._preguntar("¿cómo va?"))
+        self.menu.add_command(label="Prender / apagar luz", command=self._luz)
+        self.menu.add_separator()
+        self.menu.add_command(label="Esconder 1 hora", command=self._esconder)
+        self.menu.add_command(label="Cerrar Timai Print", command=self.salir)
+
+        nucleo.eventos.suscribir(lambda t, d: self.cola.put((t, d)),
+                                 ["aviso", "pregunta_retiro", "impresion_fin", "impresion_inicio"])
+        threading.Thread(target=escuchar_atajo, args=(self.cola,), daemon=True, name="atajo").start()
+        if self.pregunta and not self.pregunta.get("programado_para"):
+            self._mostrar_pregunta(self.pregunta)
+        r.after(50, self._tic)
+        r.after(3000, self._arriba)
+
+    def _px(self, v):
+        return int(round(v * self.esc))
+
+    def correr(self):
+        self.root.mainloop()
+
+    # ------------------------------------------------------------------ abrir / cerrar
+    def abrir(self, enfocar=False, fijar=False):
+        self.quiere_abierta = True
+        self.fijada = self.fijada or fijar
+        self.ultimo_dentro = time.time()
+        if enfocar:
+            self._enfocar_pronto = True
+
+    def cerrar(self, forzar=False):
+        if forzar or not self._ocupada():
+            self.quiere_abierta = False
+            self.fijada = False
+            callar()
+            if not (self.pregunta and not self.pregunta.get("programado_para")):
+                self.respuesta = None
+
+    def _ocupada(self):
+        r = self.respuesta
+        texto = self.campo.get().strip()
+        return bool(self.pensando or self.escuchando or texto or (r and r.get("botones")))
+
+    def _tocar(self):
+        self.fijada = True
+
+    # ------------------------------------------------------------------ preguntar
+    def _enviar(self):
+        texto = self.campo.get().strip()
+        if not texto:
+            return
+        self.campo.delete(0, "end")
+        self.por_voz = False
+        self._preguntar(texto)
+
+    def _preguntar(self, texto):
+        callar()
+        self.pensando, self.respuesta = True, None
+        self.abrir(fijar=True)
+        por_voz = self.por_voz
+
+        def hacer():
+            self.cola.put(("respuesta", (self.nucleo.chat(texto), por_voz)))
+        threading.Thread(target=hacer, daemon=True).start()
+
+    def _mostrar(self, texto, botones=None, hablar_tambien=False, segundos=None):
+        self.pensando = self.escuchando = False
+        self.respuesta = {"texto": texto, "botones": botones or [], "inicio": time.time(),
+                          "hasta": time.time() + segundos if segundos else None}
+        self.abrir(fijar=bool(botones))
+        if hablar_tambien and self.nucleo.config.get("voz").get("responder_hablando", True):
+            hablar(texto)
+
+    def _mostrar_pregunta(self, p):
+        self._mostrar(p.get("texto") or "Terminó la pieza. ¿La saco?", [
+            ("Sí, sacala", lambda: self._retiro("si"), True), ("No", lambda: self._retiro("no"), False),
+            ("En 10 min", lambda: self._retiro("luego"), False)], hablar_tambien=True)
+        self.salto_pendiente = True
+
+    def _retiro(self, respuesta):
+        self.respuesta = None
+        self._hilo(lambda: self.nucleo.ejecutar("retiro", {"respuesta": respuesta, "minutos": 10}))
+
+    def _al_responder(self, r, por_voz):
+        texto = r.get("texto") or "Listo."
+        botones = []
+        if r.get("confirmar"):
+            conf = r["confirmar"]
+            botones = [("Sí", lambda: self._confirmar(conf["accion"], conf["args"]), True),
+                       ("No", lambda: self._mostrar("Ok, no hago nada.", segundos=6), False)]
+        mw = (r.get("datos") or {}).get("makerworld")
+        if mw:
+            titulos = [m["titulo"] for m in mw["modelos"][:3]]
+            texto = texto.split("\n")[-1] + ("\n• " + "\n• ".join(titulos) if titulos else "")
+            botones = [("Ver en MakerWorld", lambda: webbrowser.open(mw["enlace"]), True),
+                       ("Abrir la app", self.abrir_app, False)]
+        self._mostrar(texto, botones, hablar_tambien=por_voz, segundos=None if botones else 20)
+
+    def _confirmar(self, accion, args, extra=None):
+        self.pensando, self.respuesta = True, None
+
+        def hacer():
+            self.cola.put(("confirmado", (accion, args, self.nucleo.ejecutar(accion, {**args, **(extra or {})}))))
+        threading.Thread(target=hacer, daemon=True).start()
+
+    def _al_confirmar(self, accion, args, r):
+        t = r.get("texto", "")
+        if not r.get("ok") and t.startswith("PIEZA_EN_CAMA"):
+            self._mostrar("Parece que la pieza anterior sigue en la cama. ¿Ya la sacaste?", [
+                ("Sí, imprimí", lambda: self._confirmar(accion, args, {"forzar": True}), True),
+                ("No", lambda: self._mostrar("Ok, no imprimo.", segundos=6), False)])
+        elif not r.get("ok") and t.startswith("FILAMENTO"):
+            self._mostrar(t.replace("FILAMENTO: ", "") + " ¿Imprimo igual?", [
+                ("Imprimir igual", lambda: self._confirmar(accion, args, {"forzar_filamento": True}), True),
+                ("No", lambda: self._mostrar("Ok, no imprimo.", segundos=6), False)])
+        else:
+            self._mostrar(t, hablar_tambien=self.por_voz, segundos=12)
+
+    def _microfono(self):
+        if self.escuchando:
+            return
+        callar()
+        self.escuchando, self.respuesta = True, None
+        self.abrir(fijar=True)
+
+        def hacer():
+            try:
+                wav = grabar_frase()
+                if not wav:
+                    self.cola.put(("voz_error", "No escuché nada. Tocá el micrófono y hablá."))
+                    return
+                self.cola.put(("voz_procesando", None))
+                self.cola.put(("voz_texto", self.nucleo.transcribir(wav, "audio/wav")))
+            except SinMicrofono as e:
+                self.cola.put(("voz_error", str(e)))
+            except Exception as e:
+                self.cola.put(("voz_error", f"No pude entender el audio: {e}"))
+        threading.Thread(target=hacer, daemon=True).start()
+
+    def _hilo(self, fn):
+        def hacer():
+            r = fn()
+            if isinstance(r, dict) and r.get("texto"):
+                self.cola.put(("aviso", {"texto": r["texto"], "nivel": "ok" if r.get("ok") else "alerta"}))
+        threading.Thread(target=hacer, daemon=True).start()
+
+    def _luz(self):
+        self._hilo(lambda: self.nucleo.ejecutar("luz", {"prender": self.estado.get("luz") != "on"}))
+
+    def _esconder(self):
+        self.root.withdraw()
+        self.ven_campo.withdraw()
+        self.campo_visible = False
+        self.root.after(3600 * 1000, self.root.deiconify)
+
+    def _arriba(self):
+        self.root.attributes("-topmost", True)
+        if self.campo_visible:
+            self.ven_campo.attributes("-topmost", True)
+            self.ven_campo.lift()
+        self.root.after(3000, self._arriba)
+
+    # ------------------------------------------------------------------ eventos
+    def _evento(self, tipo, d):
+        if tipo == "atajo":
+            if self.quiere_abierta and self.fijada:
+                self.cerrar(forzar=True)
+            else:
+                self.abrir(enfocar=True, fijar=True)
+        elif tipo == "atajo_fallo":
+            self.atajo_ok = False
+        elif tipo == "respuesta":
+            self._al_responder(*d)
+        elif tipo == "confirmado":
+            self._al_confirmar(*d)
+        elif tipo == "voz_procesando":
+            self.escuchando, self.pensando = False, True
+        elif tipo == "voz_texto":
+            self.escuchando = False
+            if d:
+                self.por_voz = True
+                self._preguntar(d)
+            else:
+                self._mostrar("No te entendí. Probá de nuevo.", segundos=6)
+        elif tipo == "voz_error":
+            self._mostrar(d, segundos=10)
+        elif tipo == "pregunta_retiro":
+            self.pregunta = d
+            if d and not d.get("programado_para"):
+                self._mostrar_pregunta(d)
+                self.vel_salto = 260
+            elif self.respuesta and any(b[0] == "Sí, sacala" for b in self.respuesta["botones"]):
+                self.respuesta = None
+        elif tipo == "impresion_inicio":
+            self.vel_salto = 200
+        elif tipo == "aviso":
+            if self.respuesta and self.respuesta.get("botones") and d.get("nivel") in ("info", "ok"):
+                return
+            if d.get("nivel") in ("ok", "alerta", "error"):
+                self._mostrar(d["texto"], hablar_tambien=True, segundos=12)
+
+    # ------------------------------------------------------------------ mouse
+    def _en(self, zona, x, y):
+        z = self.zonas.get(zona)
+        return bool(z) and z[0] <= x <= z[2] and z[1] <= y <= z[3]
+
+    def _apretar(self, ev):
+        for nombre, rect in list(self.zonas.items()):
+            if nombre.startswith("btn_") and self._en(nombre, ev.x, ev.y):
+                self.zonas.pop(nombre, None)
+                rect_fn = self._botones_fn.get(nombre)
+                if rect_fn:
+                    rect_fn()
+                return
+        if self._en("mic", ev.x, ev.y):
+            self._microfono()
+            return
+        if self._en("enviar", ev.x, ev.y):
+            self._enviar()
+            return
+        if self._en("campo", ev.x, ev.y):
+            self._enfocar()
+            return
+        if self._en("cara", ev.x, ev.y) or (self.apertura < 0.5 and self._en("panel", ev.x, ev.y)):
+            self.arrastre = (ev.x_root, ev.y_root, self.x, self.y, False)
+
+    def _mover(self, ev):
+        if not self.arrastre:
+            return
+        x0, y0, wx, wy, movido = self.arrastre
+        dx, dy = ev.x_root - x0, ev.y_root - y0
+        if movido or abs(dx) + abs(dy) > 4:
+            self.arrastre = (x0, y0, wx, wy, True)
+            self.x, self.y = wx + dx, wy + dy
+            self.fondo = None
+
+    def _soltar(self, ev):
+        if self.arrastre and not self.arrastre[4]:
+            self.vel_salto = 220
+            self.abrir(enfocar=True, fijar=True)
+        elif self.arrastre:
+            self.nucleo.config.actualizar({"flotante": {"x_paleta": int(self.x), "y_paleta": int(self.y)}})
+        self.arrastre = None
+
+    def _menu(self, ev):
+        if self._en("panel", ev.x, ev.y):
+            self.menu.tk_popup(ev.x_root, ev.y_root)
+
+    def _enfocar(self):
+        self.fijada = True
+        if self.campo_visible:
+            try:
+                hwnd = ctypes.windll.user32.GetParent(self.ven_campo.winfo_id())
+                ctypes.windll.user32.SetForegroundWindow(hwnd)
+            except Exception:
+                pass
+            self.ven_campo.focus_force()
+            self.campo.focus_set()
+        else:
+            self._enfocar_pronto = True
+
+    # ------------------------------------------------------------------ ciclo
+    def _tic(self):
+        ahora = time.time()
+        while True:
+            try:
+                tipo, d = self.cola.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                self._evento(tipo, d)
+            except Exception:
+                log.exception("Error en la paleta")
+        self.estado = self.nucleo.impresora.estado()
+
+        # ¿el mouse está encima?
+        px, py = self.root.winfo_pointerxy()
+        lx, ly = px - self.lienzo[0], py - self.lienzo[1]
+        dentro = self._en("panel", lx, ly)
+        if dentro and not self.hover:
+            self.vel_salto = max(self.vel_salto, 140)
+        self.hover = dentro
+        if dentro:
+            self.ultimo_dentro = ahora
+            if not self.arrastre:
+                self.quiere_abierta = True
+        foco = self.root.focus_get() is not None
+        r = self.respuesta
+        if r and r.get("hasta") and ahora > r["hasta"] and not dentro:
+            self.respuesta = None
+            if self.pregunta and not self.pregunta.get("programado_para"):
+                self._mostrar_pregunta(self.pregunta)
+        if self.quiere_abierta and not dentro and not foco and not self._ocupada() and not self.respuesta \
+                and (not self.fijada or ahora - self.ultimo_dentro > 6) and ahora - self.ultimo_dentro > 0.7:
+            self.quiere_abierta = False
+            self.fijada = False
+
+        # animación de apertura
+        objetivo = 1.0 if self.quiere_abierta else 0.0
+        paso = (ahora - getattr(self, "_ultimo_tic", ahora)) / 0.22
+        self._ultimo_tic = ahora
+        if self.apertura < objetivo:
+            self.apertura = min(objetivo, self.apertura + paso)
+        elif self.apertura > objetivo:
+            self.apertura = max(objetivo, self.apertura - paso)
+
+        # salto de la carita
+        dt = 1 / 30
+        self.vel_salto -= 1400 * dt
+        self.salto = max(0.0, self.salto + self.vel_salto * dt)
+        if self.salto == 0:
+            self.vel_salto = max(0.0, self.vel_salto)
+
+        # mirada y parpadeo
+        cx = self.lienzo[0] + self._px(16 + 33)
+        cy = self.lienzo[1] + self._px(16 + 31)
+        dx, dy = px - cx, py - cy
+        dist = math.hypot(dx, dy)
+        if dist < self._px(700):
+            f = min(1, dist / self._px(140))
+            self.mirada_obj = [dx / max(dist, 1) * f, dy / max(dist, 1) * f]
+        elif ahora > self.prox_mirada:
+            self.mirada_obj = [random.uniform(-1, 1), random.uniform(-0.6, 0.7)] if random.random() > 0.35 else [0, 0]
+            self.prox_mirada = ahora + random.uniform(1.4, 3.8)
+        for i in (0, 1):
+            self.mirada[i] += (self.mirada_obj[i] - self.mirada[i]) * 0.3
+        if ahora > self.prox_parpadeo:
+            self.parpadeo = ahora
+            self.prox_parpadeo = ahora + random.uniform(2.4, 6)
+
+        # vidrio: foto borrosa de lo que hay detrás (cada medio segundo)
+        if self.fondo is None or ahora - self.ultimo_fondo > 0.5:
+            self._capturar_fondo()
+
+        animando = (0 < self.apertura < 1) or self.salto > 0 or dentro or self.pensando or self.escuchando or \
+            (self.respuesta and time.time() - self.respuesta["inicio"] < 4) or self.arrastre
+        intervalo = 1 / 30 if animando else 1 / 12
+        if ahora - self.ultimo_dibujo >= intervalo * 0.9:
+            imagen = self._dibujar(ahora - self.t0)
+            self.capa.pintar(imagen, *self.lienzo)
+            self.ultimo_dibujo = ahora
+        self._ubicar_campo()
+        self.root.after(33, self._tic)
+
+    def _ancho_actual(self):
+        return CERRADA[0] + (ABIERTA_ANCHO - CERRADA[0]) * _suave(self.apertura)
+
+    def _capturar_fondo(self):
+        self.ultimo_fondo = time.time()
+        try:
+            img = ImageGrab.grab(bbox=(int(self.x), int(self.y), int(self.x + self.W), int(self.y + self.H)),
+                                 all_screens=True).convert("RGB")
+        except Exception:
+            img = Image.new("RGB", (self.W, self.H), (30, 36, 40))
+        chico = img.resize((max(1, self.W // 6), max(1, self.H // 6)), Image.BILINEAR)
+        chico = chico.filter(ImageFilter.GaussianBlur(4))
+        lum = ImageStat.Stat(chico.convert("L")).mean[0]
+        self.oscuro = lum < 150
+        self.fondo = chico.resize((self.W // 2, self.H // 2), Image.BILINEAR)
+
+    # ------------------------------------------------------------------ campo de texto real
+    def _ubicar_campo(self):
+        z = self.zonas.get("campo")
+        mostrar = z is not None and self.apertura > 0.95
+        if mostrar:
+            x0, y0, x1, y1 = z
+            pad = self._px(8)
+            lx, ly = self.lienzo
+            geo = f"{int(x1 - x0 - pad * 2)}x{int(y1 - y0 - pad)}+{int(lx + x0 + pad)}+{int(ly + y0 + pad / 2)}"
+            fondo, texto = ("#1b2a30", "#eef6f7") if self.oscuro else ("#f4f8fa", "#10202a")
+            self.campo.configure(bg=fondo, fg=texto, insertbackground=texto, disabledbackground=fondo)
+            self.ven_campo.configure(bg=fondo)
+            if not self.campo_visible or self.ven_campo.geometry() != geo:
+                self.ven_campo.geometry(geo)
+            if not self.campo_visible:
+                self.ven_campo.deiconify()
+                self.ven_campo.lift()
+                self.campo_visible = True
+            if getattr(self, "_enfocar_pronto", False):
+                self._enfocar_pronto = False
+                self.root.after(30, self._enfocar)
+        elif self.campo_visible:
+            self.ven_campo.withdraw()
+            self.campo_visible = False
+
+    # ------------------------------------------------------------------ dibujo
+    def _dibujar(self, t):
+        k = 2.0                     # resolución interna (bordes suaves) · conv lleva a píxeles de pantalla
+        conv = self.esc / k
+        a = _suave(self.apertura)
+        oscuro = self.oscuro
+        txt = (238, 246, 247) if oscuro else (16, 32, 42)
+        tenue = (159, 179, 189) if oscuro else (77, 95, 107)
+        tinte = (10, 18, 22, 165) if oscuro else (255, 255, 255, 170)
+
+        # contenido de la paleta abierta (para saber el alto)
+        f_txt, f_bold, f_chico = _fuente(int(14 * k)), _fuente(int(14 * k), True), _fuente(int(11 * k))
+        ancho = self._ancho_actual()
+        lineas, botones = [], []
+        if self.escuchando:
+            lineas = ["Te escucho… hablá y hacé una pausa."]
+        elif self.pensando:
+            lineas = ["Pensando" + "." * (1 + int(t * 3) % 3)]
+        elif self.respuesta:
+            visible = int((time.time() - self.respuesta["inicio"]) * 55)
+            lineas = _envolver(self.respuesta["texto"][:max(1, visible)], f_txt, (ABIERTA_ANCHO - 44) * k)[:8]
+            if visible >= len(self.respuesta["texto"]):
+                botones = self.respuesta["botones"]
+        alto_abierta = 62 + 24 + len(lineas) * 21 + (46 if botones else 0) + 30
+        alto = CERRADA[1] + (alto_abierta - CERRADA[1]) * a
+        # el lienzo es solo la paleta + un margen para el resplandor (mucho más rápido que la ventana entera)
+        M = 16
+        lienzo_w, lienzo_h = ancho + 2 * M, alto + 2 * M
+        W, H = int(lienzo_w * k), int(lienzo_h * k)
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        # dónde cae el lienzo en la pantalla: centrado horizontalmente respecto de la paleta
+        self.lienzo = (self.x + (self.W - self._px(lienzo_w)) / 2, self.y)
+        x0 = M
+        y0 = M - min(6, self.salto * 0.05) * (1 - a)
+        caja = [x0 * k, y0 * k, (x0 + ancho) * k, (y0 + alto) * k]
+        radio = 22 * k
+
+        # resplandor de neón alrededor (pulsa suave)
+        pulso = 0.55 + 0.45 * math.sin(t * 2.2)
+        resplandor = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(resplandor)
+        for i, alfa in enumerate((28, 18, 10)):
+            g = (i + 1) * 3.5 * k
+            dr.rounded_rectangle([caja[0] - g, caja[1] - g, caja[2] + g, caja[3] + g], radius=radio + g,
+                                 outline=(*NEON[1], int(alfa * pulso)), width=int(3 * k))
+        img = Image.alpha_composite(img, resplandor)
+
+        # vidrio: fondo borroso + tinte, recortado con esquinas redondeadas
+        mascara = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(mascara).rounded_rectangle(caja, radius=radio, fill=255)
+        if self.fondo is not None:
+            fx = (self.lienzo[0] - self.x) / self.W * self.fondo.width
+            fw = self._px(lienzo_w) / self.W * self.fondo.width
+            fh = self._px(lienzo_h) / self.H * self.fondo.height
+            vidrio = self.fondo.crop((int(fx), 0, int(fx + fw), int(fh))).resize((W, H), Image.BILINEAR).convert("RGBA")
+        else:
+            vidrio = Image.new("RGBA", (W, H), (30, 36, 40, 255))
+        vidrio = Image.alpha_composite(vidrio, Image.new("RGBA", (W, H), tinte))
+        # brillo de vidrio arriba
+        brillo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(brillo).rounded_rectangle([caja[0], caja[1], caja[2], caja[1] + 24 * k], radius=radio,
+                                                 fill=(255, 255, 255, 18 if oscuro else 50))
+        vidrio = Image.alpha_composite(vidrio, brillo)
+        img.paste(vidrio, (0, 0), mascara)
+
+        # borde de neón animado (gradiente que recorre el contorno)
+        anillo = Image.new("L", (W, H), 0)
+        da = ImageDraw.Draw(anillo)
+        da.rounded_rectangle(caja, radius=radio, fill=255)
+        g = 1.6 * k
+        da.rounded_rectangle([caja[0] + g, caja[1] + g, caja[2] - g, caja[3] - g], radius=radio - g, fill=0)
+        franja = self.tira.resize((int(W * 1.6), 1))
+        corrido = int((t * 90 * k) % (franja.width - W))
+        gradiente = franja.crop((corrido, 0, corrido + W, 1)).resize((W, H))
+        img.paste(gradiente, (0, 0), anillo)
+
+        d = ImageDraw.Draw(img)
+        zonas = {"panel": [v * conv for v in caja]}
+
+        # carita animada
+        tam = 46
+        cx0, cy0 = (x0 + 10) * k, (y0 + 8 - self.salto * 0.04) * k
+        self._carita(d, cx0, cy0, tam * k, t)
+        zonas["cara"] = [cx0 * conv, cy0 * conv, (cx0 + tam * k) * conv, (cy0 + tam * k) * conv]
+
+        e = self.estado
+        imprimiendo = e["estado"] in ("RUNNING", "PREPARE", "PAUSE")
+        # textos de la pastilla (se desvanecen al abrir)
+        if a < 0.6:
+            alfa = int(255 * (1 - a / 0.6))
+            titulo, sub = self._textos(e)
+            capa_t = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            dt_ = ImageDraw.Draw(capa_t)
+            tx = (x0 + 66) * k
+            dt_.text((tx, (y0 + 11) * k), titulo, font=_fuente(int(15 * k), True), fill=(*txt, alfa))
+            dt_.text((tx, (y0 + 33) * k), sub, font=_fuente(int(12 * k)), fill=(*tenue, alfa))
+            img = Image.alpha_composite(img, capa_t)
+            d = ImageDraw.Draw(img)
+            if imprimiendo:  # línea de progreso con brillo
+                py = (y0 + CERRADA[1] - 7) * k
+                largo = (ancho - 84) * k
+                pista = (58, 70, 78, 255) if oscuro else (205, 214, 222, 255)
+                d.rounded_rectangle([tx, py, tx + largo, py + 3 * k], radius=2 * k, fill=pista)
+                fin = tx + largo * max(0.03, e["progreso"] / 100)
+                d.rounded_rectangle([tx, py - 1 * k, fin, py + 4 * k], radius=2 * k, fill=(251, 191, 36, 255))
+                d.ellipse([fin - 4 * k, py - 3 * k, fin + 4 * k, py + 6 * k], fill=(253, 224, 71, 255))
+
+        # contenido de la paleta abierta
+        if a > 0.55:
+            alfa = int(255 * min(1, (a - 0.55) / 0.45))
+            capa = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            dc = ImageDraw.Draw(capa)
+            # campo
+            fx0, fy0, fx1, fy1 = (x0 + 66) * k, (y0 + 10) * k, (x0 + ancho - 104) * k, (y0 + 52) * k
+            campo_color = (27, 42, 48) if oscuro else (244, 248, 250)
+            dc.rounded_rectangle([fx0, fy0, fx1, fy1], radius=12 * k, fill=(*campo_color, alfa),
+                                 outline=(*NEON[0], int(alfa * 0.5)), width=int(1 * k))
+            zonas["campo"] = [fx0 * conv, fy0 * conv, fx1 * conv, fy1 * conv]
+            if not self.campo.get() and not self.campo_visible:
+                dc.text((fx0 + 14 * k, (fy0 + fy1) / 2), "Preguntale a Timai…", font=f_txt,
+                        fill=(*tenue, alfa), anchor="lm")
+            # botón micrófono y enviar (círculos)
+            for nombre, cx, principal in (("mic", x0 + ancho - 78, False), ("enviar", x0 + ancho - 34, True)):
+                r_ = 19 * k
+                ccx, ccy = cx * k, (y0 + 31) * k
+                color = (240, 68, 56) if (nombre == "mic" and self.escuchando) else (
+                    NEON[0] if principal else ((45, 55, 62) if oscuro else (226, 232, 238)))
+                dc.ellipse([ccx - r_, ccy - r_, ccx + r_, ccy + r_], fill=(*color, alfa))
+                icono = (6, 30, 28) if principal else txt
+                if nombre == "mic":
+                    dc.rounded_rectangle([ccx - 4 * k, ccy - 9 * k, ccx + 4 * k, ccy + 3 * k], radius=4 * k,
+                                         fill=(*((255, 255, 255) if self.escuchando else icono), alfa))
+                    dc.arc([ccx - 8 * k, ccy - 6 * k, ccx + 8 * k, ccy + 8 * k], 20, 160,
+                           fill=(*((255, 255, 255) if self.escuchando else icono), alfa), width=int(2 * k))
+                    dc.line([ccx, ccy + 8 * k, ccx, ccy + 11 * k], fill=(*icono, alfa), width=int(2 * k))
+                else:
+                    dc.polygon([(ccx - 6 * k, ccy - 8 * k), (ccx + 9 * k, ccy), (ccx - 6 * k, ccy + 8 * k),
+                                (ccx - 3 * k, ccy)], fill=(*icono, alfa))
+                zonas[nombre] = [(ccx - r_) * conv, (ccy - r_) * conv, (ccx + r_) * conv, (ccy + r_) * conv]
+            # estado
+            ty = (y0 + 62) * k
+            dc.text(((x0 + 20) * k, ty), self._linea_estado(e), font=f_chico, fill=(*tenue, alfa))
+            ty += 24 * k
+            for linea in lineas:
+                dc.text(((x0 + 20) * k, ty), linea, font=f_txt, fill=(*txt, alfa))
+                ty += 21 * k
+            self._botones_fn = {}
+            if botones:
+                bx = (x0 + 20) * k
+                by = ty + 8 * k
+                for i, (etiqueta, fn, principal) in enumerate(botones):
+                    w = f_bold.getlength(etiqueta) + 28 * k
+                    fondo = NEON[0] if principal else ((45, 55, 62) if oscuro else (226, 232, 238))
+                    dc.rounded_rectangle([bx, by, bx + w, by + 32 * k], radius=10 * k, fill=(*fondo, alfa))
+                    dc.text((bx + w / 2, by + 16 * k), etiqueta, font=f_bold,
+                            fill=(*((6, 30, 28) if principal else txt), alfa), anchor="mm")
+                    zonas[f"btn_{i}"] = [bx * conv, by * conv, (bx + w) * conv, (by + 32 * k) * conv]
+                    self._botones_fn[f"btn_{i}"] = fn
+                    bx += w + 8 * k
+            pie = "Ctrl+Alt+T abre · Enter envía · Esc cierra" if self.atajo_ok else "Enter envía · Esc cierra"
+            dc.text(((x0 + 20) * k, (y0 + alto - 22) * k), pie, font=_fuente(int(10 * k)), fill=(*tenue, int(alfa * 0.8)))
+            img = Image.alpha_composite(img, capa)
+        else:
+            self._botones_fn = {}
+
+        final = img.resize((max(1, self._px(lienzo_w)), max(1, self._px(lienzo_h))), Image.BOX)
+        self.zonas = zonas  # ya están en píxeles finales (k/2 = escala de pantalla)
+        return final
+
+    def _carita(self, d, x, y, tam, t):
+        e = self.estado
+        respira = math.sin(t * 2.4) * tam * 0.012
+        x, y = x, y + respira
+        d.rounded_rectangle([x, y, x + tam, y + tam], radius=tam * 0.3, fill=(15, 118, 110, 255),
+                            outline=(9, 79, 74, 255), width=max(1, int(tam * 0.04)))
+        d.rounded_rectangle([x + tam * 0.12, y + tam * 0.16, x + tam * 0.88, y + tam * 0.7], radius=tam * 0.16,
+                            fill=(5, 26, 24, 255))
+        fase = time.time() - self.parpadeo
+        apertura = abs(math.cos(fase / 0.16 * math.pi)) if fase < 0.16 else 1.0
+        feliz = self.pregunta and not self.pregunta.get("programado_para")
+        dormido = not e["conectada"]
+        gx, gy = self.mirada
+        for lado in (-1, 1):
+            ex = x + tam * 0.5 + lado * tam * 0.17 + gx * tam * 0.07
+            ey = y + tam * 0.43 + gy * tam * 0.06
+            if feliz:
+                d.arc([ex - tam * 0.09, ey - tam * 0.05, ex + tam * 0.09, ey + tam * 0.1], 200, 340,
+                      fill=(*OJO, 255), width=max(2, int(tam * 0.045)))
+            elif dormido or apertura < 0.15:
+                d.arc([ex - tam * 0.08, ey - tam * 0.08, ex + tam * 0.08, ey + tam * 0.03], 20, 160,
+                      fill=(*OJO, 255), width=max(2, int(tam * 0.04)))
+            else:
+                w, h = tam * 0.075, tam * 0.115 * apertura
+                d.ellipse([ex - w - tam * 0.03, ey - h - tam * 0.03, ex + w + tam * 0.03, ey + h + tam * 0.03],
+                          fill=(20, 72, 66, 255))
+                d.ellipse([ex - w, ey - h, ex + w, ey + h], fill=(*OJO, 255))
+                d.ellipse([ex - w * 0.55, ey - h * 0.6, ex - w * 0.05, ey - h * 0.15], fill=(230, 255, 250, 255))
+        imprimiendo = e["estado"] in ("RUNNING", "PREPARE", "PAUSE")
+        if imprimiendo:
+            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * 0.8, y + tam * 0.86], radius=tam * 0.04,
+                                fill=(9, 79, 74, 255))
+            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * (0.2 + 0.6 * max(0.05, e["progreso"] / 100)),
+                                 y + tam * 0.86], radius=tam * 0.04, fill=(251, 191, 36, 255))
+        else:
+            d.arc([x + tam * 0.4, y + tam * 0.5, x + tam * 0.6, y + tam * 0.62], 20, 160, fill=(*OJO, 255),
+                  width=max(1, int(tam * 0.035)))
+        led = (148, 163, 184) if dormido else ((251, 191, 36) if imprimiendo and int(t * 2) % 2 else (71, 205, 137))
+        if self.escuchando:
+            led = (240, 68, 56)
+        r_ = tam * 0.09
+        lx, ly = x + tam * 0.86, y + tam * 0.12
+        d.ellipse([lx - r_ * 1.6, ly - r_ * 1.6, lx + r_ * 1.6, ly + r_ * 1.6],
+                  fill=tuple(int(c * 0.35 + b * 0.65) for c, b in zip(led, (12, 60, 56))) + (255,))
+        d.ellipse([lx - r_, ly - r_, lx + r_, ly + r_], fill=(*led, 255))
+
+    @staticmethod
+    def _textos(e):
+        if not e["conectada"]:
+            return "Timai", "Sin impresora · pasá el mouse"
+        if e["estado"] in ("RUNNING", "PREPARE", "PAUSE"):
+            h, m = divmod(e["minutos_restantes"], 60)
+            falta = (f"Faltan {h} h {m:02d} min" if h else f"Faltan {m} min") if e["minutos_restantes"] else ""
+            return ("En pausa" if e["estado"] == "PAUSE" else "Imprimiendo") + f" · {e['progreso']}%", falta
+        return f"Timai · {e['estado_texto']}", "Pasá el mouse para hablarme"
+
+    @staticmethod
+    def _linea_estado(e):
+        if not e["conectada"]:
+            return f"Sin impresora · {e['detalle_conexion']}"
+        if e["estado"] in ("RUNNING", "PREPARE", "PAUSE"):
+            h, m = divmod(e["minutos_restantes"], 60)
+            falta = (f"{h} h {m:02d} min" if h else f"{m} min") if e["minutos_restantes"] else ""
+            return f"A1 · {e['estado_texto']} {e['progreso']}%" + (f" · faltan {falta}" if falta else "")
+        return f"A1 · {e['estado_texto']} · boquilla {e['boquilla'] or 0:.0f}° · cama {e['cama'] or 0:.0f}°"

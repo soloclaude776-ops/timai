@@ -3,3 +3,8 @@ __pycache__/
 *.db
 *.log
 
+node_modules/
+.env
+.env.local
+.env.*
+.neon

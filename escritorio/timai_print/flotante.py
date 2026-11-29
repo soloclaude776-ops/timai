@@ -1,25 +1,129 @@
-"""Timai flotante: una mascota que queda siempre arriba de todas las ventanas.
+"""Timai flotante: una mascota con vida que queda siempre arriba de todas las ventanas.
 
-Muestra de un vistazo qué hace la impresora (cara + barra de progreso), avisa con un globito
-cuando algo pasa y pregunta «¿la saco?» con botones. Se arrastra con el mouse; clic = abrir la app
-completa; clic derecho = menú. Corre en el mismo proceso que el servidor (lee el núcleo directo).
+- Mira el mouse cuando te acercás, mira para los costados cuando está tranquilo y parpadea.
+- Mientras imprime, «vigila» la impresión; cuando termina salta, festeja y te pregunta «¿la saco?».
+- Si no hay nadie un rato, bosteza y se duerme; cuando volvés, se despierta sorprendido.
+- La antena se bambolea con los saltos y cuando lo arrastrás; los globitos se escriben de a poco.
+
+Clic: abre la app completa · Arrastrar: lo movés · Clic derecho: menú.
+Se dibuja con mascota.py (Pillow) en una ventana «layered» de Windows con transparencia real
+(bordes suaves y los clics pasan a través de las partes vacías).
 """
 
 import ctypes
 import math
 import queue
+import random
 import threading
 import time
 import tkinter as tk
+from ctypes import wintypes
 
-CLAVE = "#ff00fe"  # color que Windows vuelve transparente (y deja pasar los clics)
-TEAL, TEAL_OSC, PANTALLA, OJO = "#0f766e", "#0b4f4a", "#08201e", "#5eead4"
-AMBAR, ROJO, GRIS, BLANCO, TEXTO, BORDE = "#fbbf24", "#f04438", "#94a3b8", "#ffffff", "#14202b", "#cbd5e1"
+from PIL import Image, ImageChops, ImageTk
 
-ANCHO, ALTO = 330, 270
-CX = 262  # centro horizontal de la mascota
+from .mascota import ALTO, ANCHO, CX, PISO, Pose, dibujar
+
+ROJO, AMBAR, GRIS, VERDE = (240, 68, 56), (251, 191, 36), (148, 163, 184), (71, 205, 137)
+CLAVE = "#ff00fe"
 
 
+# ====================================================================== ventana con transparencia real
+class _BLEND(ctypes.Structure):
+    _fields_ = [("BlendOp", ctypes.c_ubyte), ("BlendFlags", ctypes.c_ubyte),
+                ("SourceConstantAlpha", ctypes.c_ubyte), ("AlphaFormat", ctypes.c_ubyte)]
+
+
+class _BMIH(ctypes.Structure):
+    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+
+class CapaWindows:
+    """Pinta una imagen RGBA en una ventana Tk usando UpdateLayeredWindow (alfa por píxel)."""
+
+    def __init__(self, root, ancho, alto):
+        u, g = ctypes.windll.user32, ctypes.windll.gdi32
+        self.u, self.g = u, g
+        u.GetParent.restype = wintypes.HWND
+        u.GetParent.argtypes = [wintypes.HWND]
+        u.GetDC.restype = wintypes.HDC
+        u.GetDC.argtypes = [wintypes.HWND]
+        u.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+        u.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+        u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+        u.UpdateLayeredWindow.argtypes = [wintypes.HWND, wintypes.HDC, ctypes.POINTER(wintypes.POINT),
+                                          ctypes.POINTER(wintypes.SIZE), wintypes.HDC, ctypes.POINTER(wintypes.POINT),
+                                          wintypes.COLORREF, ctypes.POINTER(_BLEND), wintypes.DWORD]
+        g.CreateCompatibleDC.restype = wintypes.HDC
+        g.CreateCompatibleDC.argtypes = [wintypes.HDC]
+        g.CreateDIBSection.restype = wintypes.HBITMAP
+        g.CreateDIBSection.argtypes = [wintypes.HDC, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p),
+                                       wintypes.HANDLE, wintypes.DWORD]
+        g.SelectObject.restype = wintypes.HGDIOBJ
+        g.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+
+        root.update_idletasks()
+        self.hwnd = u.GetParent(root.winfo_id()) or root.winfo_id()
+        ex = u.GetWindowLongPtrW(self.hwnd, -20)
+        u.SetWindowLongPtrW(self.hwnd, -20, ex | 0x80000 | 0x80 | 0x8)  # LAYERED | TOOLWINDOW | TOPMOST
+        g.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+        self.pantalla = u.GetDC(None)
+        self.mem = g.CreateCompatibleDC(self.pantalla)
+        self.bmp = None
+        self._crear_dib(ancho, alto)
+        self.blend = _BLEND(0, 0, 255, 1)
+
+    def _crear_dib(self, ancho, alto):
+        """Bitmap de 32 bits donde se copia cada cuadro (se recrea si cambia el tamaño)."""
+        g = self.g
+        bmi = _BMIH(ctypes.sizeof(_BMIH), ancho, -alto, 1, 32, 0, 0, 0, 0, 0, 0)
+        bits = ctypes.c_void_p()
+        nuevo = g.CreateDIBSection(self.mem, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
+        g.SelectObject(self.mem, nuevo)
+        if self.bmp:
+            g.DeleteObject(self.bmp)
+        self.bmp, self.bits, self.ancho, self.alto = nuevo, bits, ancho, alto
+
+    def pintar(self, imagen: Image.Image, x, y):
+        if imagen.size != (self.ancho, self.alto):
+            self._crear_dib(*imagen.size)
+        r, gg, b, a = imagen.split()
+        datos = Image.merge("RGBA", (ImageChops.multiply(b, a), ImageChops.multiply(gg, a),
+                                     ImageChops.multiply(r, a), a)).tobytes()
+        ctypes.memmove(self.bits, datos, len(datos))
+        self.u.UpdateLayeredWindow(self.hwnd, self.pantalla, ctypes.byref(wintypes.POINT(int(x), int(y))),
+                                   ctypes.byref(wintypes.SIZE(self.ancho, self.alto)), self.mem,
+                                   ctypes.byref(wintypes.POINT(0, 0)), 0, ctypes.byref(self.blend), 2)
+
+
+class CapaTk:
+    """Plan B (si falla la transparencia real): color clave + imagen en un Label."""
+
+    def __init__(self, root, ancho, alto):
+        self.root = root
+        root.configure(bg=CLAVE)
+        try:
+            root.attributes("-transparentcolor", CLAVE)
+        except tk.TclError:
+            pass
+        self.label = tk.Label(root, bg=CLAVE, bd=0, highlightthickness=0)
+        self.label.pack()
+        self.fondo = Image.new("RGBA", (ancho, alto), (255, 0, 254, 255))
+        self.foto = None
+
+    def pintar(self, imagen, x, y):
+        plano = Image.alpha_composite(self.fondo, imagen)
+        alfa = imagen.getchannel("A").point(lambda v: 255 if v > 110 else 0)
+        plano = Image.composite(plano, self.fondo, alfa).convert("RGB")
+        self.foto = ImageTk.PhotoImage(plano)
+        self.label.configure(image=self.foto)
+        self.root.geometry(f"+{int(x)}+{int(y)}")
+
+
+# ====================================================================== la mascota
 class Flotante:
     def __init__(self, nucleo, abrir_app, salir, abrir_voz=None):
         self.nucleo = nucleo
@@ -27,48 +131,66 @@ class Flotante:
         self.abrir_voz = abrir_voz or abrir_app
         self.salir = salir
         self.cola = queue.Queue()
-        self.globo = None          # {"texto", "nivel", "hasta", "botones"}
-        self.pregunta = nucleo.retiro.pregunta
-        self.festejo_hasta = 0
-        self.t0 = time.time()
-        self.parpadeo = 0
-        self.arrastre = None
-        self.hover = False
 
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
         self.root = r = tk.Tk()
-        self.f = r.winfo_fpixels("1i") / 96
+        self.esc = r.winfo_fpixels("1i") / 96
         r.title("Timai")
         r.overrideredirect(True)
         r.attributes("-topmost", True)
-        r.configure(bg=CLAVE)
-        try:
-            r.attributes("-transparentcolor", CLAVE)
-        except tk.TclError:
-            pass
-        w, h = self.s(ANCHO), self.s(ALTO)
+        self.w, self.h = int(ANCHO * self.esc), int(ALTO * self.esc)
         cfg = nucleo.config.get("flotante") or {}
-        x = cfg.get("x", r.winfo_screenwidth() - w - self.s(16))
-        y = cfg.get("y", r.winfo_screenheight() - h - self.s(56))
-        x = min(max(0, x), r.winfo_screenwidth() - w)
-        y = min(max(0, y), r.winfo_screenheight() - h)
-        r.geometry(f"{w}x{h}+{x}+{y}")
+        sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
+        self.x = min(max(0, cfg.get("x", sw - self.w - int(12 * self.esc))), sw - self.w)
+        self.y = min(max(0, cfg.get("y", sh - self.h - int(48 * self.esc))), sh - self.h)
+        r.geometry(f"{self.w}x{self.h}+{self.x}+{self.y}")
+        try:
+            self.capa = CapaWindows(r, self.w, self.h)
+        except Exception:
+            self.capa = CapaTk(r, self.w, self.h)
 
-        self.c = tk.Canvas(r, width=w, height=h, bg=CLAVE, highlightthickness=0, bd=0)
-        self.c.pack()
-        # La pantalla se redibuja varias veces por segundo, así que los clics se atienden en el
-        # lienzo completo y se decide por la posición si fueron sobre la mascota.
-        self.c.bind("<ButtonPress-1>", self._apretar)
-        self.c.bind("<B1-Motion>", self._mover)
-        self.c.bind("<ButtonRelease-1>", self._soltar)
-        self.c.bind("<ButtonPress-3>", lambda ev: self._en_mascota(ev.x, ev.y) and self._menu(ev))
+        # ---- estado de la animación
+        ahora = time.time()
+        self.t0 = ahora
+        self.ultimo_tic = ahora
+        self.mirada = [0.0, 0.0]
+        self.mirada_obj = [0.0, 0.0]
+        self.prox_mirada = ahora + 1
+        self.prox_parpadeo = ahora + 2
+        self.parpadeo_ini = 0.0
+        self.doble = False
+        self.salto, self.vel_salto = 0.0, 0.0
+        self.aplastar, self.vel_aplastar = 1.0, 0.0
+        self.antena, self.vel_antena = 0.0, 0.0
+        self.saludo_hasta = 0.0
+        self.sorpresa_hasta = 0.0
+        self.festejo_hasta = 0.0
+        self.triste_hasta = 0.0
+        self.ultimo_mouse = (0, 0)
+        self.ultimo_mov_mouse = ahora
+        self.ultima_actividad = ahora
+        self.hover = False
+        self.dormido = False
+        self.arrastre = None
+        self.vel_arrastre = (0.0, 0.0)
+        self.globo = None      # {"texto","nivel","hasta","botones","inicio","cerrar"}
+        self.zonas = {}
+        self.estado = nucleo.impresora.estado()
+        self.ultimo_estado = 0
+        self.pregunta = nucleo.retiro.pregunta
+        self.ultimo_dibujo = 0
+        self.oculto = False
+
+        for ev, fn in (("<ButtonPress-1>", self._apretar), ("<B1-Motion>", self._mover),
+                       ("<ButtonRelease-1>", self._soltar), ("<ButtonPress-3>", self._menu)):
+            r.bind(ev, fn)
 
         self.menu = tk.Menu(r, tearoff=0)
         self.menu.add_command(label="Abrir Timai Print", command=self.abrir_app)
-        self.menu.add_command(label="🎤 Hablarle a Timai (manos libres)", command=self.abrir_voz)
+        self.menu.add_command(label="Hablarle a Timai (manos libres)", command=self.abrir_voz)
         self.menu.add_command(label="¿Cómo va?", command=lambda: self._accion("estado"))
         self.menu.add_command(label="Pausar", command=lambda: self._accion("pausar"))
         self.menu.add_command(label="Reanudar", command=lambda: self._accion("reanudar"))
@@ -81,56 +203,53 @@ class Flotante:
                                  ["aviso", "pregunta_retiro", "impresion_fin", "impresion_inicio"])
         if self.pregunta:
             self._mostrar_pregunta(self.pregunta)
-        r.after(100, self._tic)
+        else:
+            self.decir("¡Hola! Soy Timai. Tocame para abrir la app.", "info", 6)
+            self.saludo_hasta = ahora + 1.6
+        r.after(30, self._tic)
         r.after(2000, self._arriba)
 
-    def s(self, v):
-        return int(round(v * self.f))
-
-    # ------------------------------------------------------------------ ciclo
     def correr(self):
         self.root.mainloop()
 
-    def _arriba(self):
-        self.root.attributes("-topmost", True)
-        self.root.lift()
-        self.root.after(3000, self._arriba)
-
-    def _tic(self):
-        while True:
-            try:
-                tipo, datos = self.cola.get_nowait()
-            except queue.Empty:
-                break
-            self._evento(tipo, datos)
-        if self.globo and self.globo.get("hasta") and time.time() > self.globo["hasta"]:
-            self.globo = None
-            if self.pregunta:
-                self._mostrar_pregunta(self.pregunta)
-        self._actualizar_hover()
-        self._dibujar()
-        self.root.after(80, self._tic)
-
+    # ------------------------------------------------------------------ eventos del núcleo
     def _evento(self, tipo, datos):
+        ahora = time.time()
+        self.ultima_actividad = ahora
         if tipo == "pregunta_retiro":
             self.pregunta = datos
             if datos and not datos.get("programado_para"):
                 self._mostrar_pregunta(datos)
             elif self.globo and self.globo.get("botones"):
                 self.globo = None
-        elif tipo == "impresion_fin" and datos.get("resultado") == "ok":
-            self.festejo_hasta = time.time() + 12
+        elif tipo == "impresion_fin":
+            if datos.get("resultado") == "ok":
+                self.festejo_hasta = ahora + 12
+                self.saludo_hasta = ahora + 2
+                self._impulso(260)
+            else:
+                self.triste_hasta = ahora + 45
+        elif tipo == "impresion_inicio":
+            self.sorpresa_hasta = ahora + 0.8
+            self._impulso(180)
         elif tipo == "aviso":
-            self.decir(datos["texto"], datos.get("nivel", "info"), 9 if len(datos["texto"]) < 90 else 14)
+            n = datos.get("nivel", "info")
+            self.decir(datos["texto"], n, 8 if len(datos["texto"]) < 90 else 14)
+            if n in ("alerta", "error"):
+                self.sorpresa_hasta = ahora + 0.8
 
     def decir(self, texto, nivel="info", segundos=8):
         if self.globo and self.globo.get("botones") and nivel in ("info", "ok"):
-            return  # no tapar la pregunta con avisos menores
-        self.globo = {"texto": texto, "nivel": nivel, "hasta": time.time() + segundos, "botones": []}
+            return
+        self.globo = {"texto": texto, "nivel": nivel, "hasta": time.time() + segundos + len(texto) / 40,
+                      "botones": [], "inicio": time.time(), "cerrar": True}
+        self._despertar()
 
     def _mostrar_pregunta(self, p):
         self.globo = {"texto": p.get("texto") or "Terminó la pieza. ¿La saco?", "nivel": "ok", "hasta": None,
+                      "inicio": time.time(), "cerrar": False,
                       "botones": [("Sí", "si", True), ("No", "no", False), ("En 10 min", "luego", False)]}
+        self._despertar()
 
     # ------------------------------------------------------------------ acciones
     def _accion(self, accion, args=None):
@@ -140,236 +259,261 @@ class Flotante:
         threading.Thread(target=hacer, daemon=True).start()
 
     def _luz(self):
-        self._accion("luz", {"prender": self.nucleo.impresora.estado().get("luz") != "on"})
+        self._accion("luz", {"prender": self.estado.get("luz") != "on"})
 
     def _responder(self, respuesta):
         self.globo = None
+        if respuesta == "si":
+            self.saludo_hasta = time.time() + 1.2
         self._accion("retiro", {"respuesta": respuesta, "minutos": 10})
 
     def _esconder(self):
+        self.oculto = True
         self.root.withdraw()
-        self.root.after(3600 * 1000, self.root.deiconify)
+
+        def volver():
+            self.oculto = False
+            self.root.deiconify()
+        self.root.after(3600 * 1000, volver)
 
     def _menu(self, ev):
-        e = self.nucleo.impresora.estado()
+        if not self._en("mascota", ev.x, ev.y):
+            return
+        e = self.estado
         self.menu.entryconfig("Pausar", state="normal" if e["estado"] in ("RUNNING", "PREPARE") else "disabled")
         self.menu.entryconfig("Reanudar", state="normal" if e["estado"] == "PAUSE" else "disabled")
         self.menu.tk_popup(ev.x_root, ev.y_root)
 
+    def _arriba(self):
+        if not self.oculto:
+            self.root.attributes("-topmost", True)
+            self.root.lift()
+        self.root.after(3000, self._arriba)
+
     # ------------------------------------------------------------------ mouse
-    def _en_mascota(self, x, y):
-        return self.s(CX - 50) <= x <= self.s(CX + 50) and self.s(80) <= y <= self.s(268)
+    def _en(self, zona, x, y):
+        z = self.zonas.get(zona)
+        return bool(z) and z[0] <= x <= z[2] and z[1] <= y <= z[3]
 
     def _apretar(self, ev):
-        if not self._en_mascota(ev.x, ev.y):
-            self.arrastre = None
+        for nombre in list(self.zonas):
+            if nombre.startswith("btn_") and self._en(nombre, ev.x, ev.y):
+                self._responder(nombre[4:])
+                return
+        if self._en("cerrar", ev.x, ev.y):
+            self.globo = None
             return
-        self.arrastre = (ev.x_root, ev.y_root, self.root.winfo_x(), self.root.winfo_y(), False)
+        if self._en("mascota", ev.x, ev.y):
+            self.arrastre = (ev.x_root, ev.y_root, self.x, self.y, False, ev.x_root, time.time())
 
     def _mover(self, ev):
         if not self.arrastre:
             return
-        x0, y0, wx, wy, movido = self.arrastre
+        x0, y0, wx, wy, movido, ultx, ultt = self.arrastre
         dx, dy = ev.x_root - x0, ev.y_root - y0
         if movido or abs(dx) + abs(dy) > 5:
-            self.arrastre = (x0, y0, wx, wy, True)
-            self.root.geometry(f"+{wx + dx}+{wy + dy}")
+            ahora = time.time()
+            self.vel_arrastre = ((ev.x_root - ultx) / max(0.001, ahora - ultt), dy)
+            self.arrastre = (x0, y0, wx, wy, True, ev.x_root, ahora)
+            self.x, self.y = wx + dx, wy + dy
 
     def _soltar(self, ev):
         if self.arrastre and not self.arrastre[4]:
+            self.saludo_hasta = time.time() + 1.0
+            self._impulso(150)
             self.abrir_app()
         elif self.arrastre:
-            self.nucleo.config.actualizar({"flotante": {"x": self.root.winfo_x(), "y": self.root.winfo_y()}})
+            self._impulso(60)
+            self.nucleo.config.actualizar({"flotante": {"x": int(self.x), "y": int(self.y)}})
+            self.root.geometry(f"+{int(self.x)}+{int(self.y)}")
         self.arrastre = None
+        self.vel_arrastre = (0.0, 0.0)
 
-    def _actualizar_hover(self):
+    # ------------------------------------------------------------------ física
+    def _impulso(self, v):
+        if self.salto < 2:
+            self.vel_salto = v
+
+    def _despertar(self):
+        if self.dormido:
+            self.dormido = False
+            self.sorpresa_hasta = time.time() + 0.7
+            self._impulso(140)
+        self.ultima_actividad = time.time()
+
+    # ------------------------------------------------------------------ ciclo principal
+    def _tic(self):
+        ahora = time.time()
+        dt = min(0.1, ahora - self.ultimo_tic)
+        self.ultimo_tic = ahora
+        t = ahora - self.t0
+
+        while True:
+            try:
+                tipo, datos = self.cola.get_nowait()
+            except queue.Empty:
+                break
+            self._evento(tipo, datos)
+        if ahora - self.ultimo_estado > 0.5:
+            self.estado = self.nucleo.impresora.estado()
+            self.ultimo_estado = ahora
+        e = self.estado
+        if self.globo and self.globo.get("hasta") and ahora > self.globo["hasta"]:
+            self.globo = None
+            if self.pregunta and not self.pregunta.get("programado_para"):
+                self._mostrar_pregunta(self.pregunta)
+
+        # ---- mouse: dónde está y si se movió
         px, py = self.root.winfo_pointerxy()
-        self.hover = self.arrastre is None and self._en_mascota(px - self.root.winfo_rootx(),
-                                                                py - self.root.winfo_rooty())
+        if (px, py) != self.ultimo_mouse:
+            self.ultimo_mouse = (px, py)
+            self.ultimo_mov_mouse = ahora
+        ojos_x = self.x + CX * self.esc
+        ojos_y = self.y + (PISO - 62) * self.esc
+        dx, dy = px - ojos_x, py - ojos_y
+        dist = math.hypot(dx, dy)
+        antes_hover = self.hover
+        self.hover = self.arrastre is None and self._en("mascota", px - self.x, py - self.y)
+        cerca = dist < 260 * self.esc and ahora - self.ultimo_mov_mouse < 2
+        if self.hover or cerca:
+            self._despertar()
+        if self.hover and not antes_hover:
+            self._impulso(110)
 
-    # ------------------------------------------------------------------ dibujo
-    def _animo(self, e):
-        if time.time() < self.festejo_hasta or (self.pregunta and not self.pregunta.get("programado_para")):
-            return "feliz"
-        if not e["conectada"]:
-            return "dormido"
-        return {"RUNNING": "trabajando", "PREPARE": "trabajando", "PAUSE": "pausa",
-                "FAILED": "error", "FINISH": "listo"}.get(e["estado"], "listo")
+        imprimiendo = e["estado"] in ("RUNNING", "PREPARE")
+        if imprimiendo or self.globo:
+            self.ultima_actividad = ahora
+        if not self.dormido and e["conectada"] and ahora - self.ultima_actividad > 180 and not self.hover:
+            self.dormido = True
 
-    def _dibujar(self):
-        c, s = self.c, self.s
-        c.delete("all")
-        e = self.nucleo.impresora.estado()
-        animo = self._animo(e)
-        t = time.time() - self.t0
-
-        dy = 0
-        if animo == "feliz":
-            dy = -abs(math.sin(t * 6)) * 10
-        elif animo == "trabajando":
-            dy = math.sin(t * 3) * 1.5
-        elif animo == "dormido":
-            dy = math.sin(t * 1.2) * 2
-
-        def P(x, y):
-            return s(x), s(y + dy)
-
-        base = 120  # parte de arriba del cuerpo
-        # sombra (no se mueve con el salto)
-        c.create_oval(s(CX - 40), s(base + 112), s(CX + 40), s(base + 122), fill="#3b3b3b", outline="",
-                      stipple="gray50", tags="mascota")
-        # boquilla en la cabeza (se mueve cuando imprime)
-        bx = math.sin(t * 4) * 6 if animo == "trabajando" else 0
-        c.create_rectangle(*P(CX - 4, base - 18), *P(CX + 4, base), fill=GRIS, outline="", tags="mascota")
-        c.create_rectangle(*P(CX - 12 + bx, base - 30), *P(CX + 12 + bx, base - 16), fill="#cbd5e1",
-                           outline=TEAL_OSC, width=s(2), tags="mascota")
-        c.create_polygon(*P(CX - 4 + bx, base - 16), *P(CX + 4 + bx, base - 16), *P(CX + bx, base - 10),
-                         fill=AMBAR if animo == "trabajando" else GRIS, outline="", tags="mascota")
-        # luz de estado
-        luz = {"dormido": GRIS, "error": ROJO, "pausa": AMBAR}.get(animo, "#47cd89")
-        if animo == "trabajando" and int(t * 2) % 2:
-            luz = AMBAR
-        c.create_oval(*P(CX + 28, base - 12), *P(CX + 38, base - 2), fill=luz, outline=TEAL_OSC, tags="mascota")
-        # cuerpo
-        self._redondeado(*P(CX - 45, base), *P(CX + 45, base + 98), s(18), fill=TEAL, outline=TEAL_OSC,
-                         width=s(3), tags="mascota")
-        # pies
-        self._redondeado(*P(CX - 32, base + 96), *P(CX - 12, base + 108), s(5), fill=TEAL_OSC, tags="mascota")
-        self._redondeado(*P(CX + 12, base + 96), *P(CX + 32, base + 108), s(5), fill=TEAL_OSC, tags="mascota")
-        # pantalla
-        self._redondeado(*P(CX - 34, base + 12), *P(CX + 34, base + 60), s(12), fill=PANTALLA, tags="mascota")
-        self._cara(animo, t, P)
-        # barra de progreso en la panza
-        self._redondeado(*P(CX - 32, base + 70), *P(CX + 32, base + 82), s(6), fill=TEAL_OSC, tags="mascota")
-        if e["estado"] in ("RUNNING", "PAUSE", "PREPARE") and e["progreso"]:
-            ancho = max(10, 64 * e["progreso"] / 100)
-            self._redondeado(*P(CX - 32, base + 70), *P(CX - 32 + ancho, base + 82), s(6), fill=AMBAR,
-                             tags="mascota")
-
-        # etiqueta debajo
-        etiqueta = self._etiqueta(e)
-        if etiqueta:
-            self._pastilla(s(CX), s(base + 135), etiqueta)
-
-        # globo
-        if self.globo:
-            self._globo(self.globo)
+        # ---- ánimo
+        if ahora < self.sorpresa_hasta:
+            animo = "sorpresa"
+        elif ahora < self.festejo_hasta or (self.pregunta and not self.pregunta.get("programado_para")):
+            animo = "feliz"
+        elif not e["conectada"] or self.dormido:
+            animo = "dormido"
+        elif ahora < self.triste_hasta:
+            animo = "error"
+        elif e["estado"] == "PAUSE":
+            animo = "pausa"
         elif self.hover:
-            self._globo({"texto": self._resumen(e), "nivel": "info", "botones": []})
-
-    def _cara(self, animo, t, P):
-        c, s = self.c, self.s
-        ojo_y = 120 + 30
-        ojos = (CX - 15, CX + 15)
-        if animo == "dormido":
-            for ox in ojos:
-                c.create_line(*P(ox - 7, ojo_y + 2), *P(ox + 7, ojo_y + 2), fill=OJO, width=s(3), tags="mascota")
-            for i in range(3):
-                fase = (t * 0.6 + i / 3) % 1
-                c.create_text(s(CX + 40 + fase * 30), s(110 - fase * 45), text="z", fill="#5b6b79",
-                              font=("Segoe UI", int(8 + 6 * fase), "bold"), tags="mascota")
-            return
-        if animo == "error":
-            for ox in ojos:
-                c.create_line(*P(ox - 6, ojo_y - 6), *P(ox + 6, ojo_y + 6), fill=ROJO, width=s(3), tags="mascota")
-                c.create_line(*P(ox - 6, ojo_y + 6), *P(ox + 6, ojo_y - 6), fill=ROJO, width=s(3), tags="mascota")
-            c.create_line(*P(CX - 8, ojo_y + 18), *P(CX + 8, ojo_y + 18), fill=OJO, width=s(2), tags="mascota")
-            return
-        if animo == "feliz":
-            for ox in ojos:
-                c.create_arc(*P(ox - 8, ojo_y - 6), *P(ox + 8, ojo_y + 10), start=0, extent=180, style="arc",
-                             outline=OJO, width=s(3), tags="mascota")
-            c.create_arc(*P(CX - 12, ojo_y + 2), *P(CX + 12, ojo_y + 20), start=180, extent=180, style="chord",
-                         fill=OJO, outline=OJO, tags="mascota")
-            return
-        # ojos abiertos (listo / trabajando / pausa), con parpadeo
-        parpadea = (t % 4.2) < 0.15
-        mira = math.sin(t * 1.5) * 4 if animo == "trabajando" else 0
-        for ox in ojos:
-            if parpadea:
-                c.create_line(*P(ox - 6, ojo_y), *P(ox + 6, ojo_y), fill=OJO, width=s(3), tags="mascota")
-            elif animo == "pausa":
-                c.create_rectangle(*P(ox - 7, ojo_y - 2), *P(ox + 7, ojo_y + 3), fill=OJO, outline="", tags="mascota")
-            else:
-                c.create_oval(*P(ox - 6 + mira, ojo_y - 8), *P(ox + 6 + mira, ojo_y + 8), fill=OJO, outline="",
-                              tags="mascota")
-        if animo == "pausa":
-            c.create_line(*P(CX - 6, ojo_y + 17), *P(CX + 6, ojo_y + 17), fill=OJO, width=s(2), tags="mascota")
+            animo = "atento"
+        elif imprimiendo:
+            animo = "trabajando"
         else:
-            c.create_arc(*P(CX - 9, ojo_y + 8), *P(CX + 9, ojo_y + 20), start=200, extent=140, style="arc",
-                         outline=OJO, width=s(2), tags="mascota")
+            animo = "normal"
 
-    def _etiqueta(self, e):
+        # ---- mirada
+        if self.arrastre and self.arrastre[4]:
+            vx = self.vel_arrastre[0]
+            self.mirada_obj = [max(-1, min(1, vx / 800)), 0.2]
+        elif animo != "dormido" and (self.hover or (dist < 1400 * self.esc and ahora - self.ultimo_mov_mouse < 3)):
+            fuerza = min(1.0, dist / (220 * self.esc))
+            self.mirada_obj = [dx / max(dist, 1) * fuerza, dy / max(dist, 1) * fuerza * 0.9]
+        elif ahora > self.prox_mirada:
+            if imprimiendo and random.random() < 0.75:
+                self.mirada_obj = [random.uniform(-1, -0.4), random.uniform(0.4, 0.9)]  # vigila la impresión
+            elif random.random() < 0.35:
+                self.mirada_obj = [0.0, 0.0]
+            else:
+                self.mirada_obj = [random.uniform(-0.9, 0.9), random.uniform(-0.6, 0.6)]
+            self.prox_mirada = ahora + random.uniform(1.2, 3.8)
+        rapidez = 1 - math.exp(-dt * 16)
+        self.mirada[0] += (self.mirada_obj[0] - self.mirada[0]) * rapidez
+        self.mirada[1] += (self.mirada_obj[1] - self.mirada[1]) * rapidez
+
+        # ---- parpadeo
+        apertura = 1.0
+        if animo != "dormido":
+            if ahora > self.prox_parpadeo:
+                self.parpadeo_ini = ahora
+                self.doble = random.random() < 0.2
+                self.prox_parpadeo = ahora + random.uniform(2.2, 6.0)
+            fase = ahora - self.parpadeo_ini
+            dur = 0.16
+            if fase < dur:
+                apertura = abs(math.cos(fase / dur * math.pi))
+            elif self.doble and dur + 0.08 < fase < 2 * dur + 0.08:
+                apertura = abs(math.cos((fase - dur - 0.08) / dur * math.pi))
+
+        # ---- saltos (gravedad) y aplastamiento (resorte)
+        if animo == "feliz" and self.salto < 1 and self.vel_salto <= 0 and random.random() < dt * 1.6:
+            self._impulso(random.uniform(150, 230))
+        antes = self.salto
+        self.vel_salto -= 900 * dt
+        self.salto = max(0.0, self.salto + self.vel_salto * dt)
+        if self.salto == 0 and antes > 0:
+            self.vel_aplastar += min(3.5, abs(self.vel_salto) / 120)  # aterriza: se aplasta
+            self.vel_salto = 0
+        respiracion = 1 + math.sin(t * 2.3) * (0.006 if animo == "dormido" else 0.012)
+        estirar = -0.06 if self.vel_salto > 60 else 0.0
+        acel = (respiracion + estirar - self.aplastar) * 260 - self.vel_aplastar * 14
+        self.vel_aplastar += acel * dt
+        self.aplastar += self.vel_aplastar * dt
+
+        # ---- antena (resorte con inercia)
+        empuje = -self.vel_arrastre[0] / 900 if self.arrastre else 0
+        empuje += self.mirada_obj[0] * 0.15 + math.sin(t * 1.4) * 0.05
+        acel = (empuje - self.antena) * 120 - self.vel_antena * 6 - self.vel_salto * 0.02
+        self.vel_antena += acel * dt
+        self.antena = max(-0.9, min(0.9, self.antena + self.vel_antena * dt))
+
+        # ---- globito que se escribe de a poco (y la boca se mueve mientras)
+        globo, boca = None, 0.0
+        if self.globo:
+            visibles = int((ahora - self.globo["inicio"]) * 42)
+            texto = self.globo["texto"]
+            escribiendo = visibles < len(texto)
+            globo = {**self.globo, "texto": texto[:max(1, visibles)],
+                     "botones": self.globo["botones"] if not escribiendo else []}
+            if escribiendo:
+                boca = 0.5 + 0.5 * math.sin(t * 22)
+        elif self.hover and not self.arrastre:
+            globo = {"texto": self._resumen(e), "nivel": "info", "botones": []}
+
+        led = {"dormido": GRIS, "error": ROJO, "pausa": AMBAR}.get(animo, VERDE)
+        if not e["conectada"]:
+            led = GRIS
+        elif imprimiendo and int(t * 2) % 2:
+            led = AMBAR
+
+        pose = Pose(t=t, animo=animo, mirada=tuple(self.mirada), apertura=apertura, salto=self.salto,
+                    aplastar=self.aplastar, antena=self.antena,
+                    brazo=1.0 if ahora < self.saludo_hasta else 0.0, boca=boca,
+                    progreso=e["progreso"] if e["estado"] in ("RUNNING", "PAUSE", "PREPARE") else None,
+                    led=led, etiqueta=self._etiqueta(e), globo=globo,
+                    chispas=ahora < self.festejo_hasta, zzz=animo == "dormido",
+                    signo="!" if animo == "sorpresa" else None)
+
+        # cuadros por segundo según cuánto se mueve
+        activo = (self.hover or self.arrastre or self.salto > 0 or abs(self.vel_aplastar) > 0.05 or globo
+                  or ahora - self.ultimo_mov_mouse < 2 or animo == "feliz" or apertura < 1)
+        intervalo = 1 / 30 if activo else (1 / 8 if animo == "dormido" else 1 / 15)
+        if not self.oculto and ahora - self.ultimo_dibujo >= intervalo * 0.9:
+            imagen, self.zonas = dibujar(pose, self.esc)
+            self.capa.pintar(imagen, self.x, self.y)
+            self.ultimo_dibujo = ahora
+        self.root.after(int(1000 / 30), self._tic)
+
+    # ------------------------------------------------------------------ textos
+    @staticmethod
+    def _etiqueta(e):
         if not e["conectada"]:
             return "Sin impresora"
         if e["estado"] in ("RUNNING", "PREPARE", "PAUSE"):
             h, m = divmod(e["minutos_restantes"], 60)
             resto = f" · {h} h {m:02d} m" if h else (f" · {m} min" if m else "")
-            pre = "Pausa · " if e["estado"] == "PAUSE" else ""
-            return f"{pre}{e['progreso']}%{resto}"
+            return ("Pausa · " if e["estado"] == "PAUSE" else "") + f"{e['progreso']}%{resto}"
         return e["estado_texto"]
 
-    def _resumen(self, e):
+    @staticmethod
+    def _resumen(e):
         if not e["conectada"]:
-            return f"No estoy conectado a la impresora.\n{e['detalle_conexion']}\nTocame para abrir la app."
+            return f"No estoy conectado a la impresora. {e['detalle_conexion']}"
         lineas = [e["estado_texto"] + (f" — {e['etapa']}" if e["etapa"] else "")]
         if e["archivo"] and e["estado"] in ("RUNNING", "PREPARE", "PAUSE"):
-            lineas.append(f"«{e['archivo']}» · capa {e['capa']}/{e['capas_total']}")
+            lineas.append(f"«{e['archivo'].replace('.gcode', '')}» · capa {e['capa']}/{e['capas_total']}")
         lineas.append(f"Boquilla {e['boquilla'] or 0:.0f}° · Cama {e['cama'] or 0:.0f}°")
         lineas.append("Clic: abrir · Clic derecho: menú")
         return "\n".join(lineas)
-
-    # ------------------------------------------------------------------ piezas gráficas
-    def _redondeado(self, x1, y1, x2, y2, r, **kw):
-        r = min(r, (x2 - x1) / 2, (y2 - y1) / 2)
-        pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
-               x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
-        kw.setdefault("outline", "")
-        return self.c.create_polygon(pts, smooth=True, splinesteps=12, **kw)
-
-    def _pastilla(self, cx, cy, texto):
-        t = self.c.create_text(cx, cy, text=texto, fill=TEXTO, font=("Segoe UI", 9, "bold"), tags="mascota")
-        x1, y1, x2, y2 = self.c.bbox(t)
-        p = self.s(8)
-        r = self._redondeado(x1 - p, y1 - self.s(3), x2 + p, y2 + self.s(3), self.s(10), fill=BLANCO,
-                             outline=BORDE, width=1, tags="mascota")
-        self.c.tag_lower(r, t)
-
-    def _globo(self, g):
-        c, s = self.c, self.s
-        color = {"ok": TEAL, "alerta": "#b54708", "error": ROJO}.get(g["nivel"], BORDE)
-        x, y, ancho = s(8), s(8), s(196)
-        txt = c.create_text(x + s(12), y + s(10), text=g["texto"], anchor="nw", width=ancho - s(24), fill=TEXTO,
-                            font=("Segoe UI", 9))
-        _, _, _, abajo = c.bbox(txt)
-        botones = []
-        if g["botones"]:
-            bx, by = x + s(12), abajo + s(8)
-            for etiqueta, valor, principal in g["botones"]:
-                b = c.create_text(bx + s(10), by + s(5), text=etiqueta, anchor="nw", font=("Segoe UI", 9, "bold"),
-                                  fill=BLANCO if principal else TEXTO, tags=(f"btn_{valor}",))
-                bx1, by1, bx2, by2 = c.bbox(b)
-                fondo = self._redondeado(bx1 - s(10), by1 - s(4), bx2 + s(10), by2 + s(4), s(8),
-                                         fill=TEAL if principal else "#eef2f6", outline=TEAL if principal else BORDE,
-                                         tags=(f"btn_{valor}",))
-                c.tag_lower(fondo, b)
-                c.tag_bind(f"btn_{valor}", "<Button-1>", lambda ev, v=valor: self._responder(v))
-                c.tag_bind(f"btn_{valor}", "<Enter>", lambda ev: c.config(cursor="hand2"))
-                c.tag_bind(f"btn_{valor}", "<Leave>", lambda ev: c.config(cursor=""))
-                botones += [fondo, b]  # orden de apilado: primero el fondo, encima el texto
-                bx = bx2 + s(16)
-            abajo = by + s(30)
-        alto = max(abajo + s(10), y + s(44))
-        fondo = self._redondeado(x, y, x + ancho, alto, s(14), fill=BLANCO, outline=color, width=s(2))
-        # colita hacia la mascota
-        cola = c.create_polygon(x + ancho - s(2), alto - s(30), x + ancho + s(20), alto - s(6),
-                                x + ancho - s(2), alto - s(14), fill=BLANCO, outline=color, width=s(2))
-        c.tag_lower(cola)
-        c.tag_lower(fondo)
-        c.tag_raise(fondo, cola)
-        c.tag_raise(txt)
-        for b in botones:
-            c.tag_raise(b)
-        if not g["botones"] and g.get("hasta"):
-            cerrar = c.create_text(x + ancho - s(12), y + s(8), text="×", fill=GRIS, font=("Segoe UI", 10, "bold"))
-            c.tag_bind(cerrar, "<Button-1>", lambda ev: setattr(self, "globo", None))

@@ -54,6 +54,7 @@ POR_DEFECTO = {
     # Timai flotante: mascota siempre arriba de las ventanas (posición en píxeles de pantalla).
     "flotante": {
         "visible": True,
+        "estilo": "paleta",  # "paleta" (vidrio futurista, se abre con el mouse), "barra" o "mascota"
     },
     "plugins": {
         "habilitados": [],

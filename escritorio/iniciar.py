@@ -85,14 +85,22 @@ def main():
 
     threading.Thread(target=servidor.run, daemon=True, name="servidor").start()
 
-    from timai_print.flotante import Flotante
+    # «paleta» (por defecto): vidrio futurista que se abre al pasar el mouse
+    # «barra»: acceso rápido simple · «mascota»: el robotito animado
+    estilo = config.get("flotante").get("estilo", "paleta")
+    if estilo == "mascota":
+        from timai_print.flotante import Flotante as Ventana
+    elif estilo == "barra":
+        from timai_print.acceso_rapido import AccesoRapido as Ventana
+    else:
+        from timai_print.paleta import Paleta as Ventana
 
     def salir():
         nucleo.detener()
         os._exit(0)
 
-    Flotante(nucleo, abrir_app=lambda: abrir_ventana(url), salir=salir,
-             abrir_voz=lambda: abrir_ventana(url + "/#voz")).correr()
+    Ventana(nucleo, abrir_app=lambda: abrir_ventana(url), salir=salir,
+            abrir_voz=lambda: abrir_ventana(url + "/#voz")).correr()
     salir()
 
 

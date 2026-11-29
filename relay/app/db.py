@@ -10,14 +10,46 @@ import time
 from sqlalchemy import (Boolean, Column, Float, Integer, MetaData, String, Table, Text, create_engine,
                         delete, insert, select, update)
 
-URL = os.environ.get("DATABASE_URL", "sqlite:///relay.db")
-if URL.startswith("postgres://"):  # formato viejo de algunos proveedores
-    URL = "postgresql://" + URL[len("postgres://"):]
-if URL.startswith("postgresql://"):
-    URL = "postgresql+psycopg://" + URL[len("postgresql://"):]
+def _cargar_env_local():
+    """En la PC, `neon deploy` deja DATABASE_URL en .env.local: lo leemos si no vino por el entorno."""
+    from pathlib import Path
+    raiz = Path(__file__).resolve().parent.parent
+    for nombre in (".env.local", ".env"):
+        archivo = raiz / nombre
+        if archivo.exists():
+            for linea in archivo.read_text(encoding="utf-8").splitlines():
+                if "=" in linea and not linea.lstrip().startswith("#"):
+                    clave, valor = linea.split("=", 1)
+                    os.environ.setdefault(clave.strip(), valor.strip().strip('"').strip("'"))
 
-motor = create_engine(URL, pool_pre_ping=True, future=True,
-                      connect_args={"check_same_thread": False} if URL.startswith("sqlite") else {})
+
+if "DATABASE_URL" not in os.environ:
+    _cargar_env_local()
+
+URL = os.environ.get("DATABASE_URL", "sqlite:///relay.db")
+
+def _normalizar(url):
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+def _motor(url):
+    if url.startswith("sqlite"):
+        return create_engine(url, future=True, connect_args={"check_same_thread": False})
+    # Neon apaga la base cuando no se usa (scale to zero): pool_pre_ping revive conexiones muertas y
+    # pool_recycle evita usar conexiones viejas. La URL "pooled" (-pooler) pasa por PgBouncer en modo
+    # transacción: desactivamos las sentencias preparadas automáticas de psycopg (prepare_threshold=None).
+    return create_engine(url, pool_pre_ping=True, pool_recycle=300, pool_size=5, max_overflow=5, future=True,
+                         connect_args={"prepare_threshold": None})
+
+
+# App: conexión pooled (DATABASE_URL). Crear tablas (DDL): conexión directa (DATABASE_URL_UNPOOLED) si existe.
+URL = _normalizar(URL)
+URL_DIRECTA = _normalizar(os.environ.get("DATABASE_URL_UNPOOLED") or URL)
+motor = _motor(URL)
 meta = MetaData()
 
 usuarios = Table(
@@ -74,7 +106,10 @@ AJUSTES_POR_DEFECTO = {
 
 
 def crear_tablas():
-    meta.create_all(motor)
+    directo = _motor(URL_DIRECTA) if URL_DIRECTA != URL else motor
+    meta.create_all(directo)
+    if directo is not motor:
+        directo.dispose()
 
 
 def ajuste(clave):

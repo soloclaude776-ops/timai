@@ -322,9 +322,9 @@ async def ws_equipo(ws: WebSocket):
         except Exception:
             pass
     hub.equipos[eid] = {"ws": ws, "usuario_id": uid, "nombre": eq["nombre"], "estado": None, "camara": set()}
-    u = cuentas.usuario(uid)
-    await ws.send_json({"tipo": "hola", "equipo_id": eid, "cuenta": cuentas.estado_cuenta(u)})
-    await hub.a_apps(uid, {"tipo": "equipos", "equipos": hub.resumen_equipos(uid)})
+    cuenta = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
+    await ws.send_json({"tipo": "hola", "equipo_id": eid, "cuenta": cuenta})
+    await hub.a_apps(uid, {"tipo": "equipos", "equipos": await run_in_threadpool(hub.resumen_equipos, uid)})
     log.info("Equipo %s conectado (usuario %s)", eid, uid)
     try:
         while True:
@@ -352,7 +352,7 @@ async def ws_equipo(ws: WebSocket):
     finally:
         if hub.equipos.get(eid, {}).get("ws") is ws:
             hub.equipos.pop(eid, None)
-            await hub.a_apps(uid, {"tipo": "equipos", "equipos": hub.resumen_equipos(uid)})
+            await hub.a_apps(uid, {"tipo": "equipos", "equipos": await run_in_threadpool(hub.resumen_equipos, uid)})
         log.info("Equipo %s desconectado", eid)
 
 
@@ -380,7 +380,9 @@ async def ws_app(ws: WebSocket):
         return
     uid = u["id"]
     hub.apps.setdefault(uid, set()).add(ws)
-    await ws.send_json({"tipo": "hola", "cuenta": cuentas.estado_cuenta(u), "equipos": hub.resumen_equipos(uid)})
+    hola = await run_in_threadpool(lambda: {"tipo": "hola", "cuenta": cuentas.estado_cuenta(u),
+                                             "equipos": hub.resumen_equipos(uid)})
+    await ws.send_json(hola)
     try:
         while True:
             m = await ws.receive_json()
@@ -395,7 +397,7 @@ async def ws_app(ws: WebSocket):
                                         "resultado": {"ok": False, "texto": "Esa impresora no está conectada."}})
                 continue
             if t == "comando":
-                info = cuentas.estado_cuenta(cuentas.usuario(uid))
+                info = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
                 if not info["puede_usar"]:
                     res = {"ok": False, "texto": "Tu suscripción venció. Renovala para seguir usando Timai Print.",
                            "pago": True}
@@ -404,7 +406,8 @@ async def ws_app(ws: WebSocket):
                                                            "args": m.get("args") or {}}, timeout=120)
                 await ws.send_json({"tipo": "respuesta", "id": m.get("id"), "resultado": res})
             elif t == "camara":
-                if cuentas.estado_cuenta(cuentas.usuario(uid))["puede_usar"]:
+                info = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
+                if info["puede_usar"]:
                     await hub.camara(eid, ws, bool(m.get("activa")))
     except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         pass
