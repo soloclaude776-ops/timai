@@ -45,10 +45,11 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--sin-ventana", action="store_true")
     p.add_argument("--sin-flotante", action="store_true")
+    p.add_argument("--puerto", type=int, default=None, help="puerto local (por defecto el de la configuración)")
     a = p.parse_args()
 
     config = Config()
-    puerto = int(config.datos.get("puerto_local", 8765))
+    puerto = a.puerto or int(config.datos.get("puerto_local", 8765))
     url = f"http://127.0.0.1:{puerto}"
 
     if _en_uso(puerto):  # ya está corriendo: solo mostramos la ventana

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timai Print — Tu impresora 3D, a un mensaje</title>
+  <meta name="description" content="Timai Print es el asistente para tu impresora 3D Bambu Lab: estado, cámara, imprimir y avisos desde la PC o el celular, también por voz.">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <meta property="og:title" content="Timai Print">
+  <meta property="og:description" content="Tu impresora 3D, a un mensaje. Desde la PC o el celular.">
+  <meta property="og:image" content="img/escritorio.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=1">
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="#" aria-label="Timai Print, inicio">
+    <img src="icono.svg" alt="" width="34" height="34">
+    <span>timai print</span>
+  </a>
+  <nav class="links">
+    <a href="#funciones">Funciones</a>
+    <a href="#instalar">Instalar</a>
+    <a href="#precio">Precio</a>
+  </nav>
+  <a class="pastilla" href="https://timai-print.onrender.com">Abrir la app</a>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-texto">
+      <h1>Tu impresora 3D.<br><span class="tenue">A un mensaje.</span></h1>
+      <p class="bajada">Timai vigila tu Bambu Lab, te avisa cuando termina y te pregunta <em>«¿la saco?»</em>. Desde la PC, desde el celular o hablándole.</p>
+      <div class="acciones">
+        <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+          Descargar para Windows
+        </a>
+        <a class="boton" href="https://timai-print.onrender.com">Usar en el celular →</a>
+      </div>
+      <p class="nota">Windows 10 y 11 · 37 MB · Beta gratis</p>
+    </div>
+    <div class="hero-logo" aria-hidden="true">
+      <img src="icono.svg" alt="">
+    </div>
+  </section>
+
+  <section class="tarjetas" aria-label="Productos">
+    <article class="tarjeta">
+      <div class="tarjeta-img escritorio"><img src="img/escritorio.webp" alt="La paleta de Timai sobre el escritorio, preguntando «¿la saco?»" loading="lazy"></div>
+      <div class="tarjeta-pie">
+        <h2>timai<span>·</span>desk</h2>
+        <p>Vive arriba de tu pantalla. Pasale el mouse y hablale.</p>
+      </div>
+    </article>
+    <article class="tarjeta">
+      <div class="tarjeta-img celular"><img src="img/celular.webp" alt="La app de Timai en el celular mostrando una impresión en curso" loading="lazy"></div>
+      <div class="tarjeta-pie">
+        <h2>timai<span>·</span>app</h2>
+        <p>Tu impresora en el bolsillo. Cámara, avisos y control desde donde estés.</p>
+      </div>
+    </article>
+    <article class="tarjeta pronto">
+      <div class="tarjeta-img robot">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <rect x="40" y="56" width="120" height="96" rx="30" class="r-cuerpo"/>
+          <rect x="58" y="74" width="84" height="44" rx="16" class="r-cara"/>
+          <circle cx="84" cy="96" r="8" class="r-ojo"/><circle cx="116" cy="96" r="8" class="r-ojo"/>
+          <path d="M100 56V36" class="r-antena"/><circle cx="100" cy="30" r="7" class="r-luz"/>
+          <path d="M40 120h-18M160 120h18" class="r-antena"/>
+        </svg>
+        <span class="etiqueta">En desarrollo</span>
+      </div>
+      <div class="tarjeta-pie">
+        <h2>timai<span>·</span>robot</h2>
+        <p>Próximamente: saca la pieza de la cama por vos.</p>
+      </div>
+    </article>
+  </section>
+
+  <section id="funciones" class="seccion">
+    <h2 class="titulo">Todo lo que hace</h2>
+    <div class="funciones">
+      <div class="funcion"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg><h3>Cámara en vivo</h3><p>Mirá la cama de la impresora desde la PC o el celular.</p></div>
+      <div class="funcion"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><h3>Imprimir desde donde estés</h3><p>Mandá un .3mf laminado y elige solo los filamentos del AMS.</p></div>
+      <div class="funcion"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg><h3>«¿La saco?»</h3><p>Cuando termina te pregunta: sí, no, o en 10 minutos.</p></div>
+      <div class="funcion"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><h3>Por voz</h3><p>«Timai, ¿cómo va?», «pausá», «buscá un organizador».</p></div>
+      <div class="funcion"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></svg><h3>Busca en MakerWorld</h3><p>Pedile un modelo con tus palabras y te muestra opciones.</p></div>
+      <div class="funcion"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg><h3>Avisos al celular</h3><p>Terminó, falló o hay firmware nuevo: te llega la notificación.</p></div>
+    </div>
+  </section>
+
+  <section id="instalar" class="seccion dos-col">
+    <div>
+      <h2 class="titulo">Instalarlo es un minuto</h2>
+      <ol class="pasos">
+        <li><span><b>Descargá el instalador</b> y abrilo. No pide permisos de administrador.</span></li>
+        <li><span><b>Creá tu cuenta</b> y conectá tu impresora: IP y código de acceso, que están en la pantalla de la A1.</span></li>
+        <li><span><b>Abrí timai-print en el celular</b> con la misma cuenta y agregala a la pantalla de inicio.</span></li>
+      </ol>
+      <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download>Descargar para Windows</a>
+      <p class="nota">Si Windows muestra «Windows protegió su PC», tocá <b>Más información → Ejecutar de todas formas</b>. Pasa con los programas nuevos que todavía no tienen firma digital.</p>
+    </div>
+    <div class="captura"><img src="img/instalador.webp" alt="Ventana del instalador de Timai Print" loading="lazy"></div>
+  </section>
+
+  <section id="precio" class="seccion">
+    <div class="precio">
+      <div>
+        <span class="etiqueta acento">Beta</span>
+        <h2 class="titulo">Gratis mientras dure la beta</h2>
+        <p>Todas las funciones, sin tarjeta. Después: <b>USD 20 por mes</b>, pagando por transferencia.</p>
+      </div>
+      <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download>Empezar gratis</a>
+    </div>
+    <p class="compat">Funciona con <b>Bambu Lab A1</b> y <b>A1 Combo</b> en modo LAN. Más modelos, pronto.</p>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="marca"><img src="icono.svg" alt="" width="24" height="24"><span>timai print</span></div>
+  <span>© 2026 Timai Print</span>
+</footer>
+
+</body>
+</html>

@@ -55,18 +55,20 @@ class SinMicrofono(Exception):
 def grabar_frase(al_nivel=None, maximo=10.0):
     """Graba hasta que dejás de hablar. Devuelve WAV (bytes) o b'' si no hubo voz."""
     try:
-        import numpy as np
         import sounddevice as sd
         sd.query_devices(kind="input")
     except Exception:
         raise SinMicrofono("No encuentro un micrófono. Conectá los auriculares o un micrófono y probá de nuevo.")
+    from array import array
     fs = 16000
     partes, hubo_voz, ultimo_sonido, inicio = [], False, time.time(), time.time()
-    with sd.InputStream(samplerate=fs, channels=1, dtype="int16", blocksize=1600) as flujo:
+    with sd.RawInputStream(samplerate=fs, channels=1, dtype="int16", blocksize=1600) as flujo:
         while True:
-            bloque, _ = flujo.read(1600)
-            partes.append(bloque.copy())
-            rms = float(np.sqrt(np.mean(bloque.astype(np.float32) ** 2)))
+            crudo, _ = flujo.read(1600)
+            bloque = bytes(crudo)
+            partes.append(bloque)
+            muestras = array("h", bloque)
+            rms = math.sqrt(sum(m * m for m in muestras) / max(1, len(muestras)))
             if al_nivel:
                 al_nivel(min(1.0, rms / 3000))
             ahora = time.time()
@@ -82,7 +84,7 @@ def grabar_frase(al_nivel=None, maximo=10.0):
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(fs)
-        w.writeframes(b"".join(p.tobytes() for p in partes))
+        w.writeframes(b"".join(partes))
     return buf.getvalue()
 
 
