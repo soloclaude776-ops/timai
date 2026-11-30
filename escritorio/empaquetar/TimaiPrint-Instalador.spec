@@ -5,7 +5,7 @@ a = Analysis(
     ['instalador.py'],
     pathex=[],
     binaries=[],
-    datas=[('build/payload.zip', '.'), ('../../relay/static/icono-192.png', '.'), ('../timai_print/web/icono.ico', '.')],
+    datas=[('C:/Users/Usuario/TimAI/timai_print/escritorio/empaquetar/build/payload.zip', '.'), ('C:/Users/Usuario/TimAI/timai_print/relay/static/icono-192.png', '.'), ('C:/Users/Usuario/TimAI/timai_print/escritorio/timai_print/web/icono.ico', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -35,5 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['../timai_print/web/icono.ico'],
+    icon=['C:/Users/Usuario/TimAI/timai_print/escritorio/timai_print/web/icono.ico'],
 )
