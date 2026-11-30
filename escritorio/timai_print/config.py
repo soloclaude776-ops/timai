@@ -61,7 +61,7 @@ POR_DEFECTO = {
         "opciones": {},
     },
     "relay": {
-        "url": "",          # servidor relay (ej. https://timai-print.onrender.com)
+        "url": "https://timai-print.onrender.com",  # servidor relay (Render)
         "token": "",        # token de esta PC (cifrado en disco)
         "email": "",
         "equipo_id": None,
