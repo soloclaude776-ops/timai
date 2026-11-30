@@ -1,140 +1,82 @@
-"""Logo de Timai Print: la carita de Timai en un cuadrado suave con degradado turquesa.
+"""Logo de Timai Print: una «t» redondeada clara sobre fondo carbón, con un punto turquesa.
 
     python -m timai_print.logo   → regenera el SVG, los PNG del celular y el .ico de la PC
 
 El mismo dibujo existe en SVG (para la web) y en Pillow (para PNG/ICO con bordes suaves).
+Medidas en unidades de un lienzo de 512.
 """
 
-import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
-# Paleta suave
-ARRIBA = (110, 231, 214)     # turquesa claro
-ABAJO = (13, 128, 118)       # turquesa profundo
-PANTALLA = (6, 43, 40)
-OJO = (178, 245, 234)
-SONRISA = (94, 234, 212)
-MEJILLA = (253, 164, 175)
-LUZ = (252, 211, 77)
+CARBON = (28, 31, 34)
+CREMA = (244, 243, 239)
+ACENTO = (45, 212, 191)
 
-SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6ee7d6"/>
-      <stop offset="1" stop-color="#0d8076"/>
-    </linearGradient>
-    <linearGradient id="pantalla" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0a3a36"/>
-      <stop offset="1" stop-color="#062b28"/>
-    </linearGradient>
-    <radialGradient id="brillo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#5eead4" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#5eead4" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="512" height="512" rx="128" fill="url(#fondo)"/>
-  <ellipse cx="200" cy="96" rx="170" ry="54" fill="#ffffff" opacity="0.16"/>
-  <rect x="92" y="148" width="328" height="220" rx="86" fill="url(#pantalla)"/>
-  <circle cx="204" cy="246" r="62" fill="url(#brillo)"/>
-  <circle cx="308" cy="246" r="62" fill="url(#brillo)"/>
-  <ellipse cx="204" cy="246" rx="30" ry="42" fill="#b2f5ea"/>
-  <ellipse cx="308" cy="246" rx="30" ry="42" fill="#b2f5ea"/>
-  <circle cx="194" cy="230" r="10" fill="#ffffff" opacity="0.9"/>
-  <circle cx="298" cy="230" r="10" fill="#ffffff" opacity="0.9"/>
-  <ellipse cx="150" cy="318" rx="24" ry="13" fill="#fda4af" opacity="0.55"/>
-  <ellipse cx="362" cy="318" rx="24" ry="13" fill="#fda4af" opacity="0.55"/>
-  <path d="M226 318 Q256 342 286 318" fill="none" stroke="#5eead4" stroke-width="14" stroke-linecap="round"/>
-  <circle cx="408" cy="104" r="30" fill="#fcd34d" opacity="0.35"/>
-  <circle cx="408" cy="104" r="20" fill="#fcd34d"/>
+GROSOR = 54
+TALLO_X, TALLO_ARRIBA, TALLO_ABAJO = 230, 112, 312
+CURVA_R = 70                       # gancho de abajo: cuarto de círculo con centro (TALLO_X + R, TALLO_ABAJO)
+BARRA_Y, BARRA_X0, BARRA_X1 = 196, 158, 326
+PUNTO = (372, 382, 28)             # x, y, radio
+
+SVG = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="128" fill="#1c1f22"/>
+  <g fill="none" stroke="#f4f3ef" stroke-width="{GROSOR}" stroke-linecap="round">
+    <path d="M{TALLO_X} {TALLO_ARRIBA} V{TALLO_ABAJO} A{CURVA_R} {CURVA_R} 0 0 0 {TALLO_X + CURVA_R} {TALLO_ABAJO + CURVA_R}"/>
+    <path d="M{BARRA_X0} {BARRA_Y} H{BARRA_X1}"/>
+  </g>
+  <circle cx="{PUNTO[0]}" cy="{PUNTO[1]}" r="{PUNTO[2]}" fill="#2dd4bf"/>
 </svg>
 """
 
 
-def _degradado(tam, c1, c2):
-    """Degradado diagonal (arriba-izquierda → abajo-derecha)."""
-    lineal = Image.linear_gradient("L").resize((tam, tam))
-    diag = Image.new("L", (tam, tam))
-    # mezcla de horizontal y vertical = diagonal
-    diag = Image.blend(lineal, lineal.rotate(90, expand=False).transpose(Image.FLIP_LEFT_RIGHT), 0.5)
-    return Image.composite(Image.new("RGB", (tam, tam), c2), Image.new("RGB", (tam, tam), c1), diag)
-
-
 def dibujar(tam=512, maskable=False):
-    """Logo en RGBA. `maskable`: fondo a sangre y carita más chica (zona segura de Android)."""
+    """Logo en RGBA. `maskable`: fondo a sangre y letra más chica (zona segura de Android)."""
     k = 4
     S = tam * k
-    u = S / 512  # unidades del diseño (viewBox 512)
-
-    def r(*v):
-        return [x * u for x in v]
-
-    capa = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    fondo = _degradado(S, ARRIBA, ABAJO).convert("RGBA")
-    mascara = Image.new("L", (S, S), 0)
-    md = ImageDraw.Draw(mascara)
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
     if maskable:
-        md.rectangle([0, 0, S, S], fill=255)
+        d.rectangle([0, 0, S, S], fill=CARBON)
     else:
-        md.rounded_rectangle(r(0, 0, 512, 512), radius=128 * u, fill=255)
-    capa.paste(fondo, (0, 0), mascara)
+        d.rounded_rectangle([0, 0, S, S], radius=S * 0.25, fill=CARBON)
 
-    cara = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(cara)
-    # brillo de arriba
-    brillo = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(brillo).ellipse(r(30, 42, 370, 150), fill=(255, 255, 255, 41))
-    cara = Image.alpha_composite(cara, brillo)
-    d = ImageDraw.Draw(cara)
-    # pantalla
-    d.rounded_rectangle(r(92, 148, 420, 368), radius=86 * u, fill=(*PANTALLA, 255))
-    # resplandor de ojos (difuso)
-    resplandor = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(resplandor)
-    for cx in (204, 308):
-        rd.ellipse(r(cx - 50, 196, cx + 50, 296), fill=(94, 234, 212, 120))
-    resplandor = resplandor.filter(ImageFilter.GaussianBlur(18 * u))
-    cara = Image.alpha_composite(cara, resplandor)
-    d = ImageDraw.Draw(cara)
-    for cx in (204, 308):
-        d.ellipse(r(cx - 30, 204, cx + 30, 288), fill=(*OJO, 255))
-        d.ellipse(r(cx - 20, 220, cx, 240), fill=(255, 255, 255, 230))
-    # mejillas
-    mejillas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    mj = ImageDraw.Draw(mejillas)
-    for cx in (150, 362):
-        mj.ellipse(r(cx - 24, 305, cx + 24, 331), fill=(*MEJILLA, 140))
-    cara = Image.alpha_composite(cara, mejillas.filter(ImageFilter.GaussianBlur(2 * u)))
-    d = ImageDraw.Draw(cara)
-    # sonrisa (curva suave con puntas redondeadas)
-    puntos = []
-    for i in range(41):
-        t = i / 40
-        x = (1 - t) ** 2 * 226 + 2 * (1 - t) * t * 256 + t ** 2 * 286
-        y = (1 - t) ** 2 * 318 + 2 * (1 - t) * t * 342 + t ** 2 * 318
-        puntos.append((x * u, y * u))
-    d.line(puntos, fill=(*SONRISA, 255), width=int(14 * u), joint="curve")
-    for x, y in (puntos[0], puntos[-1]):
-        d.ellipse([x - 7 * u, y - 7 * u, x + 7 * u, y + 7 * u], fill=(*SONRISA, 255))
-    # lucecita
-    luz = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(luz).ellipse(r(378, 74, 438, 134), fill=(*LUZ, 90))
-    cara = Image.alpha_composite(cara, luz.filter(ImageFilter.GaussianBlur(4 * u)))
-    ImageDraw.Draw(cara).ellipse(r(388, 84, 428, 124), fill=(*LUZ, 255))
+    esc = 0.8 if maskable else 1.0
+    u = S / 512 * esc
+    off = S * (1 - esc) / 2
 
-    if maskable:  # achicar la carita a la zona segura (80 %) y centrarla
-        escala = 0.74
-        chica = cara.resize((int(S * escala), int(S * escala)), Image.LANCZOS)
-        cara = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-        off = int(S * (1 - escala) / 2)
-        cara.paste(chica, (off, off), chica)
-    else:
-        recorte = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-        recorte.paste(cara, (0, 0), mascara)
-        cara = recorte
-    capa = Image.alpha_composite(capa, cara)
-    return capa.resize((tam, tam), Image.LANCZOS)
+    def p(x, y):
+        return (off + x * u, off + y * u)
+
+    w = GROSOR * u
+    media = w / 2
+
+    def punta(x, y):
+        cx, cy = p(x, y)
+        d.ellipse([cx - media, cy - media, cx + media, cy + media], fill=CREMA)
+
+    # tallo
+    d.line([p(TALLO_X, TALLO_ARRIBA), p(TALLO_X, TALLO_ABAJO)], fill=CREMA, width=int(w))
+    punta(TALLO_X, TALLO_ARRIBA)
+    # gancho: anillo de un cuarto (se dibuja como corona para que quede parejo)
+    cx, cy = p(TALLO_X + CURVA_R, TALLO_ABAJO)
+    r_ext, r_int = CURVA_R * u + media, CURVA_R * u - media
+    corona = Image.new("L", (S, S), 0)
+    cd = ImageDraw.Draw(corona)
+    cd.pieslice([cx - r_ext, cy - r_ext, cx + r_ext, cy + r_ext], 90, 180, fill=255)
+    cd.ellipse([cx - r_int, cy - r_int, cx + r_int, cy + r_int], fill=0)
+    img.paste(Image.new("RGBA", (S, S), CREMA), (0, 0), corona)
+    punta(TALLO_X + CURVA_R, TALLO_ABAJO + CURVA_R)
+    # barra
+    d.line([p(BARRA_X0, BARRA_Y), p(BARRA_X1, BARRA_Y)], fill=CREMA, width=int(w))
+    punta(BARRA_X0, BARRA_Y)
+    punta(BARRA_X1, BARRA_Y)
+    # punto
+    px, py = p(PUNTO[0], PUNTO[1])
+    r = PUNTO[2] * u
+    d.ellipse([px - r, py - r, px + r, py + r], fill=ACENTO)
+    return img.resize((tam, tam), Image.LANCZOS)
 
 
 def generar(raiz: Path):
