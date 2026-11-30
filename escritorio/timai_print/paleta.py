@@ -34,6 +34,7 @@ CERRADA = (300, 62)
 ABIERTA_ANCHO = 600
 NEON = [(45, 212, 191), (34, 211, 238), (167, 139, 250), (45, 212, 191)]
 OJO = (94, 234, 212)
+CARBON, CREMA, ACENTO = (28, 31, 34), (244, 243, 239), (45, 212, 191)   # misma paleta que el logo
 
 
 def _fuente(tam, negrita=False):
@@ -496,7 +497,7 @@ class Paleta:
                                  all_screens=True).convert("RGB")
         except Exception:
             img = Image.new("RGB", (self.W, self.H), (30, 36, 40))
-        chico = img.resize((max(1, self.W // 6), max(1, self.H // 6)), Image.BILINEAR)
+        chico = img.resize((max(1, self.W // 6), max(1, self.H // 6)), Image.BILINEAR).convert("L").convert("RGB")
         chico = chico.filter(ImageFilter.GaussianBlur(4))
         lum = ImageStat.Stat(chico.convert("L")).mean[0]
         self.oscuro = lum < 150
@@ -511,7 +512,7 @@ class Paleta:
             pad = self._px(8)
             lx, ly = self.lienzo
             geo = f"{int(x1 - x0 - pad * 2)}x{int(y1 - y0 - pad)}+{int(lx + x0 + pad)}+{int(ly + y0 + pad / 2)}"
-            fondo, texto = ("#1b2a30", "#eef6f7") if self.oscuro else ("#f4f8fa", "#10202a")
+            fondo, texto = ("#282c30", "#f4f3ef") if self.oscuro else ("#eae9e4", "#1c1f22")
             self.campo.configure(bg=fondo, fg=texto, insertbackground=texto, disabledbackground=fondo)
             self.ven_campo.configure(bg=fondo)
             if not self.campo_visible or self.ven_campo.geometry() != geo:
@@ -533,9 +534,9 @@ class Paleta:
         conv = self.esc / k
         a = _suave(self.apertura)
         oscuro = self.oscuro
-        txt = (238, 246, 247) if oscuro else (16, 32, 42)
-        tenue = (159, 179, 189) if oscuro else (77, 95, 107)
-        tinte = (10, 18, 22, 165) if oscuro else (255, 255, 255, 170)
+        txt = CREMA if oscuro else CARBON
+        tenue = (150, 155, 158) if oscuro else (108, 112, 116)
+        tinte = (*CARBON, 222) if oscuro else (*CREMA, 228)   # vidrio ahumado con nuestra paleta
 
         # contenido de la paleta abierta (para saber el alto)
         f_txt, f_bold, f_chico = _fuente(int(14 * k)), _fuente(int(14 * k), True), _fuente(int(11 * k))
@@ -606,10 +607,11 @@ class Paleta:
         d = ImageDraw.Draw(img)
         zonas = {"panel": [v * conv for v in caja]}
 
-        # carita animada
+        # logo «t» animado
         tam = 46
         cx0, cy0 = (x0 + 10) * k, (y0 + 8 - self.salto * 0.04) * k
-        self._carita(d, cx0, cy0, tam * k, t)
+        self._marca(img, cx0, cy0, tam * k, t)
+        d = ImageDraw.Draw(img)
         zonas["cara"] = [cx0 * conv, cy0 * conv, (cx0 + tam * k) * conv, (cy0 + tam * k) * conv]
 
         e = self.estado
@@ -628,11 +630,11 @@ class Paleta:
             if imprimiendo:  # línea de progreso con brillo
                 py = (y0 + CERRADA[1] - 7) * k
                 largo = (ancho - 84) * k
-                pista = (58, 70, 78, 255) if oscuro else (205, 214, 222, 255)
+                pista = (54, 58, 62, 255) if oscuro else (216, 215, 210, 255)
                 d.rounded_rectangle([tx, py, tx + largo, py + 3 * k], radius=2 * k, fill=pista)
                 fin = tx + largo * max(0.03, e["progreso"] / 100)
-                d.rounded_rectangle([tx, py - 1 * k, fin, py + 4 * k], radius=2 * k, fill=(251, 191, 36, 255))
-                d.ellipse([fin - 4 * k, py - 3 * k, fin + 4 * k, py + 6 * k], fill=(253, 224, 71, 255))
+                d.rounded_rectangle([tx, py - 1 * k, fin, py + 4 * k], radius=2 * k, fill=(*ACENTO, 255))
+                d.ellipse([fin - 4 * k, py - 3 * k, fin + 4 * k, py + 6 * k], fill=(153, 246, 228, 255))
 
         # contenido de la paleta abierta
         if a > 0.55:
@@ -641,7 +643,7 @@ class Paleta:
             dc = ImageDraw.Draw(capa)
             # campo
             fx0, fy0, fx1, fy1 = (x0 + 66) * k, (y0 + 10) * k, (x0 + ancho - 104) * k, (y0 + 52) * k
-            campo_color = (27, 42, 48) if oscuro else (244, 248, 250)
+            campo_color = (40, 44, 48) if oscuro else (234, 233, 228)
             dc.rounded_rectangle([fx0, fy0, fx1, fy1], radius=12 * k, fill=(*campo_color, alfa),
                                  outline=(*NEON[0], int(alfa * 0.5)), width=int(1 * k))
             zonas["campo"] = [fx0 * conv, fy0 * conv, fx1 * conv, fy1 * conv]
@@ -653,9 +655,9 @@ class Paleta:
                 r_ = 19 * k
                 ccx, ccy = cx * k, (y0 + 31) * k
                 color = (240, 68, 56) if (nombre == "mic" and self.escuchando) else (
-                    NEON[0] if principal else ((45, 55, 62) if oscuro else (226, 232, 238)))
+                    ACENTO if principal else ((48, 52, 56) if oscuro else (224, 223, 218)))
                 dc.ellipse([ccx - r_, ccy - r_, ccx + r_, ccy + r_], fill=(*color, alfa))
-                icono = (6, 30, 28) if principal else txt
+                icono = CARBON if principal else txt
                 if nombre == "mic":
                     dc.rounded_rectangle([ccx - 4 * k, ccy - 9 * k, ccx + 4 * k, ccy + 3 * k], radius=4 * k,
                                          fill=(*((255, 255, 255) if self.escuchando else icono), alfa))
@@ -679,10 +681,10 @@ class Paleta:
                 by = ty + 8 * k
                 for i, (etiqueta, fn, principal) in enumerate(botones):
                     w = f_bold.getlength(etiqueta) + 28 * k
-                    fondo = NEON[0] if principal else ((45, 55, 62) if oscuro else (226, 232, 238))
+                    fondo = ACENTO if principal else ((48, 52, 56) if oscuro else (224, 223, 218))
                     dc.rounded_rectangle([bx, by, bx + w, by + 32 * k], radius=10 * k, fill=(*fondo, alfa))
                     dc.text((bx + w / 2, by + 16 * k), etiqueta, font=f_bold,
-                            fill=(*((6, 30, 28) if principal else txt), alfa), anchor="mm")
+                            fill=(*(CARBON if principal else txt), alfa), anchor="mm")
                     zonas[f"btn_{i}"] = [bx * conv, by * conv, (bx + w) * conv, (by + 32 * k) * conv]
                     self._botones_fn[f"btn_{i}"] = fn
                     bx += w + 8 * k
@@ -696,51 +698,36 @@ class Paleta:
         self.zonas = zonas  # ya están en píxeles finales (k/2 = escala de pantalla)
         return final
 
-    def _carita(self, d, x, y, tam, t):
+    def _marca(self, img, x, y, tam, t):
+        """Logo «t» de Timai Print, con vida: respira, salta y el punto turquesa late."""
+        from .logo import dibujar as dibujar_logo
         e = self.estado
-        respira = math.sin(t * 2.4) * tam * 0.012
-        x, y = x, y + respira
-        d.rounded_rectangle([x, y, x + tam, y + tam], radius=tam * 0.3, fill=(15, 118, 110, 255),
-                            outline=(9, 79, 74, 255), width=max(1, int(tam * 0.04)))
-        d.rounded_rectangle([x + tam * 0.12, y + tam * 0.16, x + tam * 0.88, y + tam * 0.7], radius=tam * 0.16,
-                            fill=(5, 26, 24, 255))
-        fase = time.time() - self.parpadeo
-        apertura = abs(math.cos(fase / 0.16 * math.pi)) if fase < 0.16 else 1.0
-        feliz = self.pregunta and not self.pregunta.get("programado_para")
-        dormido = not e["conectada"]
-        gx, gy = self.mirada
-        for lado in (-1, 1):
-            ex = x + tam * 0.5 + lado * tam * 0.17 + gx * tam * 0.07
-            ey = y + tam * 0.43 + gy * tam * 0.06
-            if feliz:
-                d.arc([ex - tam * 0.09, ey - tam * 0.05, ex + tam * 0.09, ey + tam * 0.1], 200, 340,
-                      fill=(*OJO, 255), width=max(2, int(tam * 0.045)))
-            elif dormido or apertura < 0.15:
-                d.arc([ex - tam * 0.08, ey - tam * 0.08, ex + tam * 0.08, ey + tam * 0.03], 20, 160,
-                      fill=(*OJO, 255), width=max(2, int(tam * 0.04)))
-            else:
-                w, h = tam * 0.075, tam * 0.115 * apertura
-                d.ellipse([ex - w - tam * 0.03, ey - h - tam * 0.03, ex + w + tam * 0.03, ey + h + tam * 0.03],
-                          fill=(20, 72, 66, 255))
-                d.ellipse([ex - w, ey - h, ex + w, ey + h], fill=(*OJO, 255))
-                d.ellipse([ex - w * 0.55, ey - h * 0.6, ex - w * 0.05, ey - h * 0.15], fill=(230, 255, 250, 255))
+        respira = 1 + math.sin(t * 2.2) * 0.02
+        lado = int(tam * respira)
+        cache = getattr(self, "_marca_cache", {})
+        if lado not in cache:
+            cache = {lado: dibujar_logo(lado)}
+            self._marca_cache = cache
+        logo = cache[lado]
+        ox = int(x + (tam - lado) / 2)
+        oy = int(y + (tam - lado) / 2)
+        img.alpha_composite(logo, (max(0, ox), max(0, oy)))
+        d = ImageDraw.Draw(img)
+        # el punto: late (más rápido si escucha), gris si no hay impresora
+        px, py = ox + lado * 372 / 512, oy + lado * 382 / 512
+        r = lado * 28 / 512
         imprimiendo = e["estado"] in ("RUNNING", "PREPARE", "PAUSE")
-        if imprimiendo:
-            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * 0.8, y + tam * 0.86], radius=tam * 0.04,
-                                fill=(9, 79, 74, 255))
-            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * (0.2 + 0.6 * max(0.05, e["progreso"] / 100)),
-                                 y + tam * 0.86], radius=tam * 0.04, fill=(251, 191, 36, 255))
-        else:
-            d.arc([x + tam * 0.4, y + tam * 0.5, x + tam * 0.6, y + tam * 0.62], 20, 160, fill=(*OJO, 255),
-                  width=max(1, int(tam * 0.035)))
-        led = (148, 163, 184) if dormido else ((251, 191, 36) if imprimiendo and int(t * 2) % 2 else (71, 205, 137))
+        if not e["conectada"]:
+            d.ellipse([px - r, py - r, px + r, py + r], fill=(120, 126, 130, 255))
+            return
+        velocidad = 7.0 if self.escuchando else (3.2 if imprimiendo else 1.8)
+        pulso = (math.sin(t * velocidad) + 1) / 2
+        halo = r * (1.15 + 0.55 * pulso)
+        color = (240, 68, 56) if self.escuchando else ACENTO
+        d.ellipse([px - halo, py - halo, px + halo, py + halo], outline=(*color, int(90 + 80 * (1 - pulso))),
+                  width=max(1, int(r * 0.35)))
         if self.escuchando:
-            led = (240, 68, 56)
-        r_ = tam * 0.09
-        lx, ly = x + tam * 0.86, y + tam * 0.12
-        d.ellipse([lx - r_ * 1.6, ly - r_ * 1.6, lx + r_ * 1.6, ly + r_ * 1.6],
-                  fill=tuple(int(c * 0.35 + b * 0.65) for c, b in zip(led, (12, 60, 56))) + (255,))
-        d.ellipse([lx - r_, ly - r_, lx + r_, ly + r_], fill=(*led, 255))
+            d.ellipse([px - r, py - r, px + r, py + r], fill=(*color, 255))
 
     @staticmethod
     def _textos(e):
