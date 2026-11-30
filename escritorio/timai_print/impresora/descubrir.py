@@ -90,3 +90,32 @@ def buscar(segundos=6):
     if not encontradas:
         encontradas = _escanear()
     return encontradas
+
+
+def localizar(serie, ip_vieja=""):
+    """Busca en la red la impresora con este número de serie (por si el router le cambió la IP).
+
+    Sirve en cualquier red (también en las marcadas como «Pública» en Windows o con muchos equipos):
+    primero escucha los anuncios SSDP y, si no llegan, prueba el puerto 8883 de toda la subred y
+    confirma la identidad leyendo el certificado de cada candidata.
+    """
+    from .bambu import serie_desde_certificado
+    serie = (serie or "").strip().upper()
+    if not serie:
+        return None
+    for imp in _ssdp(4):
+        if imp.get("serie", "").upper() == serie and imp["ip"] != ip_vieja:
+            return imp["ip"]
+
+    def coincide(ip):
+        try:
+            return ip if (serie_desde_certificado(ip, timeout=3) or "").upper() == serie else None
+        except OSError:
+            return None
+
+    candidatas = [c["ip"] for c in _escanear() if c["ip"] != ip_vieja]
+    with ThreadPoolExecutor(16) as ex:
+        for ip in ex.map(coincide, candidatas):
+            if ip:
+                return ip
+    return None

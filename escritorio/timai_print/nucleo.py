@@ -6,6 +6,7 @@ pasan por `Nucleo.ejecutar(accion, args)`. Así hay un solo lugar donde se decid
 
 import logging
 import threading
+import time
 
 from . import groq, makerworld
 from .cerebro import crear_cerebro
@@ -49,6 +50,7 @@ class Nucleo:
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
         self.aplicar_impresora()
         self.relay.aplicar_config()
+        threading.Thread(target=self._buscar_si_se_mueve, daemon=True, name="relocalizar").start()
 
     def bloqueo(self):
         """Motivo por el que la app no se puede usar (cuenta sin vincular o pago vencido), o None."""
@@ -71,6 +73,34 @@ class Nucleo:
         # Si leímos la serie del certificado, la guardamos para la próxima.
         if ok and self.impresora.serie and self.impresora.serie != self.config.get("impresora").get("serie"):
             self.config.actualizar({"impresora": {"serie": self.impresora.serie}})
+
+    def _buscar_si_se_mueve(self):
+        """Si la impresora no responde en su IP (el router le dio otra, o cambiaste de red),
+        la busca por número de serie y se reconecta sola."""
+        from .impresora.descubrir import localizar
+        desde, espera = None, 30
+        while True:
+            time.sleep(10)
+            imp = self.config.get("impresora")
+            if self.impresora.conectada or not (imp.get("serie") and imp.get("codigo_acceso")):
+                desde, espera = None, 30
+                continue
+            desde = desde or time.time()
+            if time.time() - desde < espera:
+                continue
+            log.info("La impresora no responde en %s: la busco por número de serie", imp.get("ip"))
+            try:
+                ip = localizar(imp["serie"], imp.get("ip", ""))
+            except Exception:
+                log.exception("Falló la búsqueda de la impresora")
+                ip = None
+            if ip and not self.impresora.conectada:
+                log.info("Impresora encontrada en %s", ip)
+                self.config.actualizar({"impresora": {"ip": ip}})
+                self.aplicar_impresora()
+                desde, espera = None, 30
+            else:
+                desde, espera = time.time(), min(espera * 2, 300)
 
     def aplicar_cerebro(self):
         self.cerebro = crear_cerebro(self.config.get("cerebro"), self.config.get("groq"), self._guardar_modelo_groq)
