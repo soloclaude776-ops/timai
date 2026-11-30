@@ -33,6 +33,6 @@ exe = EXE(
     icon=str(paquete / "web" / "icono.ico"),
     console=False,
     upx=False,
-    version=None,
+    version=str(Path(SPECPATH) / "version.txt"),
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="TimaiPrint", upx=False)

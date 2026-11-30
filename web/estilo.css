@@ -112,3 +112,27 @@ h1 { font: 700 clamp(48px, 8.4vw, 112px)/0.95 var(--titulo); letter-spacing: -0.
   .funciones { grid-template-columns: repeat(2, 1fr); }
   .tarjeta-pie h2 { font-size: 26px; }
 }
+
+/* entrar, flujo, listas y preguntas */
+.pastilla.entrar { background: var(--acento); color: var(--carbon); border-color: var(--acento); }
+.pastilla.entrar:hover { background: #5eead4; }
+.flujo { display: flex; align-items: stretch; gap: 10px; margin-bottom: 36px; flex-wrap: wrap; }
+.nodo { flex: 1; min-width: 180px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; }
+.nodo b { font: 700 18px var(--titulo); }
+.nodo span { color: var(--tenue); font-size: 14.5px; }
+.nodo.acento { border-color: var(--acento); background: linear-gradient(135deg, #1d3532, var(--superficie)); }
+.flecha { align-self: center; color: var(--acento); font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 0 4px; }
+.lista-check { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.lista-check li { padding-left: 32px; position: relative; color: #c9ccce; }
+.lista-check li::before { content: ""; position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border-radius: 6px; background: var(--acento-osc); box-shadow: inset 0 0 0 2px var(--acento); }
+.dos-col { align-items: start; }
+.preguntas { display: grid; gap: 10px; }
+.preguntas details { background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 18px 22px; }
+.preguntas summary { cursor: pointer; font: 600 18px var(--titulo); list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.preguntas summary::-webkit-details-marker { display: none; }
+.preguntas summary::after { content: "+"; color: var(--acento); font-size: 22px; line-height: 1; }
+.preguntas details[open] summary::after { content: "–"; }
+.preguntas p { margin: 12px 0 0; color: #c9ccce; }
+@media (max-width: 900px) { .flecha { width: 100%; text-align: center; } }
+
+section[id] { scroll-margin-top: 84px; }

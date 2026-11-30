@@ -122,7 +122,7 @@ def crear_app(nucleo):
         d = await req.json()
         try:
             res = await run_in_threadpool(nucleo.relay.vincular, d.get("url"), d.get("email", ""), d.get("clave", ""),
-                                          bool(d.get("crear")), d.get("nombre") or "Mi impresora")
+                                          d.get("crear") or "auto", d.get("nombre") or "Mi impresora")
         except ErrorRelay as e:
             return JSONResponse({"error": str(e)}, 400)
         return {"cuenta": res, "bloqueo": nucleo.bloqueo()}

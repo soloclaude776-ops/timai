@@ -167,6 +167,21 @@ async def login(req: Request):
     return {"token": cuentas.crear_sesion(uid), "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
 
 
+@app.post("/api/entrar")
+async def entrar(req: Request):
+    """Un solo paso: si la cuenta existe entra, si no existe la crea."""
+    d = await req.json()
+    email, clave = (d.get("email") or "").strip(), d.get("clave") or ""
+    if await run_in_threadpool(cuentas.existe_email, email):
+        try:
+            uid = await run_in_threadpool(cuentas.login, email, clave)
+        except cuentas.ErrorCuenta:
+            raise cuentas.ErrorCuenta("La contraseña no es correcta para ese email.")
+    else:
+        uid = await run_in_threadpool(cuentas.registrar, email, clave)
+    return {"token": cuentas.crear_sesion(uid), "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
+
+
 @app.post("/api/logout")
 def logout(req: Request):
     cuentas.cerrar_sesion(_token(req))
@@ -186,6 +201,8 @@ async def vincular(req: Request):
     """La app de escritorio manda email + contraseña una sola vez y recibe su token de equipo."""
     d = await req.json()
     email, clave = (d.get("email") or "").strip(), d.get("clave") or ""
+    if d.get("crear") == "auto":  # un solo botón «Entrar»: si la cuenta no existe, se crea
+        d["crear"] = not await run_in_threadpool(cuentas.existe_email, email)
     try:
         if d.get("crear"):
             uid = await run_in_threadpool(cuentas.registrar, email, clave)

@@ -35,5 +35,6 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    version='C:/Users/Usuario/TimAI/timai_print/escritorio/empaquetar/version.txt',
     icon=['C:/Users/Usuario/TimAI/timai_print/escritorio/timai_print/web/icono.ico'],
 )

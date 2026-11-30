@@ -38,18 +38,11 @@ function mostrar(vista) {
 }
 
 // ------------------------------------------------------------------ login
-let creando = false;
-$("#b-crear").onclick = () => {
-  creando = !creando;
-  $("#f-login button[type=submit]").textContent = creando ? "Crear cuenta" : "Entrar";
-  $("#b-crear").textContent = creando ? "Ya tengo cuenta" : "Crear cuenta nueva";
-  $("#l-clave").autocomplete = creando ? "new-password" : "current-password";
-};
 $("#f-login").onsubmit = async (ev) => {
   ev.preventDefault();
   $("#l-error").textContent = "";
   try {
-    const r = await post(creando ? "/api/registro" : "/api/login", { email: $("#l-email").value, clave: $("#l-clave").value });
+    const r = await post("/api/entrar", { email: $("#l-email").value, clave: $("#l-clave").value });
     st.token = r.token; guardado.set("token", r.token);
     $("#l-clave").value = "";
     iniciar();

@@ -164,11 +164,11 @@ async function vincularCuenta(crear) {
     const r = await post("/api/cuenta/vincular", datos);
     $("#cu-clave").value = "";
     pintarCuenta(r.cuenta);
-    aviso(crear ? "Cuenta creada y PC vinculada." : "Sesión iniciada. Ya podés usarla desde el celular.", "ok");
+    aviso("Listo: esta PC quedó conectada a tu cuenta. Ya podés usarla desde el celular.", "ok");
   } catch (e) { $("#cu-estado").textContent = e.message; aviso(e.message, "error"); }
 }
-$("#cu-entrar").onclick = () => vincularCuenta(false);
-$("#cu-crear").onclick = () => vincularCuenta(true);
+$("#cu-entrar").onclick = () => vincularCuenta("auto");
+$("#cu-clave").addEventListener("keydown", (e) => { if (e.key === "Enter") vincularCuenta("auto"); });
 $("#cu-salir").onclick = async () => {
   if (!confirm("¿Cerrar la sesión en esta PC? Vas a tener que volver a entrar para usarla.")) return;
   const r = await post("/api/cuenta/desvincular");

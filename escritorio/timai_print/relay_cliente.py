@@ -74,7 +74,7 @@ class ClienteRelay:
         url = (url or "").strip().rstrip("/")
         if not url.startswith("http"):
             raise ErrorRelay("Poné la dirección del servidor (https://…).")
-        cuerpo = json.dumps({"email": email, "clave": clave, "crear": bool(crear), "nombre": nombre}).encode()
+        cuerpo = json.dumps({"email": email, "clave": clave, "crear": crear, "nombre": nombre}).encode()
         req = urllib.request.Request(f"{url}/api/equipos/vincular", data=cuerpo,
                                      headers={"Content-Type": "application/json", "User-Agent": "TimaiPrint"})
         try:
