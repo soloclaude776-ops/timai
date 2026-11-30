@@ -1,5 +1,5 @@
 // Service worker de Timai Print: funciona sin conexión (pantalla base) y recibe notificaciones push.
-const CACHE = "timai-v5";
+const CACHE = "timai-v6";
 const BASE = ["/", "/index.html", "/estilo.css?v=1", "/app.js?v=1", "/voz.js?v=1", "/icono.svg", "/icono-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

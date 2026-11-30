@@ -45,7 +45,7 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--tarjeta); border-bottom: 1px solid var(--borde); position: sticky; top: 0; z-index: 5;
 }
 .marca { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
-.marca img { width: 28px; height: 28px; }
+.marca img, .marca svg { width: 28px; height: 28px; }
 .barra-acciones { margin-left: auto; }
 .pildora {
   display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;

@@ -694,51 +694,60 @@ class Paleta:
         self.zonas = zonas  # ya están en píxeles finales (k/2 = escala de pantalla)
         return final
 
+    # personalidades de la carita (misma lógica que ojos.js de la web): ancho, alto, desplazamiento vertical
+    ANIMOS = {
+        "normal": ((60, 124, 0), (60, 124, 0), 1.0),
+        "feliz": ((72, 38, -12), (72, 38, -12), 0.6),
+        "sorpresa": ((80, 142, -4), (80, 142, -4), 0.4),
+        "guino": ((60, 124, 0), (74, 14, 18), 0.8),
+        "curioso": ((52, 98, 8), (68, 136, -6), 1.0),
+        "picaro": ((68, 56, 14), (68, 56, 14), 1.2),
+        "dormido": ((72, 12, 34), (72, 12, 34), 0.0),
+    }
+    SORTEO = ("feliz", "sorpresa", "guino", "curioso", "picaro", "dormido", "feliz", "curioso")
+
     def _carita(self, d, x, y, tam, t):
+        """El logo de Timai (cuadrado turquesa, ojos cápsula) con vida: mira, parpadea y cambia de ánimo."""
+        import random
         e = self.estado
-        respira = math.sin(t * 2.4) * tam * 0.012
-        x, y = x, y + respira
-        d.rounded_rectangle([x, y, x + tam, y + tam], radius=tam * 0.3, fill=(15, 118, 110, 255),
-                            outline=(9, 79, 74, 255), width=max(1, int(tam * 0.04)))
-        d.rounded_rectangle([x + tam * 0.12, y + tam * 0.16, x + tam * 0.88, y + tam * 0.7], radius=tam * 0.16,
-                            fill=(5, 26, 24, 255))
-        fase = time.time() - self.parpadeo
-        apertura = abs(math.cos(fase / 0.16 * math.pi)) if fase < 0.16 else 1.0
-        feliz = self.pregunta and not self.pregunta.get("programado_para")
-        dormido = not e["conectada"]
-        gx, gy = self.mirada
-        for lado in (-1, 1):
-            ex = x + tam * 0.5 + lado * tam * 0.17 + gx * tam * 0.07
-            ey = y + tam * 0.43 + gy * tam * 0.06
-            if feliz:
-                d.arc([ex - tam * 0.09, ey - tam * 0.05, ex + tam * 0.09, ey + tam * 0.1], 200, 340,
-                      fill=(*OJO, 255), width=max(2, int(tam * 0.045)))
-            elif dormido or apertura < 0.15:
-                d.arc([ex - tam * 0.08, ey - tam * 0.08, ex + tam * 0.08, ey + tam * 0.03], 20, 160,
-                      fill=(*OJO, 255), width=max(2, int(tam * 0.04)))
-            else:
-                w, h = tam * 0.075, tam * 0.115 * apertura
-                d.ellipse([ex - w - tam * 0.03, ey - h - tam * 0.03, ex + w + tam * 0.03, ey + h + tam * 0.03],
-                          fill=(20, 72, 66, 255))
-                d.ellipse([ex - w, ey - h, ex + w, ey + h], fill=(*OJO, 255))
-                d.ellipse([ex - w * 0.55, ey - h * 0.6, ex - w * 0.05, ey - h * 0.15], fill=(230, 255, 250, 255))
-        imprimiendo = e["estado"] in ("RUNNING", "PREPARE", "PAUSE")
-        if imprimiendo:
-            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * 0.8, y + tam * 0.86], radius=tam * 0.04,
-                                fill=(9, 79, 74, 255))
-            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * (0.2 + 0.6 * max(0.05, e["progreso"] / 100)),
-                                 y + tam * 0.86], radius=tam * 0.04, fill=(*ACENTO, 255))
+        ahora = time.time()
+        if not hasattr(self, "_ojos"):
+            self._ojos = [[60.0, 124.0, 0.0, 0.0, 0.0], [60.0, 124.0, 0.0, 0.0, 0.0]]  # w, h, dy, gx, gy
+            self._animo, self._animo_hasta, self._prox_animo = "normal", 0.0, ahora + 6
+        # ánimo según lo que pasa, o uno al azar cada tanto
+        if not e["conectada"]:
+            animo = "dormido"
+        elif self.escuchando:
+            animo = "sorpresa"
+        elif self.pregunta and not self.pregunta.get("programado_para"):
+            animo = "feliz"
         else:
-            d.arc([x + tam * 0.4, y + tam * 0.5, x + tam * 0.6, y + tam * 0.62], 20, 160, fill=(*OJO, 255),
-                  width=max(1, int(tam * 0.035)))
-        led = (120, 126, 130) if dormido else ACENTO
-        if self.escuchando:
-            led = (240, 68, 56)
-        r_ = tam * 0.09
-        lx, ly = x + tam * 0.86, y + tam * 0.12
-        d.ellipse([lx - r_ * 1.6, ly - r_ * 1.6, lx + r_ * 1.6, ly + r_ * 1.6],
-                  fill=tuple(int(c * 0.35 + b * 0.65) for c, b in zip(led, (12, 60, 56))) + (255,))
-        d.ellipse([lx - r_, ly - r_, lx + r_, ly + r_], fill=(*led, 255))
+            if ahora > self._prox_animo:
+                self._animo = random.choice(self.SORTEO)
+                self._animo_hasta = ahora + random.uniform(2.5, 5)
+                self._prox_animo = ahora + random.uniform(8, 16)
+            if self.hover and self._animo == "normal":
+                self._animo, self._animo_hasta = "sorpresa", ahora + 1.2
+            animo = self._animo if ahora < self._animo_hasta else "normal"
+        izq, der, mira = self.ANIMOS[animo]
+        fase = ahora - self.parpadeo
+        cierre = max(0.08, abs(math.cos(fase / 0.15 * math.pi))) if 0 <= fase < 0.15 and animo != "dormido" else 1.0
+        u = tam / 512
+        d.rounded_rectangle([x + 10 * u, y + 10 * u, x + 502 * u, y + 502 * u], radius=150 * u, fill=(15, 118, 110, 255))
+        d.rounded_rectangle([x + 61 * u, y + 92 * u, x + 451 * u, y + 380 * u], radius=82 * u, fill=(5, 26, 24, 255))
+        gx, gy = self.mirada
+        for i, (forma, base_x) in enumerate(((izq, 190), (der, 322))):
+            o = self._ojos[i]
+            o[0] += (forma[0] - o[0]) * 0.25
+            o[1] += (forma[1] * cierre - o[1]) * (0.6 if cierre < 1 else 0.25)
+            o[2] += (forma[2] - o[2]) * 0.25
+            o[3] += (gx * 42 * mira - o[3]) * 0.3
+            o[4] += (gy * 30 * mira - o[4]) * 0.3
+            w, h = o[0], max(8.0, o[1])
+            cx, cy = base_x + o[3], 236 + o[2] + o[4]
+            color = (240, 68, 56, 255) if self.escuchando else (94, 234, 212, 255)
+            d.rounded_rectangle([x + (cx - w / 2) * u, y + (cy - h / 2) * u, x + (cx + w / 2) * u, y + (cy + h / 2) * u],
+                                radius=min(w, h) / 2 * u, fill=color)
 
     @staticmethod
     def _textos(e):

@@ -22,7 +22,7 @@ a { color: inherit; }
 .nav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 16px clamp(16px, 4vw, 48px);
   background: color-mix(in srgb, var(--fondo) 85%, transparent); backdrop-filter: blur(14px); border-bottom: 1px solid transparent; }
 .marca { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 700 19px/1 var(--titulo); letter-spacing: -0.02em; }
-.marca img { border-radius: 9px; }
+.marca img, .marca svg { border-radius: 9px; flex: none; }
 .links { display: flex; gap: 22px; margin-left: auto; }
 .links a { text-decoration: none; color: var(--tenue); font-weight: 500; font-size: 15px; }
 .links a:hover { color: var(--crema); }
@@ -44,7 +44,7 @@ h1 { font: 700 clamp(48px, 8.4vw, 112px)/0.95 var(--titulo); letter-spacing: -0.
 .boton svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .nota { color: var(--tenue); font-size: 14px; margin: 14px 0 0; }
 .hero-logo { justify-self: end; width: min(100%, 360px); }
-.hero-logo img { width: 100%; border-radius: 25%; box-shadow: 0 30px 80px rgba(0, 0, 0, .45), 0 0 0 1px var(--borde); }
+.hero-logo img, .hero-logo svg { width: 100%; height: auto; display: block; border-radius: 25%; box-shadow: 0 30px 80px rgba(0, 0, 0, .45), 0 0 0 1px var(--borde); }
 
 /* tarjetas grandes */
 .tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
