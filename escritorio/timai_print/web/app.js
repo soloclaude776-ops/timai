@@ -25,7 +25,7 @@ function aviso(texto, nivel = "info", notificar = false) {
   $("#avisos").append(n);
   setTimeout(() => n.remove(), nivel === "error" || nivel === "alerta" ? 12000 : 6000);
   if (notificar && "Notification" in window && Notification.permission === "granted" && document.hidden) {
-    new Notification("Timai Print", { body: texto, icon: "icono.svg?v=4" });
+    new Notification("Timai Print", { body: texto, icon: "icono.svg?v=5" });
   }
 }
 
