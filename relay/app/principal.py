@@ -185,10 +185,26 @@ def cuenta(req: Request):
 async def vincular(req: Request):
     """La app de escritorio manda email + contraseña una sola vez y recibe su token de equipo."""
     d = await req.json()
-    if d.get("crear"):
-        uid = await run_in_threadpool(cuentas.registrar, d.get("email"), d.get("clave"))
-    else:
-        uid = await run_in_threadpool(cuentas.login, d.get("email"), d.get("clave"))
+    email, clave = (d.get("email") or "").strip(), d.get("clave") or ""
+    try:
+        if d.get("crear"):
+            uid = await run_in_threadpool(cuentas.registrar, email, clave)
+        else:
+            uid = await run_in_threadpool(cuentas.login, email, clave)
+    except cuentas.ErrorCuenta as e:
+        # «Crear cuenta» con un email que ya existe: si la contraseña coincide, se vincula igual.
+        if d.get("crear") and "Ya hay una cuenta" in str(e):
+            try:
+                uid = await run_in_threadpool(cuentas.login, email, clave)
+            except cuentas.ErrorCuenta:
+                raise cuentas.ErrorCuenta("Ese email ya tiene cuenta, pero la contraseña no coincide. "
+                                          "Tocá «Entrar» con la contraseña de esa cuenta.")
+        elif not d.get("crear") and "incorrectos" in str(e):
+            existe = await run_in_threadpool(cuentas.existe_email, email)
+            raise cuentas.ErrorCuenta("La contraseña no es correcta para ese email." if existe else
+                                      "No hay ninguna cuenta con ese email. Tocá «Crear cuenta».")
+        else:
+            raise
     eid, token = cuentas.vincular_equipo(uid, d.get("nombre") or "Mi impresora")
     return {"equipo_id": eid, "token": token, "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
 

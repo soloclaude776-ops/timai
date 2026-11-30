@@ -63,6 +63,12 @@ def login(email: str, clave: str):
     return u["id"]
 
 
+def existe_email(email: str) -> bool:
+    email = (email or "").strip().lower()
+    with db.motor.connect() as c:
+        return c.execute(select(db.usuarios.c.id).where(db.usuarios.c.email == email)).first() is not None
+
+
 def crear_sesion(uid: int) -> str:
     token = secrets.token_urlsafe(32)
     with db.motor.begin() as c:
