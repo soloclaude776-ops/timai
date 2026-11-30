@@ -572,7 +572,7 @@ class Paleta:
         for i, alfa in enumerate((28, 18, 10)):
             g = (i + 1) * 3.5 * k
             dr.rounded_rectangle([caja[0] - g, caja[1] - g, caja[2] + g, caja[3] + g], radius=radio + g,
-                                 outline=(*NEON[1], int(alfa * pulso)), width=int(3 * k))
+                                 outline=(*ACENTO, int(alfa * pulso)), width=int(3 * k))
         img = Image.alpha_composite(img, resplandor)
 
         # vidrio: fondo borroso + tinte, recortado con esquinas redondeadas
@@ -599,19 +599,15 @@ class Paleta:
         da.rounded_rectangle(caja, radius=radio, fill=255)
         g = 1.6 * k
         da.rounded_rectangle([caja[0] + g, caja[1] + g, caja[2] - g, caja[3] - g], radius=radio - g, fill=0)
-        franja = self.tira.resize((int(W * 1.6), 1))
-        corrido = int((t * 90 * k) % (franja.width - W))
-        gradiente = franja.crop((corrido, 0, corrido + W, 1)).resize((W, H))
-        img.paste(gradiente, (0, 0), anillo)
+        img.paste(Image.new("RGBA", (W, H), (*ACENTO, 255)), (0, 0), anillo)   # borde de un solo color
 
         d = ImageDraw.Draw(img)
         zonas = {"panel": [v * conv for v in caja]}
 
-        # logo «t» animado
+        # carita de Timai
         tam = 46
         cx0, cy0 = (x0 + 10) * k, (y0 + 8 - self.salto * 0.04) * k
-        self._marca(img, cx0, cy0, tam * k, t)
-        d = ImageDraw.Draw(img)
+        self._carita(d, cx0, cy0, tam * k, t)
         zonas["cara"] = [cx0 * conv, cy0 * conv, (cx0 + tam * k) * conv, (cy0 + tam * k) * conv]
 
         e = self.estado
@@ -698,36 +694,51 @@ class Paleta:
         self.zonas = zonas  # ya están en píxeles finales (k/2 = escala de pantalla)
         return final
 
-    def _marca(self, img, x, y, tam, t):
-        """Logo «t» de Timai Print, con vida: respira, salta y el punto turquesa late."""
-        from .logo import dibujar as dibujar_logo
+    def _carita(self, d, x, y, tam, t):
         e = self.estado
-        respira = 1 + math.sin(t * 2.2) * 0.02
-        lado = int(tam * respira)
-        cache = getattr(self, "_marca_cache", {})
-        if lado not in cache:
-            cache = {lado: dibujar_logo(lado)}
-            self._marca_cache = cache
-        logo = cache[lado]
-        ox = int(x + (tam - lado) / 2)
-        oy = int(y + (tam - lado) / 2)
-        img.alpha_composite(logo, (max(0, ox), max(0, oy)))
-        d = ImageDraw.Draw(img)
-        # el punto: late (más rápido si escucha), gris si no hay impresora
-        px, py = ox + lado * 372 / 512, oy + lado * 382 / 512
-        r = lado * 28 / 512
+        respira = math.sin(t * 2.4) * tam * 0.012
+        x, y = x, y + respira
+        d.rounded_rectangle([x, y, x + tam, y + tam], radius=tam * 0.3, fill=(15, 118, 110, 255),
+                            outline=(9, 79, 74, 255), width=max(1, int(tam * 0.04)))
+        d.rounded_rectangle([x + tam * 0.12, y + tam * 0.16, x + tam * 0.88, y + tam * 0.7], radius=tam * 0.16,
+                            fill=(5, 26, 24, 255))
+        fase = time.time() - self.parpadeo
+        apertura = abs(math.cos(fase / 0.16 * math.pi)) if fase < 0.16 else 1.0
+        feliz = self.pregunta and not self.pregunta.get("programado_para")
+        dormido = not e["conectada"]
+        gx, gy = self.mirada
+        for lado in (-1, 1):
+            ex = x + tam * 0.5 + lado * tam * 0.17 + gx * tam * 0.07
+            ey = y + tam * 0.43 + gy * tam * 0.06
+            if feliz:
+                d.arc([ex - tam * 0.09, ey - tam * 0.05, ex + tam * 0.09, ey + tam * 0.1], 200, 340,
+                      fill=(*OJO, 255), width=max(2, int(tam * 0.045)))
+            elif dormido or apertura < 0.15:
+                d.arc([ex - tam * 0.08, ey - tam * 0.08, ex + tam * 0.08, ey + tam * 0.03], 20, 160,
+                      fill=(*OJO, 255), width=max(2, int(tam * 0.04)))
+            else:
+                w, h = tam * 0.075, tam * 0.115 * apertura
+                d.ellipse([ex - w - tam * 0.03, ey - h - tam * 0.03, ex + w + tam * 0.03, ey + h + tam * 0.03],
+                          fill=(20, 72, 66, 255))
+                d.ellipse([ex - w, ey - h, ex + w, ey + h], fill=(*OJO, 255))
+                d.ellipse([ex - w * 0.55, ey - h * 0.6, ex - w * 0.05, ey - h * 0.15], fill=(230, 255, 250, 255))
         imprimiendo = e["estado"] in ("RUNNING", "PREPARE", "PAUSE")
-        if not e["conectada"]:
-            d.ellipse([px - r, py - r, px + r, py + r], fill=(120, 126, 130, 255))
-            return
-        velocidad = 7.0 if self.escuchando else (3.2 if imprimiendo else 1.8)
-        pulso = (math.sin(t * velocidad) + 1) / 2
-        halo = r * (1.15 + 0.55 * pulso)
-        color = (240, 68, 56) if self.escuchando else ACENTO
-        d.ellipse([px - halo, py - halo, px + halo, py + halo], outline=(*color, int(90 + 80 * (1 - pulso))),
-                  width=max(1, int(r * 0.35)))
+        if imprimiendo:
+            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * 0.8, y + tam * 0.86], radius=tam * 0.04,
+                                fill=(9, 79, 74, 255))
+            d.rounded_rectangle([x + tam * 0.2, y + tam * 0.78, x + tam * (0.2 + 0.6 * max(0.05, e["progreso"] / 100)),
+                                 y + tam * 0.86], radius=tam * 0.04, fill=(*ACENTO, 255))
+        else:
+            d.arc([x + tam * 0.4, y + tam * 0.5, x + tam * 0.6, y + tam * 0.62], 20, 160, fill=(*OJO, 255),
+                  width=max(1, int(tam * 0.035)))
+        led = (120, 126, 130) if dormido else ACENTO
         if self.escuchando:
-            d.ellipse([px - r, py - r, px + r, py + r], fill=(*color, 255))
+            led = (240, 68, 56)
+        r_ = tam * 0.09
+        lx, ly = x + tam * 0.86, y + tam * 0.12
+        d.ellipse([lx - r_ * 1.6, ly - r_ * 1.6, lx + r_ * 1.6, ly + r_ * 1.6],
+                  fill=tuple(int(c * 0.35 + b * 0.65) for c, b in zip(led, (12, 60, 56))) + (255,))
+        d.ellipse([lx - r_, ly - r_, lx + r_, ly + r_], fill=(*led, 255))
 
     @staticmethod
     def _textos(e):
