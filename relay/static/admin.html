@@ -49,8 +49,32 @@
       </table>
     </div>
   </section>
+  <section class="tarjeta">
+    <div class="cab"><h2>Visitas a timaitec.com</h2><span class="etiqueta" id="v-resumen">—</span></div>
+    <p class="tenue">Solo cuenta a quienes aceptaron las cookies de analítica. Últimos
+      <select id="v-dias"><option value="1">1 día</option><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option></select></p>
+    <div id="v-dia" class="barras"></div>
+    <div class="v-grupos" id="v-grupos"></div>
+    <h3>Últimas visitas</h3>
+    <div class="tabla-wrap">
+      <table class="tabla">
+        <thead><tr><th>Cuándo</th><th>Visitante</th><th>Página</th><th>De dónde (zona)</th><th>Vino de</th><th>Equipo</th></tr></thead>
+        <tbody id="v-ultimas"></tbody>
+      </table>
+    </div>
+  </section>
 </main>
+<style>
+  .barras{display:flex;align-items:flex-end;gap:3px;height:90px;margin:10px 0 16px}
+  .barras span{flex:1;background:#0f766e;border-radius:3px 3px 0 0;min-height:2px;position:relative}
+  .barras span:hover::after{content:attr(title);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;background:#111;color:#fff;padding:2px 5px;border-radius:4px}
+  .v-grupos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:12px}
+  .v-grupos h3{font-size:14px;margin:0 0 6px}
+  .v-grupos li{display:flex;justify-content:space-between;gap:8px;font-size:13px;border-bottom:1px solid rgba(127,127,127,.15);padding:3px 0}
+  .v-grupos ul{list-style:none;margin:0;padding:0}
+  .v-grupos li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
 <div id="avisos" class="avisos"></div>
-<script src="admin.js?v=1"></script>
+<script src="admin.js?v=2"></script>
 </body>
 </html>

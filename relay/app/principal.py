@@ -451,6 +451,72 @@ async def ws_app(ws: WebSocket):
                 await hub.camara(next(k for k, x in hub.equipos.items() if x is v), ws, False)
 
 
+# ====================================================================== visitas de timaitec.com
+def _limpio(v, n):
+    return str(v or "")[:n]
+
+
+def _navegador(ua):
+    ua = ua or ""
+    disp = "celular" if ("Mobi" in ua or "iPhone" in ua) else "tablet" if ("iPad" in ua or "Tablet" in ua) else "compu"
+    for clave, nombre in (("Edg/", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung"), ("Firefox/", "Firefox"),
+                          ("CriOS", "Chrome"), ("Chrome/", "Chrome"), ("Safari/", "Safari")):
+        if clave in ua:
+            break
+    else:
+        nombre = "otro"
+    so = ("Windows" if "Windows" in ua else "Android" if "Android" in ua else "iOS" if ("iPhone" in ua or "iPad" in ua)
+          else "Mac" if "Mac OS" in ua else "Linux" if "Linux" in ua else "")
+    return disp, f"{nombre} {so}".strip()
+
+
+@app.post("/api/visita")
+async def registrar_visita(req: Request):
+    """La manda la web (sendBeacon) SOLO si el visitante aceptó las cookies de analítica."""
+    try:
+        d = json.loads((await req.body())[:4000] or b"{}")
+    except Exception:
+        return Response(status_code=204)
+    vid = _limpio(d.get("v"), 40)
+    if not vid or not vid.replace("-", "").isalnum():
+        return Response(status_code=204)
+    disp, nav = _navegador(req.headers.get("user-agent"))
+    fila = {"creado_en": time.time(), "visitante": vid, "pagina": _limpio(d.get("p"), 200),
+            "referencia": _limpio(d.get("r"), 300), "zona": _limpio(d.get("z"), 60), "idioma": _limpio(d.get("i"), 20),
+            "dispositivo": disp, "navegador": nav, "pantalla": _limpio(d.get("s"), 20), "campania": _limpio(d.get("c"), 120)}
+
+    def guardar():
+        with db.motor.begin() as c:
+            c.execute(db.insert(db.visitas).values(**fila))
+    await run_in_threadpool(guardar)
+    return Response(status_code=204)
+
+
+@app.get("/api/admin/visitas")
+def admin_visitas(req: Request, dias: int = 30):
+    _admin(req)
+    desde = time.time() - max(1, min(dias, 365)) * 86400
+    with db.motor.connect() as c:
+        filas = [dict(f._mapping) for f in c.execute(
+            db.select(db.visitas).where(db.visitas.c.creado_en >= desde).order_by(db.visitas.c.creado_en.desc()).limit(5000))]
+
+    def contar(clave, n=10):
+        cuenta = {}
+        for f in filas:
+            k = f[clave] or "—"
+            cuenta[k] = cuenta.get(k, 0) + 1
+        return sorted(cuenta.items(), key=lambda x: -x[1])[:n]
+
+    por_dia = {}
+    for f in filas:
+        dia = time.strftime("%Y-%m-%d", time.gmtime(f["creado_en"] - 3 * 3600))  # hora de Uruguay
+        por_dia[dia] = por_dia.get(dia, 0) + 1
+    return {"total": len(filas), "visitantes": len({f["visitante"] for f in filas}),
+            "por_dia": sorted(por_dia.items()), "paginas": contar("pagina"), "zonas": contar("zona"),
+            "referencias": contar("referencia"), "dispositivos": contar("dispositivo"), "navegadores": contar("navegador"),
+            "campanias": contar("campania"), "ultimas": filas[:100]}
+
+
 # ====================================================================== PWA
 @app.get("/sw.js")
 def service_worker():

@@ -90,6 +90,21 @@ suscripciones = Table(
     Column("creado_en", Float, nullable=False),
 )
 
+visitas = Table(
+    "visitas", meta,                             # analítica de timaitec.com (solo con cookies aceptadas)
+    Column("id", Integer, primary_key=True),
+    Column("creado_en", Float, nullable=False, index=True),
+    Column("visitante", String(40), index=True),  # id al azar de la cookie timai_vid
+    Column("pagina", String(200)),
+    Column("referencia", String(300)),
+    Column("zona", String(60)),                  # zona horaria del navegador, ej. America/Montevideo
+    Column("idioma", String(20)),
+    Column("dispositivo", String(20)),           # celular / tablet / compu
+    Column("navegador", String(40)),
+    Column("pantalla", String(20)),
+    Column("campania", String(120)),             # utm_source/utm_campaign
+)
+
 ajustes = Table(
     "ajustes", meta,
     Column("clave", String(100), primary_key=True),
@@ -136,5 +151,5 @@ def ahora():
     return time.time()
 
 
-__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "ajustes", "crear_tablas", "ajuste",
+__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ajustes", "crear_tablas", "ajuste",
            "todos_los_ajustes", "guardar_ajuste", "ahora", "select", "insert", "update", "delete"]

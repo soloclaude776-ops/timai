@@ -1,16 +1,65 @@
-// Aviso de cookies (informativo: el sitio no usa cookies). Se recuerda en el navegador.
+// Cookies de timaitec.com: pide consentimiento y, solo si lo aceptan, cuenta la visita.
+// timai_consent = "si" | "no" (necesaria, recuerda la elección)   timai_vid = id al azar del visitante (analítica)
 (function () {
-  var CLAVE = "timai-aviso-cookies";
-  try { if (localStorage.getItem(CLAVE)) return; } catch (e) {}
-  var d = document.createElement("div");
-  d.className = "aviso-cookies";
-  d.setAttribute("role", "region");
-  d.setAttribute("aria-label", "Aviso de cookies");
-  d.innerHTML = '<span>Este sitio no usa cookies de seguimiento. <a href="cookies.html">Más info</a></span>' +
-    '<button type="button">Entendido</button>';
-  d.querySelector("button").onclick = function () {
-    try { localStorage.setItem(CLAVE, "1"); } catch (e) {}
-    d.remove();
-  };
-  document.body.appendChild(d);
+  var RELAY = "https://timai-print.onrender.com/api/visita";
+  var ANIO = 60 * 60 * 24 * 395;
+
+  function leer(n) {
+    var m = document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)"));
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+  function poner(n, v, seg) {
+    document.cookie = n + "=" + encodeURIComponent(v) + "; Max-Age=" + seg + "; Path=/; SameSite=Lax" +
+      (location.protocol === "https:" ? "; Secure" : "");
+  }
+  function idNuevo() {
+    try { return crypto.randomUUID(); } catch (e) {}
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+  }
+
+  function contar() {
+    var vid = leer("timai_vid") || idNuevo();
+    poner("timai_vid", vid, ANIO);  // se renueva en cada visita
+    var q = new URLSearchParams(location.search);
+    var camp = [q.get("utm_source"), q.get("utm_campaign")].filter(Boolean).join(" / ");
+    var ref = "";
+    try { if (document.referrer && new URL(document.referrer).host !== location.host) ref = new URL(document.referrer).host; } catch (e) {}
+    var zona = "";
+    try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    var datos = JSON.stringify({
+      v: vid, p: location.pathname.replace(/\.html$/, "") || "/", r: ref, z: zona,
+      i: navigator.language || "", s: screen.width + "x" + screen.height, c: camp
+    });
+    try {
+      if (!navigator.sendBeacon || !navigator.sendBeacon(RELAY, new Blob([datos], { type: "text/plain" })))
+        fetch(RELAY, { method: "POST", body: datos, keepalive: true, mode: "no-cors" });
+    } catch (e) {}
+  }
+
+  function borrarAnalitica() { poner("timai_vid", "", 0); }
+
+  function mostrar() {
+    var viejo = document.querySelector(".aviso-cookies");
+    if (viejo) viejo.remove();
+    var d = document.createElement("div");
+    d.className = "aviso-cookies";
+    d.setAttribute("role", "dialog");
+    d.setAttribute("aria-label", "Cookies");
+    d.innerHTML = '<span>Usamos cookies de analítica para saber cuánta gente nos visita, desde qué zona y qué páginas mira. ' +
+      'No las usamos para publicidad. <a href="cookies.html">Más info</a></span>' +
+      '<div class="aviso-botones"><button type="button" class="no">Rechazar</button><button type="button" class="si">Aceptar</button></div>';
+    d.querySelector(".si").onclick = function () { poner("timai_consent", "si", ANIO); d.remove(); contar(); };
+    d.querySelector(".no").onclick = function () { poner("timai_consent", "no", ANIO); borrarAnalitica(); d.remove(); };
+    document.body.appendChild(d);
+  }
+
+  var eleccion = leer("timai_consent");
+  if (eleccion === "si") contar();
+  else if (eleccion !== "no") mostrar();
+
+  // enlace «Configurar cookies» del pie
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("[data-cookies]");
+    if (a) { e.preventDefault(); mostrar(); }
+  });
 })();

@@ -80,3 +80,27 @@ async function cargar() {
   catch (e) { $("#error").textContent = e.message + " (entrá con la cuenta de administrador)"; }
 }
 cargar();
+
+
+// ---------------------------------------------------------------- visitas de la web
+async function cargarVisitas() {
+  try {
+    const v = await api(`/api/admin/visitas?dias=${$("#v-dias").value}`);
+    $("#v-resumen").textContent = `${v.total} visitas · ${v.visitantes} personas`;
+    const max = Math.max(1, ...v.por_dia.map((d) => d[1]));
+    $("#v-dia").replaceChildren(...v.por_dia.map(([dia, n]) => el("span", { title: `${dia}: ${n}`, style: `height:${(n / max) * 100}%` })));
+    const grupo = (titulo, lista) => el("div", {}, el("h3", { textContent: titulo }),
+      el("ul", {}, ...(lista.length ? lista : [["—", 0]]).map(([k, n]) => el("li", {}, el("span", { textContent: k, title: k }), el("b", { textContent: n })))));
+    $("#v-grupos").replaceChildren(grupo("Páginas", v.paginas), grupo("De dónde", v.zonas), grupo("Vinieron de", v.referencias),
+      grupo("Equipos", v.dispositivos), grupo("Navegadores", v.navegadores), grupo("Campañas", v.campanias));
+    $("#v-ultimas").replaceChildren(...v.ultimas.map((f) => el("tr", {},
+      el("td", { textContent: new Date(f.creado_en * 1000).toLocaleString("es-UY") }),
+      el("td", { textContent: (f.visitante || "").slice(0, 8) }),
+      el("td", { textContent: f.pagina }),
+      el("td", { textContent: f.zona + (f.idioma ? ` · ${f.idioma}` : "") }),
+      el("td", { textContent: f.referencia || "directo" }),
+      el("td", { textContent: `${f.dispositivo} · ${f.navegador}` }))));
+  } catch (e) { $("#v-resumen").textContent = "sin datos"; }
+}
+$("#v-dias").onchange = cargarVisitas;
+if (token) cargarVisitas();
