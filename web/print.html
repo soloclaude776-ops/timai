@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timai Print — Tu impresora 3D, a un mensaje</title>
+  <meta name="description" content="Timai Print: asistente para impresoras 3D Bambu Lab con cámara, avisos y control desde la PC o el celular.">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <meta property="og:title" content="Timai Print — Tu impresora 3D, a un mensaje">
+  <meta property="og:description" content="Timai Print: asistente para impresoras 3D Bambu Lab con cámara, avisos y control desde la PC o el celular.">
+  <meta property="og:image" content="https://timaitec.com/img/print.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=3">
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="index.html" aria-label="Timai Tec, inicio">
+    <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
+    <span>timai tec</span>
+  </a>
+  <nav class="links" aria-label="Productos">
+    <a href="tech.html">Timai Tech</a>
+    <a href="glasses.html">Glasses</a>
+    <a href="desktop.html">Desktop</a>
+    <a href="print.html" class="activo" aria-current="page">Print</a>
+  </nav>
+  <a class="pastilla entrar" href="https://timai-print.onrender.com">Entrar</a>
+</header>
+
+<main>
+  <section class="prod-hero">
+    <div class="prod-texto">
+      <span class="etiqueta acento">Beta</span>
+      <h1>Timai Print</h1>
+      <p class="lema">Tu impresora 3D. A un mensaje.</p>
+      <p class="bajada">Timai vigila tu Bambu Lab, te avisa cuando termina y te pregunta <em>«¿la saco?»</em>. Desde la PC, desde el celular o hablándole.</p>
+      <div class="acciones"><a class="boton principal" href="https://timai-print.onrender.com">Entrar</a><a class="boton" href="#como">Cómo funciona ↓</a></div>
+    </div>
+    <figure class="prod-foto"><img src="img/print.webp" alt="Timai Print: impresora 3D imprimiendo y un celular mostrando la cámara en vivo y el progreso" width="1168" height="880"></figure>
+  </section>
+  <section id="funciones" class="seccion">
+    <h2 class="titulo">Todo lo que hace</h2>
+    <div class="funciones"><div class="funcion"><h3>Cámara en vivo</h3><p>Mirá la cama de la impresora desde la PC o el celular. La cámara se prende solo mientras la mirás, así no gasta red.</p></div><div class="funcion"><h3>Imprimir desde donde estés</h3><p>Mandá un .3mf laminado o elegí uno de la tarjeta. Timai asigna los colores del archivo a las bandejas del AMS por tipo y color.</p></div><div class="funcion"><h3>«¿La saco?»</h3><p>Cuando termina una pieza te pregunta qué hacer: sí, no, o en X minutos. Preparado para conectar un robot que la retire solo.</p></div><div class="funcion"><h3>Por voz</h3><p>«Timai, ¿cómo va?», «pausá», «prendé la luz». Te contesta hablando, en español.</p></div><div class="funcion"><h3>Busca en MakerWorld</h3><p>Pedile un modelo con tus palabras, por ejemplo «un organizador de cables», y te muestra opciones para imprimir.</p></div><div class="funcion"><h3>Avisos al celular</h3><p>Terminó, falló, se pausó o hay firmware nuevo: te llega la notificación aunque tengas la app cerrada.</p></div><div class="funcion"><h3>Pausar, seguir, cancelar</h3><p>Control total de la impresión con un toque o una palabra. Para cancelar siempre te pide confirmación.</p></div><div class="funcion"><h3>Colores del AMS</h3><p>Ves qué filamento hay en cada bandeja, el color y cuánto queda, antes de mandar a imprimir.</p></div><div class="funcion"><h3>La encuentra sola</h3><p>Si el router le cambia la IP a la impresora, Timai la vuelve a encontrar por su número de serie.</p></div></div>
+  </section>
+
+  <section id="como" class="seccion">
+    <h2 class="titulo">Cómo funciona</h2>
+    <div class="flujo">
+      <div class="nodo"><b>Tu impresora</b><span>Bambu Lab A1 o A1 Combo</span></div>
+      <div class="flecha">LAN</div>
+      <div class="nodo acento"><b>Timai Desktop</b><span>la conecta por tu red, sin abrir puertos</span></div>
+      <div class="flecha">internet</div>
+      <div class="nodo"><b>Tu celular</b><span>desde cualquier lugar</span></div>
+    </div>
+    <ol class="pasos">
+      <li><span><b>Instalá Timai Desktop</b> en la PC que está en la misma red que la impresora.</span></li>
+      <li><span><b>Entrá con tu email</b>. Si todavía no tenés cuenta, se crea sola en el mismo paso.</span></li>
+      <li><span><b>Conectá tu impresora</b> con la IP y el código de acceso que aparecen en la pantalla de la A1, o dejá que Timai la busque.</span></li>
+      <li><span><b>Abrí Timai en el celular</b> con la misma cuenta y agregalo a la pantalla de inicio para recibir avisos.</span></li>
+    </ol>
+  </section>
+
+  <section class="seccion dos-col">
+    <div>
+      <h2 class="titulo">Especificaciones</h2>
+      <dl class="ficha"><div><dt>Impresoras</dt><dd>Bambu Lab A1 y A1 Combo (AMS Lite)</dd></div><div><dt>Conexión</dt><dd>Red local (LAN), sin la nube de Bambu</dd></div><div><dt>Modo de la impresora</dt><dd>LAN Only + LAN Mode Liveview + Developer Mode</dd></div><div><dt>Archivos</dt><dd>.3mf laminados</dd></div><div><dt>Cámara</dt><dd>En vivo en PC y celular</dd></div><div><dt>Celular</dt><dd>Android y iPhone, se instala desde el navegador</dd></div><div><dt>Avisos</dt><dd>Notificaciones push</dd></div><div><dt>Voz</dt><dd>PC y celular, en español</dd></div><div><dt>Precio</dt><dd>Gratis en la beta; después USD 20 por mes</dd></div></dl>
+    </div>
+    <div>
+      <h2 class="titulo">Qué necesitás</h2>
+      <ul class="lista-check">
+        <li>Una PC con Windows 10 u 11 y Timai Desktop, en la misma red que la impresora.</li>
+        <li>Bambu Lab A1 o A1 Combo con «LAN Only», «LAN Mode Liveview» y «Developer Mode» activados.</li>
+        <li>Un celular con Android o iPhone para usarlo desde afuera (opcional).</li>
+        <li>Para hablarle: un micrófono o auriculares con micrófono.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Privacidad</h2>
+    <ul class="lista-check"><li>La impresora se controla por tu red local. El video y los archivos van directo de la PC a la impresora.</li><li>El código de acceso de la impresora se guarda cifrado en tu PC y nunca sale de ella.</li><li>Lo que ves desde el celular pasa por nuestro servidor en el momento y no se guarda.</li><li>Tu router no se toca: la PC se conecta hacia afuera, como cualquier programa.</li></ul>
+    <p class="mas"><a href="privacidad.html#print">Leé la política de privacidad completa de este producto →</a></p>
+  </section>
+
+  <section id="precio" class="seccion">
+    <div class="precio">
+      <div>
+        <span class="etiqueta acento">Beta</span>
+        <h2 class="titulo">Gratis mientras dure la beta</h2>
+        <p>Todas las funciones, sin tarjeta. Después: <b>USD 20 por mes</b>, pagando por transferencia.</p>
+      </div>
+      <a class="boton principal" href="https://timai-print.onrender.com">Empezar gratis</a>
+    </div>
+  </section>
+
+  <section id="preguntas" class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    <div class="preguntas"><details><summary>¿La PC tiene que quedar prendida?</summary><p>Sí. Timai vive en tu PC y desde ahí habla con la impresora. Si la apagás, el celular te va a mostrar que la PC está apagada.</p></details><details><summary>¿Funciona fuera de casa?</summary><p>Sí. Desde el celular ves el estado, la cámara y los avisos estés donde estés, con datos móviles o cualquier Wi-Fi.</p></details><details><summary>¿Tengo que configurar el router?</summary><p>No. No hay que abrir puertos ni instalar nada raro: la PC se conecta sola hacia afuera.</p></details><details><summary>¿Qué impresoras sirven?</summary><p>Por ahora Bambu Lab A1 y A1 Combo con AMS Lite. Estamos sumando más modelos.</p></details><details><summary>¿Cómo pago cuando termine la beta?</summary><p>Por transferencia bancaria. Mandás el comprobante por WhatsApp desde la misma app y se activa tu mes.</p></details></div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="pie-col">
+    <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
+    <p>Asistentes con carita, hechos en Uruguay.</p>
+  </div>
+  <div class="pie-col">
+    <b>Productos</b>
+    <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a>
+    <a href="desktop.html">Timai Desktop</a><a href="print.html">Timai Print</a>
+  </div>
+  <div class="pie-col">
+    <b>Legal</b>
+    <a href="privacidad.html">Política de privacidad</a><a href="cookies.html">Política de cookies</a>
+    <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a>
+  </div>
+  <span class="pie-copy">© 2026 Timai Tec</span>
+</footer>
+
+<script src="ojos.js?v=1"></script>
+<script src="sitio.js?v=3"></script>
+</body>
+</html>
