@@ -10,17 +10,20 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai-print.onrender.com"
 CONTACTO = "privacidad@timaitec.com"
-V = "3"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "5"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
-    ("tech", "Timai Tech", "tech.html"),
+    ("tech", "Tech", "tech.html"),
     ("glasses", "Glasses", "glasses.html"),
+    ("module", "Module", "module.html"),
     ("desktop", "Desktop", "desktop.html"),
     ("print", "Print", "print.html"),
+    ("cam", "Cam", "cam.html"),
+    ("arm", "Arm", "arm.html"),
 ]
 
 
-def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp"):
+def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp", ojos=False):
     links = "\n".join(
         f'    <a href="{url}"{" class=\"activo\" aria-current=\"page\"" if clave == activo else ""}>{texto}</a>'
         for clave, texto, url in PRODUCTOS)
@@ -65,8 +68,9 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   </div>
   <div class="pie-col">
     <b>Productos</b>
-    <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a>
+    <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a><a href="module.html">Timai Module</a>
     <a href="desktop.html">Timai Desktop</a><a href="print.html">Timai Print</a>
+    <a href="cam.html">Timai Cam</a><a href="arm.html">Timai Arm</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -77,7 +81,8 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 </footer>
 
 <script src="ojos.js?v=1"></script>
-<script src="sitio.js?v={V}"></script>
+<script src="sitio.js?v={V}"></script>{'''
+<script src="ojos-foto.js?v=''' + V + '''"></script>''' if ojos else ""}
 </body>
 </html>
 """
@@ -100,7 +105,9 @@ def preguntas(items):
         f"<details><summary>{q}</summary><p>{a}</p></details>" for q, a in items) + "</div>"
 
 
-def portada_producto(nombre, lema, bajada, imagen, alt, estado, acciones=""):
+def portada_producto(nombre, lema, bajada, imagen, alt, estado, acciones="", ojos=False):
+    clase = "prod-foto ojos-foto" if ojos else "prod-foto"
+    pista = '<figcaption>Mové el mouse: te sigue con la mirada.</figcaption>' if ojos else ""
     return f"""  <section class="prod-hero">
     <div class="prod-texto">
       <span class="etiqueta acento">{estado}</span>
@@ -109,7 +116,28 @@ def portada_producto(nombre, lema, bajada, imagen, alt, estado, acciones=""):
       <p class="bajada">{bajada}</p>
       {acciones}
     </div>
-    <figure class="prod-foto"><img src="{imagen}" alt="{alt}" width="1168" height="880"></figure>
+    <figure class="{clase}"><img src="{imagen}" alt="{alt}" width="1168" height="880">{pista}</figure>
+  </section>"""
+
+
+def galeria(fotos, titulo="Mirálo de cerca"):
+    """fotos: [(img, alt, pie)]"""
+    items = "".join(
+        f'<figure><img src="{i}" alt="{a}" loading="lazy" width="1168" height="880"><figcaption>{p}</figcaption></figure>'
+        for i, a, p in fotos)
+    return f"""  <section class="seccion">
+    <h2 class="titulo">{titulo}</h2>
+    <div class="galeria">{items}</div>
+  </section>"""
+
+
+def banda_module(texto):
+    return f"""  <section class="seccion">
+    <a class="banda" href="module.html">
+      <img src="img/module.webp" alt="Timai Module: el núcleo intercambiable" loading="lazy">
+      <div><span class="etiqueta acento">Funciona con Timai Module</span>
+        <h2>Un cerebro, dos cuerpos.</h2><p>{texto}</p><span class="ver">Conocé Timai Module →</span></div>
+    </a>
   </section>"""
 
 
@@ -128,18 +156,26 @@ AVISO_SPECS = '<p class="nota-specs">Especificaciones preliminares del diseño f
 # ---------------------------------------------------------------- inicio
 def inicio():
     tarjetas = [
-        ("tech.html", "img/tech.webp", "Timai Tech: robot de escritorio verde con pantalla y dos ojos", "Timai Tech",
-         "El compañero de escritorio con carita. Te habla, te avisa y te acompaña.", "En desarrollo", True),
         ("glasses.html", "img/glasses.webp", "Timai Glasses: lentes inteligentes negros con su estuche", "Timai Glasses",
-         "Timai en tus lentes: te escucha, mira lo que vos mirás y te responde al oído.", "En desarrollo", False),
+         "Timai en tus lentes: te escucha, mira lo que vos mirás y te responde al oído.", "En desarrollo"),
+        ("module.html", "img/module.webp", "Timai Module: núcleo verde intercambiable con contactos dorados", "Timai Module",
+         "El cerebro de Timai en una pieza: lo pasás de Tech a Glasses en segundos.", "En desarrollo"),
         ("desktop.html", "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en un monitor", "Timai Desktop",
-         "El asistente que vive arriba de tu pantalla. Pasale el mouse y hablale.", "Beta", False),
+         "El asistente que vive arriba de tu pantalla. Pasale el mouse y hablale.", "Beta"),
         ("print.html", "img/print.webp", "Timai Print: impresora 3D imprimiendo y un celular con la cámara en vivo", "Timai Print",
-         "Tu impresora 3D, a un mensaje: cámara, avisos y control desde donde estés.", "Beta", False),
+         "Tu impresora 3D, a un mensaje: cámara, avisos y control desde donde estés.", "Beta"),
+        ("cam.html", "img/cam-cerca.webp", "Timai Cam: cámara verde chiquita sujeta al marco de una impresora 3D", "Timai Cam",
+         "Una cámara chiquita que se pega donde la necesites y se suma a Timai.", "En desarrollo"),
+        ("arm.html", "img/arm.webp", "Timai Arm: brazo robótico verde sacando una pieza de la impresora 3D", "Timai Arm",
+         "Contestá «sí, sacala» y la pieza sale sola de la cama.", "En desarrollo"),
     ]
-    html_t = ""
-    for url, img, alt, nom, txt, est, grande in tarjetas:
-        html_t += f"""    <a class="prod{' grande' if grande else ''}" href="{url}">
+    html_t = f"""    <a class="prod grande" href="tech.html">
+      <div class="prod-img"><img src="img/tech.webp" alt="Timai Tech: robot de escritorio verde con pantalla plana y dos ojos" loading="lazy"><span class="etiqueta">En desarrollo</span></div>
+      <div class="prod-pie"><h2>Timai Tech</h2><p>El compañero de escritorio con carita. Te mira, te habla, te avisa y te acompaña todo el día.</p><span class="ver">Conocelo →</span></div>
+    </a>
+"""
+    for url, img, alt, nom, txt, est in tarjetas:
+        html_t += f"""    <a class="prod" href="{url}">
       <div class="prod-img"><img src="{img}" alt="{alt}" loading="lazy"><span class="etiqueta">{est}</span></div>
       <div class="prod-pie"><h2>{nom}</h2><p>{txt}</p><span class="ver">Conocelo →</span></div>
     </a>
@@ -157,10 +193,37 @@ def inicio():
     <figure class="hero-tec-foto"><img src="img/hero.webp" alt="Timai Tech sobre un escritorio, junto a Timai Glasses y una laptop" width="1344" height="752"></figure>
   </section>
 
+  <section class="cifras">
+    <div><b>7</b><span>productos, un mismo Timai</span></div>
+    <div><b>1</b><span>cuenta para todo</span></div>
+    <div><b>100%</b><span>en español rioplatense</span></div>
+    <div><b>0</b><span>cookies de seguimiento</span></div>
+  </section>
+
   <section id="productos" class="seccion">
     <h2 class="titulo">Un Timai para cada lugar</h2>
     <div class="productos">
 {html_t}    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Un cerebro, muchos cuerpos</h2>
+    <div class="dos-col">
+      <div>
+        <p class="bajada">El corazón de Timai Tech y de Timai Glasses es el mismo: <b>Timai Module</b>. Tiene el procesador,
+        los micrófonos, la memoria y la conexión. Lo sacás de uno y lo ponés en el otro en segundos.</p>
+        <ul class="lista-check">
+          <li>Comprás un solo Module y lo usás en los dos.</li>
+          <li>Funciona en uno a la vez: el que tenga el Module puesto es el que está activo.</li>
+          <li>Tu Timai sigue siendo el mismo: recuerda tu cuenta, tus preferencias y cómo hablás.</li>
+        </ul>
+        <p class="mas"><a href="module.html">Cómo funciona Timai Module →</a></p>
+      </div>
+      <div class="galeria dos">
+        <figure><img src="img/module-tech.webp" alt="Mano metiendo Timai Module en la parte de atrás de Timai Tech" loading="lazy"><figcaption>En Timai Tech</figcaption></figure>
+        <figure><img src="img/module-glasses.webp" alt="Dedos encastrando Timai Module en la patilla de Timai Glasses" loading="lazy"><figcaption>En Timai Glasses</figcaption></figure>
+      </div>
+    </div>
   </section>
 
   <section id="como" class="seccion">
@@ -170,8 +233,21 @@ def inicio():
       <div class="funcion"><span class="num">02</span><h3>Primero en tu casa</h3><p>Lo que se puede hacer en tu red, se hace en tu red. Las cámaras y los archivos van directo entre tus equipos; a internet solo sale lo necesario.</p></div>
       <div class="funcion"><span class="num">03</span><h3>Modelo propio</h3><p>Estamos entrenando nuestro propio modelo de IA para que Timai pueda pensar sin depender de servicios de afuera. Mientras tanto, la voz puede usar un servicio externo que vos elegís activar.</p></div>
       <div class="funcion"><span class="num">04</span><h3>Diseño y prototipos acá</h3><p>Diseñamos el hardware, lo imprimimos en 3D y lo probamos en uso real antes de fabricarlo. Las carcasas de los prototipos salen de nuestras propias impresoras.</p></div>
-      <div class="funcion"><span class="num">05</span><h3>Abierto a enchufes</h3><p>Timai tiene un sistema de complementos: cámaras ESP32, lentes, robots y lo que venga se conectan al mismo asistente.</p></div>
+      <div class="funcion"><span class="num">05</span><h3>Piezas que se reusan</h3><p>Timai Module va en más de un producto. Menos aparatos repetidos, menos gasto y menos basura electrónica.</p></div>
       <div class="funcion"><span class="num">06</span><h3>En español, de verdad</h3><p>Pensado en rioplatense desde el primer día: entiende cómo hablamos y contesta como hablamos.</p></div>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Así se conectan</h2>
+    <div class="flujo">
+      <div class="nodo"><b>Tech · Glasses</b><span>con Timai Module</span></div>
+      <div class="flecha">Wi-Fi / BT</div>
+      <div class="nodo acento"><b>Timai Desktop</b><span>el centro, en tu PC</span></div>
+      <div class="flecha">LAN</div>
+      <div class="nodo"><b>Print · Cam · Arm</b><span>tu taller</span></div>
+      <div class="flecha">internet</div>
+      <div class="nodo"><b>Tu celular</b><span>desde donde estés</span></div>
     </div>
   </section>
 
@@ -180,66 +256,91 @@ def inicio():
       <div>
         <span class="etiqueta acento">Beta abierta</span>
         <h2 class="titulo">Timai Desktop y Timai Print ya se pueden usar</h2>
-        <p>Gratis mientras dure la beta. Timai Tech y Timai Glasses están en desarrollo: dejá tu cuenta creada y te avisamos primero.</p>
+        <p>Gratis mientras dure la beta. Los demás productos están en desarrollo: dejá tu cuenta creada y te avisamos primero.</p>
       </div>
       <a class="boton principal" href="{APP}">Crear mi cuenta</a>
     </div>
   </section>"""
-    pagina("index", "Timai Tec — Asistentes con carita", "Timai Tec hace asistentes con IA: Timai Tech, Timai Glasses, Timai Desktop y Timai Print.", cuerpo)
+    pagina("index", "Timai Tec — Asistentes con carita", "Timai Tec hace asistentes con IA: Timai Tech, Glasses, Module, Desktop, Print, Cam y Arm.", cuerpo)
 
 
 # ---------------------------------------------------------------- Timai Tech
 def tech():
     cuerpo = portada_producto(
         "Timai Tech", "Tu compañero de escritorio.",
-        "Un robot chiquito con pantalla y carita que vive al lado de tu computadora. Te escucha, te contesta hablando, "
-        "te avisa lo importante y cambia de cara según cómo viene el día.",
-        "img/tech.webp", "Timai Tech: robot de escritorio verde con pantalla negra y dos ojos verdes", "En desarrollo",
-        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a></div>')
+        "Un robot chiquito con pantalla plana y carita que vive al lado de tu computadora. Te mira, te escucha, te contesta "
+        "hablando, te avisa lo importante y cambia de cara según cómo viene el día.",
+        "img/tech-frente.webp", "Timai Tech de frente: robot de escritorio verde con pantalla plana", "En desarrollo",
+        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a><a class="boton" href="#specs">Especificaciones ↓</a></div>',
+        ojos=True)
     cuerpo += f"""
   <section class="seccion">
     <h2 class="titulo">Lo que hace</h2>
     {funciones([
-        ("Te mira y te sigue", "Los ojos siguen tu movimiento y la carita cambia: contento, curioso, sorprendido o dormido cuando no hay nada que hacer."),
+        ("Te mira y te sigue", "Un sensor de presencia le dice dónde estás y los ojos te siguen. La carita cambia: contento, curioso, sorprendido o dormido cuando no hay nada que hacer."),
         ("Le hablás y te contesta", "Decile «Timai» y pedile lo que necesites: la hora, un recordatorio, una cuenta, o que te lea un aviso."),
-        ("Avisos de tus cosas", "Muestra en la carita lo que pasa en tus otros Timai: la impresión que terminó, un mensaje de la PC o un recordatorio."),
+        ("Avisos de tus cosas", "Muestra en la pantalla lo que pasa en tus otros Timai: la impresión que terminó, un mensaje de la PC o un recordatorio."),
         ("Botón de silencio físico", "Un botón arriba corta el micrófono por hardware. Cuando está apagado, la luz lo muestra y no hay forma de escuchar."),
+        ("Pantalla plana de verdad", "Un panel plano de 3,5 pulgadas detrás de vidrio, con marco. Se ve bien de frente y de costado, y se cambia fácil si se rompe."),
+        ("Cerebro intercambiable", "Funciona con Timai Module, que se saca por atrás. El mismo Module te sirve para Timai Glasses."),
+        ("Temporizadores y rutinas", "«Timai, avisame en 20 minutos», «poné la rutina de la mañana». Te lo muestra en la carita y te lo dice."),
         ("Conectado a tu PC", "Se empareja con Timai Desktop y usa la misma cuenta. Lo que le enseñás a uno lo sabe el otro."),
         ("Complementos", "Se le pueden sumar funciones nuevas con complementos, igual que a los demás Timai."),
     ])}
   </section>
 
-  <section class="seccion dos-col">
+{galeria([
+    ("img/tech.webp", "Timai Tech en un escritorio con taza y laptop, ojos encendidos", "Al lado de tu compu, siempre atento."),
+    ("img/module-tech.webp", "Timai Module entrando en la ranura de atrás de Timai Tech", "Atrás: ranura para Timai Module y USB-C."),
+    ("img/hero.webp", "Timai Tech y Timai Glasses sobre un escritorio con luz de mañana", "Con Timai Glasses, comparten el mismo Module."),
+])}
+
+  <section class="seccion">
+    <h2 class="titulo">Sus caras</h2>
+    <div class="caras">
+      <div><span class="cara c-normal"><i></i><i></i></span><b>Atento</b><p>Te está escuchando o esperando.</p></div>
+      <div><span class="cara c-feliz"><i></i><i></i></span><b>Contento</b><p>Algo salió bien: terminó la impresión o cumpliste una tarea.</p></div>
+      <div><span class="cara c-sorpresa"><i></i><i></i></span><b>Sorprendido</b><p>Te escuchó decir «Timai».</p></div>
+      <div><span class="cara c-guino"><i></i><i></i></span><b>Pícaro</b><p>Te hace un guiño cada tanto, porque sí.</p></div>
+      <div><span class="cara c-dormido"><i></i><i></i></span><b>Dormido</b><p>No hay nadie cerca: baja el brillo y descansa.</p></div>
+    </div>
+  </section>
+
+  <section id="specs" class="seccion dos-col">
     <div>
       <h2 class="titulo">Especificaciones</h2>
       {ficha([
-        ("Tamaño", "11 × 11 × 10 cm"), ("Peso", "≈ 320 g"),
-        ("Pantalla", "3,5″ IPS, 480 × 320, vidrio frontal"), ("Procesador", "ESP32-S3 doble núcleo, 8 MB PSRAM"),
-        ("Micrófonos", "2, con corte físico"), ("Parlante", "3 W, rango completo"),
-        ("Conexión", "Wi-Fi 2,4 GHz y Bluetooth 5"), ("Alimentación", "USB-C, 5 V"),
-        ("Batería", "Opcional, 2000 mAh (≈ 6 h)"), ("Carcasa", "Plástico mate, verde Timai o carbón"),
-        ("Sensores", "Luz ambiente y presencia"), ("Idioma", "Español rioplatense"),
+        ("Tamaño", "11 × 11 × 10 cm"), ("Peso", "≈ 320 g (con Module)"),
+        ("Pantalla", "3,5″ IPS plana, 480 × 320, vidrio frontal y marco"), ("Cerebro", "Timai Module (se vende aparte o en combo)"),
+        ("Micrófonos", "En el Module, con corte físico en el cuerpo"), ("Parlante", "3 W, rango completo, en el cuerpo"),
+        ("Sensores", "Presencia y luz ambiente"), ("Conexión", "Wi-Fi 2,4 GHz y Bluetooth 5 (por el Module)"),
+        ("Alimentación", "USB-C, 5 V / 2 A"), ("Batería", "No: va siempre enchufado"),
+        ("Carcasa", "Plástico mate, verde Timai o carbón"), ("Idioma", "Español rioplatense"),
       ])}
       {AVISO_SPECS}
     </div>
     <div>
       <h2 class="titulo">En la caja</h2>
       <ul class="lista-check">
-        <li>Timai Tech</li><li>Cable USB-C de 1,5 m</li><li>Guía rápida en español</li>
+        <li>Timai Tech (cuerpo con pantalla y parlante)</li><li>Timai Module, en el combo</li>
+        <li>Cable USB-C de 1,5 m</li><li>Guía rápida en español</li>
       </ul>
       <h2 class="titulo espacio">Qué necesitás</h2>
       <ul class="lista-check">
         <li>Wi-Fi de 2,4 GHz en tu casa u oficina.</li>
+        <li>Un Timai Module (si ya tenés uno de tus Glasses, te sirve).</li>
         <li>Una cuenta de Timai (gratis).</li>
         <li>Para todas las funciones: Timai Desktop en una PC con Windows.</li>
       </ul>
     </div>
   </section>
 
+{banda_module("Si ya tenés Timai Glasses, comprá solo el cuerpo de Timai Tech y usá el mismo Module. Te sale más barato.")}
+
 {bloque_privacidad("tech", [
     "El micrófono tiene corte físico: con el botón apagado no puede escuchar.",
     "Solo empieza a mandar tu voz después de oír «Timai». Antes de eso, todo queda en el aparato.",
-    "No tiene cámara.",
+    "No tiene cámara. El sensor de presencia no saca fotos ni identifica a nadie.",
     "No guardamos grabaciones de tu voz.",
 ])}
 
@@ -247,22 +348,23 @@ def tech():
     <h2 class="titulo">Preguntas</h2>
     {preguntas([
         ("¿Cuándo sale?", "Está en desarrollo, con prototipos en prueba. Creá tu cuenta y te avisamos antes que a nadie."),
-        ("¿Cuánto va a costar?", "Todavía no tiene precio definido. Lo vamos a anunciar junto con la preventa."),
+        ("¿Cuánto va a costar?", "Todavía no tiene precio definido. Va a haber dos opciones: el combo con Module, o solo el cuerpo para quien ya tenga un Module."),
         ("¿Funciona sin la PC?", "Sí, para hablarle, recordatorios y su carita. Los avisos de tus otros Timai necesitan Timai Desktop."),
         ("¿Escucha todo el tiempo?", "Espera a oír «Timai» y recién ahí empieza a mandar lo que decís. Con el botón de silencio el micrófono queda cortado por hardware."),
+        ("¿Por qué la pantalla es plana?", "Porque es más resistente, más barata de reponer y se ve igual de bien. Preferimos algo que dure."),
     ])}
   </section>"""
-    pagina("tech", "Timai Tech — Tu compañero de escritorio", "Timai Tech: robot de escritorio con pantalla y carita que te escucha, te habla y te avisa.", cuerpo, "tech", "img/tech.webp")
+    pagina("tech", "Timai Tech — Tu compañero de escritorio", "Timai Tech: robot de escritorio con pantalla plana y carita que te mira, te escucha y te avisa.", cuerpo, "tech", "img/tech.webp", ojos=True)
 
 
 # ---------------------------------------------------------------- Timai Glasses
 def glasses():
     cuerpo = portada_producto(
         "Timai Glasses", "Timai, a la altura de tus ojos.",
-        "Lentes livianos con micrófonos, parlantes al oído y una cámara chiquita. Le preguntás algo a Timai y te contesta "
+        "Lentes livianos con parlantes al oído y una cámara chiquita. Le preguntás algo a Timai y te contesta "
         "sin sacar el celular; si querés, le mostrás lo que estás mirando.",
         "img/glasses.webp", "Timai Glasses: lentes inteligentes negros con detalle verde y su estuche de carga", "En desarrollo",
-        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a><a class="boton" href="#specs">Especificaciones ↓</a></div>')
     cuerpo += f"""
   <section class="seccion">
     <h2 class="titulo">Lo que hace</h2>
@@ -272,35 +374,46 @@ def glasses():
         ("Avisos discretos", "Te susurra lo importante: que terminó la impresión, un recordatorio o un mensaje de tu PC."),
         ("Música y llamadas", "Funcionan como auriculares abiertos para el celular, sin taparte los oídos."),
         ("Con receta", "El frente admite lentes graduados, de sol o transparentes."),
-        ("Estuche que carga", "El estuche guarda carga para varios días de uso."),
+        ("Cerebro intercambiable", "El Timai Module se encastra en la patilla derecha. Es el mismo que usa Timai Tech."),
+        ("Estuche que carga", "El estuche carga los lentes y el Module a la vez, y guarda energía para varios días."),
+        ("Traducción al oído", "Pedile que te traduzca lo que te dicen y te lo dice en español (función prevista)."),
+        ("Livianos", "Pensados para usar todo el día: el peso va repartido entre las dos patillas."),
     ])}
   </section>
 
-  <section class="seccion dos-col">
+{galeria([
+    ("img/module-glasses.webp", "Dedos encastrando Timai Module en la patilla derecha de Timai Glasses", "El Module va en la patilla derecha, a ras."),
+    ("img/hero.webp", "Timai Glasses junto a Timai Tech en un escritorio", "Junto a Timai Tech: mismo Module, distinto cuerpo."),
+])}
+
+  <section id="specs" class="seccion dos-col">
     <div>
       <h2 class="titulo">Especificaciones</h2>
       {ficha([
-        ("Peso", "≈ 45 g"), ("Cámara", "8 MP, foto y video corto, con luz testigo"),
-        ("Micrófonos", "3, con reducción de ruido"), ("Audio", "Parlantes abiertos en las patillas"),
-        ("Conexión", "Bluetooth 5.3 y Wi-Fi"), ("Batería", "≈ 4 h de uso mixto"),
-        ("Estuche", "Carga USB-C, ≈ 3 recargas completas"), ("Controles", "Toque y deslizamiento en la patilla"),
-        ("Resistencia", "Salpicaduras y sudor (IPX4)"), ("Lentes", "Intercambiables, admite graduación"),
-        ("Compatible", "Android, iPhone y Timai Desktop"), ("Idioma", "Español rioplatense"),
+        ("Peso", "≈ 48 g con Module"), ("Cámara", "8 MP en el frente, con luz testigo"),
+        ("Cerebro", "Timai Module en la patilla derecha"), ("Micrófonos", "En el Module, con reducción de ruido"),
+        ("Audio", "Parlantes abiertos en las patillas"), ("Conexión", "Bluetooth 5.3 y Wi-Fi (por el Module)"),
+        ("Batería", "≈ 4 h de uso mixto"), ("Estuche", "Carga USB-C, ≈ 3 recargas completas"),
+        ("Controles", "Toque y deslizamiento en la patilla"), ("Resistencia", "Salpicaduras y sudor (IPX4)"),
+        ("Lentes", "Intercambiables, admite graduación"), ("Compatible", "Android, iPhone y Timai Desktop"),
       ])}
       {AVISO_SPECS}
     </div>
     <div>
       <h2 class="titulo">En la caja</h2>
       <ul class="lista-check">
-        <li>Timai Glasses</li><li>Estuche de carga</li><li>Cable USB-C</li><li>Paño de limpieza y guía rápida</li>
+        <li>Timai Glasses</li><li>Timai Module, en el combo</li><li>Estuche de carga</li><li>Cable USB-C</li><li>Paño de limpieza y guía rápida</li>
       </ul>
       <h2 class="titulo espacio">Qué necesitás</h2>
       <ul class="lista-check">
+        <li>Un Timai Module (si ya tenés uno de tu Timai Tech, te sirve).</li>
         <li>Un celular con Android o iPhone y la app de Timai.</li>
         <li>Una cuenta de Timai (gratis).</li>
       </ul>
     </div>
   </section>
+
+{banda_module("Si ya tenés Timai Tech, comprá solo los lentes y pasale el Module cuando salgas. Te sale más barato.")}
 
 {bloque_privacidad("glasses", [
     "La cámara nunca filma sola: solo cuando vos tocás la patilla o se lo pedís.",
@@ -316,9 +429,197 @@ def glasses():
         ("¿Se nota que tienen cámara?", "La cámara es chiquita, pero cada vez que se usa se prende una luz que se ve de frente. Así cualquiera sabe cuándo está activa."),
         ("¿Sirven con receta?", "Sí. El frente acepta lentes graduados de cualquier óptica."),
         ("¿Necesito el celular?", "Para usarlas fuera de casa sí: se conectan a internet a través del celular."),
+        ("¿Puedo usar los lentes y Timai Tech a la vez?", "Con un solo Module, no: funciona el que lo tenga puesto. Si querés los dos a la vez, comprás un segundo Module."),
     ])}
   </section>"""
-    pagina("glasses", "Timai Glasses — Timai a la altura de tus ojos", "Timai Glasses: lentes inteligentes con Timai, cámara con luz testigo y audio al oído.", cuerpo, "glasses", "img/glasses.webp")
+    pagina("glasses", "Timai Glasses — Timai a la altura de tus ojos", "Timai Glasses: lentes inteligentes con Timai, cámara con luz testigo, audio al oído y Timai Module.", cuerpo, "glasses", "img/glasses.webp")
+
+
+# ---------------------------------------------------------------- Timai Module
+def module():
+    cuerpo = portada_producto(
+        "Timai Module", "Un cerebro. Dos cuerpos.",
+        "Timai Module es el núcleo de Timai: procesador, micrófonos, memoria y conexión en una pieza del tamaño de un encendedor. "
+        "Se pone en Timai Tech o en Timai Glasses, y se saca en segundos. Comprás uno y lo usás en los dos.",
+        "img/module.webp", "Timai Module: núcleo verde con extremos grises y contactos dorados, sobre un escritorio", "En desarrollo",
+        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a><a class="boton" href="#como-cambia">Cómo se cambia ↓</a></div>')
+    cuerpo += f"""
+  <section class="seccion">
+    <h2 class="titulo">Por qué un módulo</h2>
+    {funciones([
+        ("Pagás una vez", "Timai Tech y Timai Glasses usan casi los mismos componentes. En vez de pagarlos dos veces, los pagás una: en el Module."),
+        ("Uno a la vez", "El producto que tenga el Module puesto es el que está activo. El otro queda en reposo, esperando."),
+        ("Siempre el mismo Timai", "Tu cuenta, tus preferencias y lo que le enseñaste viajan con el Module."),
+        ("Se cambia sin herramientas", "Imanes lo alinean y seis contactos dorados lo conectan. Ni tornillos ni cables."),
+        ("Se actualiza solo", "Cuando sale una versión nueva del software, el Module la baja por Wi-Fi."),
+        ("Pensado para durar", "Si mañana sale un cuerpo nuevo de Timai, tu Module le va a servir."),
+    ])}
+  </section>
+
+  <section id="como-cambia" class="seccion dos-col">
+    <div>
+      <h2 class="titulo">Cómo se cambia</h2>
+      <ol class="pasos">
+        <li><span><b>Sacalo.</b> En Timai Tech se saca tirando desde la ranura de atrás; en Glasses, empujando la patilla hacia afuera.</span></li>
+        <li><span><b>Ponelo en el otro.</b> Los imanes lo acomodan solos y hace clic cuando conecta.</span></li>
+        <li><span><b>Listo.</b> La luz del Module parpadea en verde y Timai te saluda en el producto nuevo. Tarda menos de 5 segundos.</span></li>
+      </ol>
+    </div>
+    <div class="galeria dos">
+      <figure><img src="img/module-tech.webp" alt="Mano metiendo Timai Module en la parte de atrás de Timai Tech" loading="lazy"><figcaption>En Timai Tech: ranura de atrás.</figcaption></figure>
+      <figure><img src="img/module-glasses.webp" alt="Dedos encastrando Timai Module en la patilla de Timai Glasses" loading="lazy"><figcaption>En Timai Glasses: patilla derecha.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Qué conviene comprar</h2>
+    <div class="opciones">
+      <div class="opcion"><b>Solo Timai Tech</b><p>Combo Tech + Module.</p></div>
+      <div class="opcion"><b>Solo Timai Glasses</b><p>Combo Glasses + Module.</p></div>
+      <div class="opcion acento"><b>Los dos, uno a la vez</b><p>Un combo + el otro cuerpo solo. <span>La opción más barata.</span></p></div>
+      <div class="opcion"><b>Los dos a la vez</b><p>Los dos combos, cada uno con su Module.</p></div>
+    </div>
+  </section>
+
+  <section class="seccion dos-col">
+    <div>
+      <h2 class="titulo">Especificaciones</h2>
+      {ficha([
+        ("Tamaño", "48 × 22 × 11 mm"), ("Peso", "≈ 14 g"),
+        ("Procesador", "ESP32-S3 doble núcleo 240 MHz, con aceleración para IA"), ("Memoria", "8 MB PSRAM + 16 MB flash"),
+        ("Micrófonos", "2, con reducción de ruido"), ("Conexión", "Wi-Fi 2,4 GHz y Bluetooth 5"),
+        ("Conector", "6 contactos dorados con imanes"), ("Batería", "Pequeña de respaldo (para el cambio de cuerpo)"),
+        ("Luz", "LED de estado verde"), ("Compatible", "Timai Tech y Timai Glasses"),
+      ])}
+      {AVISO_SPECS}
+    </div>
+    <div>
+      <h2 class="titulo">Lo que tiene cada parte</h2>
+      <ul class="lista-check">
+        <li><b>En el Module:</b> procesador, memoria, micrófonos, Wi-Fi y Bluetooth.</li>
+        <li><b>En Timai Tech:</b> pantalla plana, parlante, sensores y botón de silencio.</li>
+        <li><b>En Timai Glasses:</b> cámara, parlantes al oído, batería y controles táctiles.</li>
+      </ul>
+    </div>
+  </section>
+
+{bloque_privacidad("module", [
+    "Tus datos viajan con el Module, cifrados. Si lo perdés, lo bloqueás desde tu cuenta.",
+    "Al venderlo o regalarlo, un borrado de fábrica desde la app deja el Module como nuevo.",
+    "El Module no guarda grabaciones de voz ni fotos.",
+])}
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    {preguntas([
+        ("¿Puedo usar Tech y Glasses al mismo tiempo con un Module?", "No. Funciona el que tenga el Module puesto. Para usarlos a la vez necesitás dos."),
+        ("¿Se rompe de tanto sacarlo y ponerlo?", "Está pensado para miles de cambios. Los contactos son resortes dorados, como los de los relojes inteligentes."),
+        ("¿Si lo pierdo, pierdo todo?", "No. Tu cuenta está a salvo: ponés un Module nuevo, entrás y recuperás tus preferencias."),
+        ("¿Cuándo sale?", "Junto con Timai Tech y Timai Glasses. Creá tu cuenta y te avisamos."),
+    ])}
+  </section>"""
+    pagina("module", "Timai Module — Un cerebro, dos cuerpos", "Timai Module: el núcleo intercambiable de Timai que se usa en Timai Tech y en Timai Glasses.", cuerpo, "module", "img/module.webp")
+
+
+# ---------------------------------------------------------------- Timai Cam
+def cam():
+    cuerpo = portada_producto(
+        "Timai Cam", "Ojos extra para Timai.",
+        "Una cámara Wi-Fi chiquita que se pega con imán o se atornilla donde la necesites: en la impresora, en el taller "
+        "o en la puerta. Se suma a Timai y la ves desde la PC o el celular.",
+        "img/cam.webp", "Timai Cam: cámara verde chiquita sujeta al marco de una impresora 3D mientras imprime", "En desarrollo",
+        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a></div>')
+    cuerpo += f"""
+  <section class="seccion">
+    <h2 class="titulo">Lo que hace</h2>
+    {funciones([
+        ("Para cualquier impresora", "Si tu impresora no tiene cámara, o la que tiene se ve mal, Timai Cam le da una vista clara de la cama."),
+        ("Avisos inteligentes", "Timai mira la impresión y te avisa si parece que algo salió mal (función prevista)."),
+        ("Se pone en segundos", "Imán, clip o tornillo de 1/4″. Brazo articulado para apuntar justo donde querés."),
+        ("En vivo desde donde estés", "La ves en Timai Desktop y en la app del celular, igual que la cámara de la impresora."),
+        ("Sin nube", "El video va por tu red a Timai Desktop. Sale a internet solo mientras lo mirás desde afuera."),
+        ("Varias a la vez", "Sumá las que quieras: cada una aparece con su nombre."),
+    ])}
+  </section>
+
+  <section class="seccion dos-col">
+    <div>
+      <h2 class="titulo">Especificaciones</h2>
+      {ficha([
+        ("Tamaño", "4 × 4 × 3,5 cm"), ("Peso", "≈ 40 g"),
+        ("Sensor", "2 MP, 1600 × 1200"), ("Video", "Hasta 1280 × 720 a 15 cuadros"),
+        ("Lente", "Gran angular, 120°"), ("Procesador", "ESP32-S3"),
+        ("Conexión", "Wi-Fi 2,4 GHz"), ("Alimentación", "USB-C, 5 V"),
+        ("Montaje", "Imán, clip y rosca de 1/4″"), ("Luz", "LED de estado (prendido = transmitiendo)"),
+      ])}
+      {AVISO_SPECS}
+    </div>
+    <div>
+      <h2 class="titulo">Qué necesitás</h2>
+      <ul class="lista-check">
+        <li>Timai Desktop en una PC de la misma red.</li>
+        <li>Wi-Fi de 2,4 GHz.</li>
+        <li>Un cargador USB común.</li>
+      </ul>
+    </div>
+  </section>
+
+{bloque_privacidad("cam", [
+    "El video va por tu red local a tu PC. No se graba en nuestros servidores.",
+    "La luz de la cámara se prende siempre que está transmitiendo.",
+    "Usala respetando la privacidad de los demás: no la apuntes a lugares de otras personas.",
+])}"""
+    pagina("cam", "Timai Cam — Ojos extra para Timai", "Timai Cam: cámara Wi-Fi chiquita que se suma a Timai, ideal para impresoras 3D.", cuerpo, "cam", "img/cam.webp")
+
+
+# ---------------------------------------------------------------- Timai Arm
+def arm():
+    cuerpo = portada_producto(
+        "Timai Arm", "«¿La saco?» «Sí.» Y la saca.",
+        "Un brazo robótico de escritorio que trabaja junto a tu impresora 3D. Cuando termina una pieza y le decís que sí, "
+        "la despega de la cama, la deja en la bandeja y la impresora queda lista para la próxima.",
+        "img/arm.webp", "Timai Arm: brazo robótico verde sacando una pieza gris de la cama de una impresora 3D", "En desarrollo",
+        f'<div class="acciones"><a class="boton principal" href="{APP}">Avisame cuando salga</a><a class="boton" href="print.html">Funciona con Timai Print →</a></div>')
+    cuerpo += f"""
+  <section class="seccion">
+    <h2 class="titulo">Lo que hace</h2>
+    {funciones([
+        ("Saca la pieza", "Cuando Timai Print te pregunta «¿la saco?» y contestás que sí, Timai Arm la retira de la cama."),
+        ("Imprime en cadena", "Pedile varias copias: saca cada una y arranca la siguiente, sin que estés."),
+        ("Espera lo justo", "Si le decís «en 10 minutos», espera a que la cama se enfríe y la pieza se despegue sola."),
+        ("Seguro", "Se mueve despacio, frena si toca algo y nunca entra a la impresora mientras está imprimiendo."),
+        ("Se calibra solo", "Le mostrás una vez dónde está la cama y la bandeja, y lo recuerda."),
+        ("Programable", "Con complementos puede hacer otras tareas simples del taller."),
+    ])}
+  </section>
+
+  <section class="seccion dos-col">
+    <div>
+      <h2 class="titulo">Especificaciones</h2>
+      {ficha([
+        ("Altura", "≈ 30 cm extendido"), ("Ejes", "4 + pinza de dos dedos"),
+        ("Alcance", "≈ 28 cm"), ("Carga", "Hasta 250 g"),
+        ("Precisión", "± 1 mm"), ("Motores", "Paso a paso con freno"),
+        ("Conexión", "Wi-Fi 2,4 GHz y USB-C"), ("Alimentación", "Fuente 12 V incluida"),
+        ("Compatible", "Bambu Lab A1 y A1 mini (más modelos, pronto)"), ("Control", "Timai Print / Timai Desktop"),
+      ])}
+      {AVISO_SPECS}
+    </div>
+    <div>
+      <h2 class="titulo">Qué necesitás</h2>
+      <ul class="lista-check">
+        <li>Timai Print funcionando con tu impresora.</li>
+        <li>Espacio al lado de la impresora (≈ 25 × 25 cm).</li>
+        <li>Placa flexible en la cama, para que las piezas se despeguen fácil.</li>
+      </ul>
+    </div>
+  </section>
+
+{bloque_privacidad("arm", [
+    "Timai Arm no tiene cámara ni micrófono.",
+    "Se maneja desde tu red local: las órdenes van de Timai Desktop al brazo.",
+])}"""
+    pagina("arm", "Timai Arm — Saca la pieza por vos", "Timai Arm: brazo robótico de escritorio que saca las piezas de tu impresora 3D.", cuerpo, "arm", "img/arm.webp")
 
 
 # ---------------------------------------------------------------- Timai Desktop
@@ -482,7 +783,7 @@ def privacidad():
     <h1>Política de privacidad</h1>
     <p class="nota">Última actualización: 1 de diciembre de 2026</p>
 
-    <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Desktop y Timai Print. Esta política explica qué
+    <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam y Timai Arm. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
     una parte por producto.</p>
 
@@ -547,7 +848,7 @@ def privacidad():
       <li>Después de «Timai», tu pedido se procesa en tu PC (modelo propio) o, si lo activaste, en el servicio de IA externo.</li>
       <li>El botón de silencio corta el micrófono por hardware.</li>
       <li>No tiene cámara. No guardamos grabaciones de tu voz.</li>
-      <li>Los sensores de luz y presencia se usan solo dentro del aparato para cambiar la carita y el brillo.</li>
+      <li>Los sensores de luz y presencia se usan solo dentro del aparato para mover los ojos y ajustar el brillo. No sacan fotos ni identifican personas.</li>
     </ul>
 
     <h2 id="glasses">3. Timai Glasses</h2>
@@ -576,8 +877,27 @@ def privacidad():
       <li>Si mandás un archivo para imprimir desde el celular, queda en la memoria del servidor hasta que tu PC lo descarga (máximo 15 minutos) y después se borra.</li>
       <li>Para el pago de la suscripción guardamos el estado y la fecha de vencimiento. Los comprobantes que mandás por WhatsApp no se guardan en nuestros servidores.</li>
     </ul>
+    <h2 id="module">6. Timai Module</h2>
+    <ul>
+      <li>El Module guarda, cifrados, los datos necesarios para que Timai te reconozca (tu sesión y tus preferencias).</li>
+      <li>Si lo perdés, podés bloquearlo desde tu cuenta. Con un borrado de fábrica desde la app queda sin ningún dato tuyo.</li>
+      <li>No guarda grabaciones de voz ni fotos.</li>
+    </ul>
+
+    <h2 id="cam">7. Timai Cam</h2>
+    <ul>
+      <li>El video va por tu red local a tu PC con Timai Desktop. Solo sale a internet, en el momento, si lo mirás desde el celular, y no se guarda.</li>
+      <li>La luz de la cámara se prende siempre que está transmitiendo.</li>
+      <li>Sos responsable de dónde la instalás: no la apuntes a espacios de otras personas sin su permiso.</li>
+    </ul>
+
+    <h2 id="arm">8. Timai Arm</h2>
+    <ul>
+      <li>No tiene cámara ni micrófono. Recibe órdenes de Timai Desktop por tu red local.</li>
+      <li>Solo guardamos, en tu PC, la calibración (dónde están la cama y la bandeja).</li>
+    </ul>
   </article>"""
-    pagina("privacidad", "Política de privacidad — Timai Tec", "Cómo usa Timai Tec tus datos en Timai Tech, Glasses, Desktop y Print.", cuerpo)
+    pagina("privacidad", "Política de privacidad — Timai Tec", "Cómo usa Timai Tec tus datos en todos sus productos.", cuerpo)
 
 
 def cookies():
@@ -618,4 +938,4 @@ def cookies():
 
 
 if __name__ == "__main__":
-    inicio(); tech(); glasses(); desktop(); print_(); privacidad(); cookies()
+    inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); arm(); privacidad(); cookies()
