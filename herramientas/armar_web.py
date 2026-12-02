@@ -10,17 +10,17 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai-print.onrender.com"
 CONTACTO = "privacidad@timaitec.com"
-V = "8"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "9"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
-    ("tech", "Tech", "tech.html"),
-    ("glasses", "Glasses", "glasses.html"),
-    ("module", "Module", "module.html"),
-    ("desktop", "Desktop", "desktop.html"),
-    ("print", "Print", "print.html"),
-    ("cam", "Cam", "cam.html"),
-    ("ecosistema", "Ecosistema", "ecosistema.html"),
-    ("ideas", "Ideas", "ideas.html"),
+    ("tech", "Tech", "/tech"),
+    ("glasses", "Glasses", "/glasses"),
+    ("module", "Module", "/module"),
+    ("desktop", "Desktop", "/desktop"),
+    ("print", "Print", "/print"),
+    ("cam", "Cam", "/cam"),
+    ("ecosistema", "Ecosistema", "/ecosistema"),
+    ("ideas", "Ideas", "/ideas"),
 ]
 MODEL_VIEWER = '<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>'
 
@@ -50,14 +50,14 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 <body>
 
 <header class="nav">
-  <a class="marca" href="index.html" aria-label="Timai Tec, inicio">
+  <a class="marca" href="/" aria-label="Timai Tec, inicio">
     <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
     <span>timai tec</span>
   </a>
   <nav class="links" aria-label="Productos">
 {links}
   </nav>
-  <a class="pastilla entrar" href="cuenta.html">Entrar</a>
+  <a class="pastilla entrar" href="/cuenta">Entrar</a>
 </header>
 
 <main>
@@ -71,15 +71,15 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   </div>
   <div class="pie-col">
     <b>Productos</b>
-    <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a><a href="module.html">Timai Module</a>
-    <a href="desktop.html">Timai Desktop</a><a href="print.html">Timai Print</a>
-    <a href="cam.html">Timai Cam</a><a href="ecosistema.html">Plug · Sense · Dry · Button</a>
-    <a href="ideas.html">Proponé una idea</a>
+    <a href="/tech">Timai Tech</a><a href="/glasses">Timai Glasses</a><a href="/module">Timai Module</a>
+    <a href="/desktop">Timai Desktop</a><a href="/print">Timai Print</a>
+    <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Dry · Button</a>
+    <a href="/ideas">Proponé una idea</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
-    <a href="privacidad.html">Política de privacidad</a><a href="cookies.html">Política de cookies</a>
-    <a href="cookies.html" data-cookies>Configurar cookies</a>
+    <a href="/privacidad">Política de privacidad</a><a href="/cookies">Política de cookies</a>
+    <a href="/cookies" data-cookies>Configurar cookies</a>
     <a href="mailto:{CONTACTO}">{CONTACTO}</a>
   </div>
   <span class="pie-copy">© 2026 Timai Tec</span>
@@ -139,7 +139,7 @@ def galeria(fotos, titulo="Mirálo de cerca"):
 
 def banda_module(texto):
     return f"""  <section class="seccion">
-    <a class="banda" href="module.html">
+    <a class="banda" href="/module">
       <img src="img/module.webp" alt="Timai Module: el núcleo intercambiable" loading="lazy">
       <div><span class="etiqueta acento">Funciona con Timai Module</span>
         <h2>Un cerebro, dos carcasas.</h2><p>{texto}</p><span class="ver">Conocé Timai Module →</span></div>
@@ -152,7 +152,7 @@ def bloque_privacidad(ancla, puntos):
     return f"""  <section class="seccion">
     <h2 class="titulo">Privacidad</h2>
     <ul class="lista-check">{lis}</ul>
-    <p class="mas"><a href="privacidad.html#{ancla}">Leé la política de privacidad completa de este producto →</a></p>
+    <p class="mas"><a href="/privacidad#{ancla}">Leé la política de privacidad completa de este producto →</a></p>
   </section>"""
 
 
@@ -177,26 +177,26 @@ AVISO_SPECS = '<p class="nota-specs">Especificaciones preliminares del diseño f
 # ---------------------------------------------------------------- inicio
 def inicio():
     tarjetas = [
-        ("glasses.html", "img/glasses.webp", "Timai Glasses: lentes inteligentes negros con su estuche", "Timai Glasses",
+        ("/glasses", "img/glasses.webp", "Timai Glasses: lentes inteligentes negros con su estuche", "Timai Glasses",
          "Timai en tus lentes: te escucha, mira lo que vos mirás y te responde al oído.", "En desarrollo"),
-        ("module.html", "img/module.webp", "Timai Module: núcleo verde chiquito con contactos dorados, delante de Timai Tech y Timai Glasses", "Timai Module",
+        ("/module", "img/module.webp", "Timai Module: núcleo verde chiquito con contactos dorados, delante de Timai Tech y Timai Glasses", "Timai Module",
          "Todo el cerebro de Timai en una pieza. Tech y Glasses son las carcasas: lo pasás de una a otra.", "En desarrollo"),
-        ("desktop.html", "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en un monitor", "Timai Desktop",
+        ("/desktop", "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en un monitor", "Timai Desktop",
          "El asistente que vive arriba de tu pantalla. Pasale el mouse y hablale.", "Beta"),
-        ("print.html", "img/print.webp", "Timai Print: impresora 3D imprimiendo de noche en un taller", "Timai Print",
+        ("/print", "img/print.webp", "Timai Print: impresora 3D imprimiendo de noche en un taller", "Timai Print",
          "Tu impresora 3D, a un mensaje: cámara, avisos y control desde donde estés.", "Beta"),
-        ("cam.html", "img/cam-estante.webp", "Timai Cam: cámara verde chiquita en una biblioteca del living", "Timai Cam",
+        ("/cam", "img/cam-estante.webp", "Timai Cam: cámara verde chiquita en una biblioteca del living", "Timai Cam",
          "Una cámara chiquita que ponés donde la necesites: el living, la entrada, las plantas o el taller.", "En desarrollo"),
-        ("ecosistema.html#plug", "img/plug.webp", "Timai Plug: enchufe inteligente verde con el cable de una impresora 3D", "Timai Plug",
+        ("/ecosistema#plug", "img/plug.webp", "Timai Plug: enchufe inteligente verde con el cable de una impresora 3D", "Timai Plug",
          "Corta la corriente sola si algo anda mal y apaga la impresora cuando termina.", "En desarrollo"),
-        ("ecosistema.html#sense", "img/sense.webp", "Timai Sense: sensor redondo verde dentro de un gabinete de impresora", "Timai Sense",
+        ("/ecosistema#sense", "img/sense.webp", "Timai Sense: sensor redondo verde dentro de un gabinete de impresora", "Timai Sense",
          "Huele el humo, mide la temperatura y te avisa antes de que sea un problema.", "En desarrollo"),
-        ("ecosistema.html#dry", "img/dry.webp", "Timai Dry: caja secadora de filamento con tapa verde", "Timai Dry",
+        ("/ecosistema#dry", "img/dry.webp", "Timai Dry: caja secadora de filamento con tapa verde", "Timai Dry",
          "Guarda y seca el filamento, y le dice a Timai cuánta humedad tiene.", "En desarrollo"),
-        ("ecosistema.html#button", "img/button.webp", "Timai Button: botón redondo verde junto a un teclado", "Timai Button",
+        ("/ecosistema#button", "img/button.webp", "Timai Button: botón redondo verde junto a un teclado", "Timai Button",
          "Un botón físico para Timai: «sí, sacala», pausar o lo que vos quieras.", "En desarrollo"),
     ]
-    html_t = f"""    <a class="prod grande" href="tech.html">
+    html_t = f"""    <a class="prod grande" href="/tech">
       <div class="prod-img"><img src="img/tech.webp" alt="Timai Tech: robot de escritorio verde con pantalla plana y dos ojos" loading="lazy"><span class="etiqueta">En desarrollo</span></div>
       <div class="prod-pie"><h2>Timai Tech</h2><p>El compañero de escritorio con carita. Te mira, te habla, te avisa y te acompaña todo el día.</p><span class="ver">Conocelo →</span></div>
     </a>
@@ -213,7 +213,7 @@ def inicio():
       <p class="bajada">Un asistente con carita que vive en tu escritorio, en tus lentes, en tu PC y en tu taller.
       Habla en español, entiende lo que le pedís y cuida tus datos.</p>
       <div class="acciones">
-        <a class="boton principal" href="tech.html">Ver Timai Tech</a>
+        <a class="boton principal" href="/tech">Ver Timai Tech</a>
         <a class="boton" href="#productos">Todos los productos ↓</a>
       </div>
     </div>
@@ -244,7 +244,7 @@ def inicio():
           <li>Funciona en una a la vez: la que tenga el Module puesto es la que está activa.</li>
           <li>Tu Timai sigue siendo el mismo: recuerda tu cuenta, tus preferencias y cómo hablás.</li>
         </ul>
-        <p class="mas"><a href="module.html">Cómo funciona Timai Module →</a></p>
+        <p class="mas"><a href="/module">Cómo funciona Timai Module →</a></p>
       </div>
       <div class="galeria dos">
         <figure><img src="img/module-tech.webp" alt="Mano metiendo Timai Module en la ranura de atrás de Timai Tech" loading="lazy"><figcaption>En Timai Tech</figcaption></figure>
@@ -287,7 +287,7 @@ def inicio():
         <h2 class="titulo">¿Qué le agregarías a Timai?</h2>
         <p>«Estaría bueno que hagan…». Contanos qué producto o función te gustaría y lo leemos todo.</p>
       </div>
-      <a class="boton principal" href="ideas.html">Proponer una idea</a>
+      <a class="boton principal" href="/ideas">Proponer una idea</a>
     </div>
   </section>
 
@@ -298,7 +298,7 @@ def inicio():
         <h2 class="titulo">Timai Desktop y Timai Print ya se pueden usar</h2>
         <p>Gratis mientras dure la beta. Los demás productos están en desarrollo: dejá tu cuenta creada y te avisamos primero.</p>
       </div>
-      <a class="boton principal" href="cuenta.html">Crear mi cuenta</a>
+      <a class="boton principal" href="/cuenta">Crear mi cuenta</a>
     </div>
   </section>"""
     pagina("index", "Timai Tec — Asistentes con carita", "Timai Tec hace asistentes con IA: Timai Tech, Glasses, Module, Desktop, Print, Cam, Plug, Sense, Dry y Button.", cuerpo, extra_head=MODEL_VIEWER)
@@ -311,7 +311,7 @@ def tech():
         "Un robot chiquito con pantalla plana y carita que vive al lado de tu computadora. Te mira, te escucha, te contesta "
         "hablando, te avisa lo importante y cambia de cara según cómo viene el día.",
         "img/tech-frente.webp", "Timai Tech de frente: robot de escritorio verde con pantalla plana", "En desarrollo",
-        f'<div class="acciones"><a class="boton principal" href="cuenta.html?avisar=tech">Avisame cuando salga</a><a class="boton" href="#specs">Especificaciones ↓</a></div>',
+        f'<div class="acciones"><a class="boton principal" href="/cuenta?avisar=tech">Avisame cuando salga</a><a class="boton" href="#specs">Especificaciones ↓</a></div>',
         ojos=True, pantalla="32.8,27.4,37.8,43.6")
     cuerpo += f"""
   <section class="seccion">
@@ -406,7 +406,7 @@ def glasses():
         "Un armazón liviano con parlantes al oído y una cámara chiquita al frente. El cerebro es Timai Module, que se encastra "
         "en la patilla derecha. Le preguntás algo a Timai y te contesta sin sacar el celular.",
         "img/glasses.webp", "Timai Glasses: lentes inteligentes negros con detalle verde y su estuche de carga", "En desarrollo",
-        f'<div class="acciones"><a class="boton principal" href="cuenta.html?avisar=glasses">Avisame cuando salga</a><a class="boton" href="#specs">Especificaciones ↓</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="/cuenta?avisar=glasses">Avisame cuando salga</a><a class="boton" href="#specs">Especificaciones ↓</a></div>')
     cuerpo += f"""
   <section class="seccion">
     <h2 class="titulo">Lo que hace</h2>
@@ -486,7 +486,7 @@ def module():
         "Timai Module tiene todo lo que piensa: procesador, micrófonos, memoria, conexión y batería, en una pieza del tamaño "
         "de un pendrive. Timai Tech y Timai Glasses son las carcasas: lo sacás de una, lo ponés en la otra y Timai sigue con vos.",
         "img/module.webp", "Timai Module: pieza verde chiquita con contactos dorados, delante de Timai Tech y Timai Glasses", "En desarrollo",
-        f'<div class="acciones"><a class="boton principal" href="cuenta.html?avisar=module">Avisame cuando salga</a><a class="boton" href="#como-cambia">Cómo se cambia ↓</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="/cuenta?avisar=module">Avisame cuando salga</a><a class="boton" href="#como-cambia">Cómo se cambia ↓</a></div>')
     cuerpo += f"""
   <section class="seccion">
     <h2 class="titulo">Por qué un módulo</h2>
@@ -574,7 +574,7 @@ def cam():
         "Una cámara Wi-Fi chiquita que ponés donde la necesites: en una biblioteca, en la entrada, junto a las plantas o en el taller. "
         "Se para sola, se pega con imán o se atornilla, y la ves desde la PC o el celular.",
         "img/cam-estante.webp", "Timai Cam: cámara verde chiquita en una biblioteca, mirando el living", "En desarrollo",
-        f'<div class="acciones"><a class="boton principal" href="cuenta.html?avisar=cam">Avisame cuando salga</a><a class="boton" href="#lugares">Dónde ponerla ↓</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="/cuenta?avisar=cam">Avisame cuando salga</a><a class="boton" href="#lugares">Dónde ponerla ↓</a></div>')
     cuerpo += f"""
   <section id="lugares" class="seccion">
     <h2 class="titulo">Dónde ponerla</h2>
@@ -716,7 +716,7 @@ def ecosistema():
     <div class="precio">
       <div><h2 class="titulo">¿Querés probarlos primero?</h2>
         <p>Creá tu cuenta de Timai: los que ya la tengan van a recibir los prototipos antes.</p></div>
-      <a class="boton principal" href="cuenta.html">Crear mi cuenta</a>
+      <a class="boton principal" href="/cuenta">Crear mi cuenta</a>
     </div>
   </section>
 
@@ -735,7 +735,7 @@ def desktop():
         "Una paleta de vidrio con la carita de Timai que flota sobre tus ventanas. Pasale el mouse y se abre; "
         "escribile o hablale y te contesta. Es la misma app que usás con Timai Print, y el centro que conecta a todos tus Timai.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
-        f'<div class="acciones"><a class="boton principal" href="cuenta.html">Crear mi cuenta</a><a class="boton" href="print.html">Usalo con tu impresora →</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="/cuenta">Crear mi cuenta</a><a class="boton" href="/print">Usalo con tu impresora →</a></div>')
     cuerpo += f"""
   <section class="seccion">
     <h2 class="titulo">Lo que hace</h2>
@@ -796,7 +796,7 @@ def print_():
         "Timai vigila tu Bambu Lab, te avisa cuando termina y te pregunta <em>«¿la saco?»</em>. "
         "Desde la PC, desde el celular o hablándole.",
         "img/print.webp", "Impresora 3D imprimiendo de noche en un taller, con el celular al lado", "Beta",
-        f'<div class="acciones"><a class="boton principal" href="cuenta.html">Entrar</a><a class="boton" href="#como">Cómo funciona ↓</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="/cuenta">Entrar</a><a class="boton" href="#como">Cómo funciona ↓</a></div>')
     cuerpo += f"""
   <section id="funciones" class="seccion">
     <h2 class="titulo">Todo lo que hace</h2>
@@ -866,7 +866,7 @@ def print_():
         <h2 class="titulo">Gratis mientras dure la beta</h2>
         <p>Todas las funciones, sin tarjeta. Después: <b>USD 20 por mes</b>, pagando por transferencia.</p>
       </div>
-      <a class="boton principal" href="cuenta.html">Empezar gratis</a>
+      <a class="boton principal" href="/cuenta">Empezar gratis</a>
     </div>
   </section>
 
@@ -1059,7 +1059,7 @@ def cookies():
     app, vas a tener que volver a entrar con tu email.</p>
 
     <h2>Contacto</h2>
-    <p>Consultas: <a href="mailto:{CONTACTO}">{CONTACTO}</a>. Más información en la <a href="privacidad.html">política de privacidad</a>.</p>
+    <p>Consultas: <a href="mailto:{CONTACTO}">{CONTACTO}</a>. Más información en la <a href="/privacidad">política de privacidad</a>.</p>
   </article>"""
     pagina("cookies", "Política de cookies — Timai Tec", "Qué cookies y almacenamiento usan timaitec.com y la app de Timai.", cuerpo)
 
@@ -1095,7 +1095,7 @@ def cuenta():
         <button class="boton principal" type="submit">Entrar</button>
         <p class="estado" role="status" aria-live="polite"></p>
         <p class="nota">Si todavía no tenés cuenta, se crea sola con ese email y contraseña. Al entrar aceptás la
-        <a href="privacidad.html">política de privacidad</a>.</p>
+        <a href="/privacidad">política de privacidad</a>.</p>
       </form>
     </div>
 
@@ -1123,7 +1123,7 @@ def cuenta():
       <h2 class="c-sub">En desarrollo</h2>
       <p class="tenue">Tocá los que te interesan y te avisamos por email cuando salgan. Los que se anotan primero prueban los prototipos.</p>
       <div class="c-prods">{tarjetas}</div>
-      <p class="c-ideas">¿Se te ocurre algo que falte? <a href="ideas.html">Proponé una idea →</a></p>
+      <p class="c-ideas">¿Se te ocurre algo que falte? <a href="/ideas">Proponé una idea →</a></p>
     </div>
   </section>
 """
@@ -1159,7 +1159,7 @@ def ideas():
       <button class="boton principal" type="submit">Mandar idea</button>
       <p class="estado" role="status" aria-live="polite"></p>
       <p class="nota">Guardamos tu idea, y tu nombre y email solo si los ponés, para leerlas y responderte. No los usamos
-      para publicidad. Más info en la <a href="privacidad.html">política de privacidad</a>.</p>
+      para publicidad. Más info en la <a href="/privacidad">política de privacidad</a>.</p>
     </form>
   </section>
 """

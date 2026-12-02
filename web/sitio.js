@@ -1,3 +1,11 @@
+// Direcciones limpias: si alguien entra por un link viejo (/tech.html), la barra muestra /tech
+(function () {
+  if (/\.html$/.test(location.pathname) && history.replaceState) {
+    var limpio = location.pathname.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "");
+    history.replaceState(null, "", limpio + location.search + location.hash);
+  }
+})();
+
 // Cookies de timaitec.com: pide consentimiento y, solo si lo aceptan, cuenta la visita.
 // timai_consent = "si" | "no" (necesaria, recuerda la elección)   timai_vid = id al azar del visitante (analítica)
 (function () {
@@ -46,7 +54,7 @@
     d.setAttribute("role", "dialog");
     d.setAttribute("aria-label", "Cookies");
     d.innerHTML = '<span>Usamos cookies de analítica para saber cuánta gente nos visita, desde qué zona y qué páginas mira. ' +
-      'No las usamos para publicidad. <a href="cookies.html">Más info</a></span>' +
+      'No las usamos para publicidad. <a href="/cookies">Más info</a></span>' +
       '<div class="aviso-botones"><button type="button" class="no">Rechazar</button><button type="button" class="si">Aceptar</button></div>';
     d.querySelector(".si").onclick = function () { poner("timai_consent", "si", ANIO); d.remove(); contar(); };
     d.querySelector(".no").onclick = function () { poner("timai_consent", "no", ANIO); borrarAnalitica(); d.remove(); };
@@ -64,7 +72,7 @@
   });
 })();
 
-// Buzón de ideas (ideas.html)
+// Buzón de ideas (/ideas)
 (function () {
   var f = document.getElementById("form-idea");
   if (!f) return;
