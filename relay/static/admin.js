@@ -127,3 +127,18 @@ async function cargarIdeas() {
   } catch (e) { $("#i-resumen").textContent = "sin datos"; }
 }
 if (token) cargarIdeas();
+
+
+// ---------------------------------------------------------------- lista de espera
+async function cargarEspera() {
+  try {
+    const r = await api("/api/admin/avisos");
+    const total = r.productos.reduce((n, [, l]) => n + l.length, 0);
+    $("#e-resumen").textContent = `${total} pedidos`;
+    if (!r.productos.length) { $("#e-lista").replaceChildren(el("p", { className: "tenue", textContent: "Nadie todavía." })); return; }
+    $("#e-lista").replaceChildren(...r.productos.map(([prod, emails]) => el("div", {},
+      el("h3", { textContent: `${prod} · ${emails.length}` }),
+      el("ul", {}, ...emails.map((m) => el("li", {}, el("span", { textContent: m, title: m })))))));
+  } catch (e) { $("#e-resumen").textContent = "sin datos"; }
+}
+if (token) cargarEspera();

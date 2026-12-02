@@ -15,6 +15,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -77,6 +78,10 @@ class Hub:
 
 hub = Hub()
 app = FastAPI(title="Timai Print relay", version=VERSION, docs_url=None, redoc_url=None)
+# timaitec.com (la web de la marca) usa /api para «Mi cuenta» y el buzón de ideas
+WEB_ORIGENES = ["https://timaitec.com", "https://www.timaitec.com", "http://127.0.0.1:8790", "http://localhost:8790"]
+app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGENES, allow_methods=["GET", "POST"],
+                   allow_headers=["Authorization", "Content-Type"], max_age=86400)
 
 
 # ====================================================================== utilidades
@@ -518,16 +523,11 @@ def admin_visitas(req: Request, dias: int = 30):
 
 
 # ====================================================================== buzón de ideas de timaitec.com
-WEB_ORIGENES = {"https://timaitec.com", "https://www.timaitec.com", "http://127.0.0.1:8790", "http://localhost:8790"}
 _ideas_recientes = {}  # ip -> [tiempos]; solo en memoria, para frenar spam (la IP no se guarda)
 
 
 def _cors_web(req: Request, resp: Response):
-    o = req.headers.get("origin", "")
-    if o in WEB_ORIGENES:
-        resp.headers["Access-Control-Allow-Origin"] = o
-        resp.headers["Vary"] = "Origin"
-    return resp
+    return resp  # el CORS lo pone CORSMiddleware
 
 
 @app.post("/api/idea")
@@ -582,6 +582,50 @@ async def admin_marcar_idea(id_: int, req: Request):
         else:
             c.execute(db.update(db.ideas).where(db.ideas.c.id == id_).values(leida=1 if d.get("leida") else 0))
     return {"ok": True}
+
+
+# ====================================================================== «avisame cuando salga» (Mi cuenta en timaitec.com)
+PRODUCTOS_AVISO = {"tech", "glasses", "module", "cam", "plug", "sense", "dry", "button"}
+
+
+def _avisos_de(uid):
+    with db.motor.connect() as c:
+        return sorted({f[0] for f in c.execute(db.select(db.avisos.c.producto).where(db.avisos.c.usuario_id == uid))})
+
+
+@app.get("/api/cuenta/avisos")
+def ver_avisos(req: Request):
+    u = _usuario(req)
+    return {"productos": _avisos_de(u["id"])}
+
+
+@app.post("/api/cuenta/avisos")
+async def cambiar_aviso(req: Request):
+    u = _usuario(req)
+    d = await req.json()
+    prod = str(d.get("producto") or "")
+    if prod not in PRODUCTOS_AVISO:
+        raise HTTPException(400, "Producto desconocido.")
+
+    def guardar():
+        with db.motor.begin() as c:
+            c.execute(db.delete(db.avisos).where(db.avisos.c.usuario_id == u["id"], db.avisos.c.producto == prod))
+            if d.get("activo"):
+                c.execute(db.insert(db.avisos).values(usuario_id=u["id"], producto=prod, creado_en=time.time()))
+    await run_in_threadpool(guardar)
+    return {"productos": _avisos_de(u["id"])}
+
+
+@app.get("/api/admin/avisos")
+def admin_avisos(req: Request):
+    _admin(req)
+    with db.motor.connect() as c:
+        filas = c.execute(db.select(db.avisos.c.producto, db.usuarios.c.email)
+                          .join_from(db.avisos, db.usuarios, db.avisos.c.usuario_id == db.usuarios.c.id)).all()
+    por = {}
+    for prod, email in filas:
+        por.setdefault(prod, []).append(email)
+    return {"productos": sorted(([k, sorted(v)] for k, v in por.items()), key=lambda x: -len(x[1]))}
 
 
 # ====================================================================== PWA

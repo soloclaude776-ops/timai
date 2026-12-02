@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mi cuenta — Timai Tec</title>
+  <meta name="description" content="Entrá a tu cuenta de Timai: Desktop, Print y lista de espera de los nuevos productos.">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <meta property="og:title" content="Mi cuenta — Timai Tec">
+  <meta property="og:description" content="Entrá a tu cuenta de Timai: Desktop, Print y lista de espera de los nuevos productos.">
+  <meta property="og:image" content="https://timaitec.com/img/hero.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=8">
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="index.html" aria-label="Timai Tec, inicio">
+    <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
+    <span>timai tec</span>
+  </a>
+  <nav class="links" aria-label="Productos">
+    <a href="tech.html">Tech</a>
+    <a href="glasses.html">Glasses</a>
+    <a href="module.html">Module</a>
+    <a href="desktop.html">Desktop</a>
+    <a href="print.html">Print</a>
+    <a href="cam.html">Cam</a>
+    <a href="ecosistema.html">Ecosistema</a>
+    <a href="ideas.html">Ideas</a>
+  </nav>
+  <a class="pastilla entrar" href="cuenta.html">Entrar</a>
+</header>
+
+<main>
+  <section class="seccion cuenta">
+    <div id="c-entrar" class="c-entrar">
+      <div>
+        <span class="etiqueta acento">Tu cuenta de Timai</span>
+        <h1 class="titulo-grande">Una cuenta para todo Timai.</h1>
+        <p class="bajada">Con la misma cuenta usás Timai Desktop y Timai Print, y te anotás para enterarte primero
+        cuando salgan Tech, Glasses y los demás.</p>
+      </div>
+      <form id="f-entrar" class="form-idea" novalidate>
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required minlength="6"></label>
+        <button class="boton principal" type="submit">Entrar</button>
+        <p class="estado" role="status" aria-live="polite"></p>
+        <p class="nota">Si todavía no tenés cuenta, se crea sola con ese email y contraseña. Al entrar aceptás la
+        <a href="privacidad.html">política de privacidad</a>.</p>
+      </form>
+    </div>
+
+    <div id="c-panel" class="c-panel" hidden>
+      <div class="c-cab">
+        <div><span class="etiqueta acento" id="c-estado">Beta</span>
+          <h1 class="titulo">Hola, <span id="c-email"></span></h1></div>
+        <button type="button" class="boton" id="c-salir">Cerrar sesión</button>
+      </div>
+
+      <h2 class="c-sub">Ya disponible</h2>
+      <div class="c-disponible">
+        <img src="img/desktop.webp" alt="" loading="lazy">
+        <div>
+          <b>Timai Desktop + Timai Print</b>
+          <p>La app para tu PC con Windows: Timai en tu escritorio y tu impresora 3D desde el celular.</p>
+          <div class="acciones">
+            <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download>Descargar para Windows</a>
+            <a class="boton" id="c-abrir" href="https://timai-print.onrender.com">Abrir el panel de Print</a>
+          </div>
+          <p class="c-equipos" id="c-equipos"></p>
+        </div>
+      </div>
+
+      <h2 class="c-sub">En desarrollo</h2>
+      <p class="tenue">Tocá los que te interesan y te avisamos por email cuando salgan. Los que se anotan primero prueban los prototipos.</p>
+      <div class="c-prods"><div class="c-prod" data-prod="tech"><img src="img/tech.webp" alt="" loading="lazy"><div><b>Timai Tech</b><span>El robot de escritorio con carita.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="glasses"><img src="img/glasses.webp" alt="" loading="lazy"><div><b>Timai Glasses</b><span>Los lentes que le hablan a Timai.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="module"><img src="img/module.webp" alt="" loading="lazy"><div><b>Timai Module</b><span>El cerebro que pasa del Tech a los lentes.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="cam"><img src="img/cam-estante.webp" alt="" loading="lazy"><div><b>Timai Cam</b><span>Una cámara para mirar desde donde estés.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="plug"><img src="img/plug.webp" alt="" loading="lazy"><div><b>Timai Plug</b><span>El enchufe que corta si hay peligro.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="sense"><img src="img/sense.webp" alt="" loading="lazy"><div><b>Timai Sense</b><span>Humo, temperatura y gases.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="dry"><img src="img/dry.webp" alt="" loading="lazy"><div><b>Timai Dry</b><span>El filamento siempre seco.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div><div class="c-prod" data-prod="button"><img src="img/button.webp" alt="" loading="lazy"><div><b>Timai Button</b><span>Contestale a Timai con un toque.</span><button type="button" class="c-aviso">Avisame cuando salga</button></div></div></div>
+      <p class="c-ideas">¿Se te ocurre algo que falte? <a href="ideas.html">Proponé una idea →</a></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="pie">
+  <div class="pie-col">
+    <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
+    <p>Asistentes con carita, hechos en Uruguay.</p>
+  </div>
+  <div class="pie-col">
+    <b>Productos</b>
+    <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a><a href="module.html">Timai Module</a>
+    <a href="desktop.html">Timai Desktop</a><a href="print.html">Timai Print</a>
+    <a href="cam.html">Timai Cam</a><a href="ecosistema.html">Plug · Sense · Dry · Button</a>
+    <a href="ideas.html">Proponé una idea</a>
+  </div>
+  <div class="pie-col">
+    <b>Legal</b>
+    <a href="privacidad.html">Política de privacidad</a><a href="cookies.html">Política de cookies</a>
+    <a href="cookies.html" data-cookies>Configurar cookies</a>
+    <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a>
+  </div>
+  <span class="pie-copy">© 2026 Timai Tec</span>
+</footer>
+
+<script src="ojos.js?v=1"></script>
+<script src="sitio.js?v=8"></script><script src="cuenta.js?v=8"></script>
+</body>
+</html>

@@ -12,6 +12,12 @@ const guardado = {
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
 };
 
+// Viene de «Mi cuenta» en timaitec.com con la sesión ya abierta: #token=…
+(function () {
+  const m = location.hash.match(/(?:^#|&)token=([A-Za-z0-9_\-]+)/);
+  if (m) { guardado.set("token", m[1]); history.replaceState(null, "", location.pathname + location.search); }
+})();
+
 const st = { token: guardado.get("token"), cuenta: null, equipos: [], equipo: null, estados: {}, ws: null,
              pendientes: {}, camara: false, pregunta: {}, vapid: null };
 

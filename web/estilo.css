@@ -308,3 +308,32 @@ section[id] { scroll-margin-top: 84px; }
 .form-idea .nota { margin: 0; font-size: 13px; color: var(--tenue); }
 .form-idea .nota a { color: var(--acento); }
 @media (max-width: 900px) { .ideas { grid-template-columns: 1fr; } }
+
+/* v8: Mi cuenta */
+.c-entrar { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 64px); align-items: start; }
+.c-entrar[hidden], .c-panel[hidden] { display: none; }
+.c-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.c-cab .titulo { margin: 10px 0 0; word-break: break-word; }
+.c-cab .boton { background: transparent; color: var(--crema); cursor: pointer; font: inherit; font-weight: 600; }
+.c-sub { font: 700 24px var(--titulo); color: var(--crema); margin: 44px 0 14px; }
+.c-disponible { display: grid; grid-template-columns: 320px 1fr; gap: 24px; align-items: center; padding: 20px;
+  border-radius: 24px; background: var(--superficie); border: 1px solid var(--borde); }
+.c-disponible img { width: 100%; border-radius: 16px; display: block; }
+.c-disponible b { font: 700 24px var(--titulo); color: var(--crema); }
+.c-disponible .acciones { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 10px; }
+.c-equipos { color: var(--tenue); font-size: 14px; margin: 0; }
+.c-prods { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
+.c-prod { display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: var(--superficie);
+  border: 1px solid var(--borde); transition: border-color .2s; }
+.c-prod img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.c-prod > div { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; flex: 1; }
+.c-prod b { color: var(--crema); font: 700 18px var(--titulo); }
+.c-prod span { color: var(--tenue); font-size: 14px; flex: 1; }
+.c-aviso { margin-top: 8px; font: 600 14.5px var(--texto); padding: 10px 14px; border-radius: 12px; cursor: pointer;
+  background: transparent; color: var(--crema); border: 1px solid var(--borde); }
+.c-aviso:hover { border-color: var(--acento); }
+.c-prod.anotado { border-color: var(--acento); }
+.c-prod.anotado .c-aviso { background: var(--acento); color: var(--carbon); border-color: var(--acento); }
+.c-ideas { margin-top: 28px; color: var(--tenue); }
+.c-ideas a { color: var(--acento); }
+@media (max-width: 900px) { .c-entrar, .c-disponible { grid-template-columns: 1fr; } }
