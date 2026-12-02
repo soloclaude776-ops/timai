@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ideas — Timai Tec</title>
+  <meta name="description" content="Proponé productos y funciones para Timai: «estaría bueno que pongan…».">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <meta property="og:title" content="Ideas — Timai Tec">
+  <meta property="og:description" content="Proponé productos y funciones para Timai: «estaría bueno que pongan…».">
+  <meta property="og:image" content="https://timaitec.com/img/hero.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=7">
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="index.html" aria-label="Timai Tec, inicio">
+    <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
+    <span>timai tec</span>
+  </a>
+  <nav class="links" aria-label="Productos">
+    <a href="tech.html">Tech</a>
+    <a href="glasses.html">Glasses</a>
+    <a href="module.html">Module</a>
+    <a href="desktop.html">Desktop</a>
+    <a href="print.html">Print</a>
+    <a href="cam.html">Cam</a>
+    <a href="ecosistema.html">Ecosistema</a>
+    <a href="ideas.html">Ideas</a>
+  </nav>
+  <a class="pastilla entrar" href="https://timai-print.onrender.com">Entrar</a>
+</header>
+
+<main>
+  <section class="seccion ideas">
+    <div>
+      <span class="etiqueta acento">Buzón de ideas</span>
+      <h1 class="titulo-grande">Estaría bueno que Timai…</h1>
+      <p class="bajada">Timai se está haciendo ahora, y queremos hacerlo con vos. Contanos qué producto te gustaría,
+      qué le agregarías a uno que ya existe o qué te falta en tu casa o tu taller. Leemos todas las ideas.</p>
+      <ul class="lista-check">
+        <li><b>Cualquier idea sirve.</b> Grande o chica, rara o simple.</li>
+        <li><b>Sin cuenta.</b> No hace falta registrarse.</li>
+        <li><b>Si querés respuesta,</b> dejá tu email. Si no, mandala anónima.</li>
+      </ul>
+    </div>
+    <form class="form-idea" id="form-idea" novalidate>
+      <label>¿De qué se trata?
+        <select name="tema"><option value="Un producto nuevo">Un producto nuevo</option><option value="Algo para Timai Tech">Algo para Timai Tech</option><option value="Algo para Timai Glasses">Algo para Timai Glasses</option><option value="Algo para Timai Desktop">Algo para Timai Desktop</option><option value="Algo para Timai Print">Algo para Timai Print</option><option value="Algo para Timai Cam">Algo para Timai Cam</option><option value="Algo para Plug, Sense, Dry o Button">Algo para Plug, Sense, Dry o Button</option><option value="La web">La web</option><option value="Otra cosa">Otra cosa</option></select></label>
+      <label>Tu idea
+        <textarea name="idea" rows="6" maxlength="2000" required placeholder="Estaría bueno que pongan…"></textarea></label>
+      <label><span>Tu nombre <i>(opcional)</i></span>
+        <input name="nombre" maxlength="80" autocomplete="name"></label>
+      <label><span>Tu email <i>(opcional, solo para responderte)</i></span>
+        <input name="email" type="email" maxlength="120" autocomplete="email"></label>
+      <label class="trampa" aria-hidden="true">No completar <input name="web" tabindex="-1" autocomplete="off"></label>
+      <button class="boton principal" type="submit">Mandar idea</button>
+      <p class="estado" role="status" aria-live="polite"></p>
+      <p class="nota">Guardamos tu idea, y tu nombre y email solo si los ponés, para leerlas y responderte. No los usamos
+      para publicidad. Más info en la <a href="privacidad.html">política de privacidad</a>.</p>
+    </form>
+  </section>
+
+</main>
+
+<footer class="pie">
+  <div class="pie-col">
+    <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
+    <p>Asistentes con carita, hechos en Uruguay.</p>
+  </div>
+  <div class="pie-col">
+    <b>Productos</b>
+    <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a><a href="module.html">Timai Module</a>
+    <a href="desktop.html">Timai Desktop</a><a href="print.html">Timai Print</a>
+    <a href="cam.html">Timai Cam</a><a href="ecosistema.html">Plug · Sense · Dry · Button</a>
+    <a href="ideas.html">Proponé una idea</a>
+  </div>
+  <div class="pie-col">
+    <b>Legal</b>
+    <a href="privacidad.html">Política de privacidad</a><a href="cookies.html">Política de cookies</a>
+    <a href="cookies.html" data-cookies>Configurar cookies</a>
+    <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a>
+  </div>
+  <span class="pie-copy">© 2026 Timai Tec</span>
+</footer>
+
+<script src="ojos.js?v=1"></script>
+<script src="sitio.js?v=7"></script>
+</body>
+</html>

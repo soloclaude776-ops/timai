@@ -50,6 +50,11 @@
     </div>
   </section>
   <section class="tarjeta">
+    <div class="cab"><h2>Buzón de ideas</h2><span class="etiqueta" id="i-resumen">—</span></div>
+    <p class="tenue">Lo que la gente propone desde timaitec.com/ideas.html. Marcá las que ya leíste.</p>
+    <div id="i-lista" class="i-lista"></div>
+  </section>
+  <section class="tarjeta">
     <div class="cab"><h2>Visitas a timaitec.com</h2><span class="etiqueta" id="v-resumen">—</span></div>
     <p class="tenue">Solo cuenta a quienes aceptaron las cookies de analítica. Últimos
       <select id="v-dias"><option value="1">1 día</option><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option></select></p>
@@ -73,8 +78,14 @@
   .v-grupos li{display:flex;justify-content:space-between;gap:8px;font-size:13px;border-bottom:1px solid rgba(127,127,127,.15);padding:3px 0}
   .v-grupos ul{list-style:none;margin:0;padding:0}
   .v-grupos li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .i-lista{display:flex;flex-direction:column;gap:10px}
+  .i-idea{border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px}
+  .i-idea.leida{opacity:.55}
+  .i-idea p{margin:6px 0;white-space:pre-wrap}
+  .i-meta{font-size:12px;opacity:.75;display:flex;gap:10px;flex-wrap:wrap}
+  .i-acciones{display:flex;gap:8px;margin-top:6px}
 </style>
 <div id="avisos" class="avisos"></div>
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=3"></script>
 </body>
 </html>

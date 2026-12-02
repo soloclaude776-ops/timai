@@ -517,6 +517,73 @@ def admin_visitas(req: Request, dias: int = 30):
             "campanias": contar("campania"), "ultimas": filas[:100]}
 
 
+# ====================================================================== buzón de ideas de timaitec.com
+WEB_ORIGENES = {"https://timaitec.com", "https://www.timaitec.com", "http://127.0.0.1:8790", "http://localhost:8790"}
+_ideas_recientes = {}  # ip -> [tiempos]; solo en memoria, para frenar spam (la IP no se guarda)
+
+
+def _cors_web(req: Request, resp: Response):
+    o = req.headers.get("origin", "")
+    if o in WEB_ORIGENES:
+        resp.headers["Access-Control-Allow-Origin"] = o
+        resp.headers["Vary"] = "Origin"
+    return resp
+
+
+@app.post("/api/idea")
+async def recibir_idea(req: Request):
+    """Formulario «Estaría bueno que…» de la web. Body text/plain con JSON (sin preflight)."""
+    try:
+        d = json.loads((await req.body())[:8000] or b"{}")
+    except Exception:
+        return _cors_web(req, JSONResponse({"detail": "Datos inválidos."}, status_code=400))
+    if d.get("web"):  # campo trampa: lo completan solo los robots
+        return _cors_web(req, Response(status_code=204))
+    idea = str(d.get("idea") or "").strip()[:2000]
+    if len(idea) < 5:
+        return _cors_web(req, JSONResponse({"detail": "Escribí tu idea."}, status_code=400))
+    ip = (req.headers.get("x-forwarded-for") or (req.client.host if req.client else "")).split(",")[0].strip()
+    ahora = time.time()
+    lista = [t for t in _ideas_recientes.get(ip, []) if ahora - t < 600]
+    if len(lista) >= 5:
+        return _cors_web(req, JSONResponse({"detail": "Demasiadas ideas seguidas."}, status_code=429))
+    lista.append(ahora)
+    _ideas_recientes[ip] = lista
+    if len(_ideas_recientes) > 5000:
+        _ideas_recientes.clear()
+    email = _limpio(d.get("email"), 120).strip()
+    if email and ("@" not in email or " " in email):
+        email = ""
+    fila = {"creado_en": ahora, "tema": _limpio(d.get("tema"), 80), "idea": idea, "nombre": _limpio(d.get("nombre"), 80).strip(),
+            "email": email, "pagina": _limpio(d.get("pagina"), 200), "leida": 0}
+
+    def guardar():
+        with db.motor.begin() as c:
+            c.execute(db.insert(db.ideas).values(**fila))
+    await run_in_threadpool(guardar)
+    return _cors_web(req, Response(status_code=204))
+
+
+@app.get("/api/admin/ideas")
+def admin_ideas(req: Request):
+    _admin(req)
+    with db.motor.connect() as c:
+        filas = [dict(f._mapping) for f in c.execute(db.select(db.ideas).order_by(db.ideas.c.creado_en.desc()).limit(500))]
+    return {"ideas": filas, "nuevas": sum(1 for f in filas if not f["leida"])}
+
+
+@app.post("/api/admin/ideas/{id_}")
+async def admin_marcar_idea(id_: int, req: Request):
+    _admin(req)
+    d = await req.json()
+    with db.motor.begin() as c:
+        if d.get("borrar"):
+            c.execute(db.delete(db.ideas).where(db.ideas.c.id == id_))
+        else:
+            c.execute(db.update(db.ideas).where(db.ideas.c.id == id_).values(leida=1 if d.get("leida") else 0))
+    return {"ok": True}
+
+
 # ====================================================================== PWA
 @app.get("/sw.js")
 def service_worker():

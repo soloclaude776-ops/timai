@@ -105,6 +105,18 @@ visitas = Table(
     Column("campania", String(120)),             # utm_source/utm_campaign
 )
 
+ideas = Table(
+    "ideas", meta,                               # buzón de ideas de timaitec.com
+    Column("id", Integer, primary_key=True),
+    Column("creado_en", Float, nullable=False, index=True),
+    Column("tema", String(80)),
+    Column("idea", Text, nullable=False),
+    Column("nombre", String(80)),
+    Column("email", String(120)),
+    Column("pagina", String(200)),
+    Column("leida", Integer, nullable=False, default=0),
+)
+
 ajustes = Table(
     "ajustes", meta,
     Column("clave", String(100), primary_key=True),
@@ -151,5 +163,5 @@ def ahora():
     return time.time()
 
 
-__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ajustes", "crear_tablas", "ajuste",
+__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "ajustes", "crear_tablas", "ajuste",
            "todos_los_ajustes", "guardar_ajuste", "ahora", "select", "insert", "update", "delete"]

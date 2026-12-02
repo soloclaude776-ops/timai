@@ -10,7 +10,7 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai-print.onrender.com"
 CONTACTO = "privacidad@timaitec.com"
-V = "6"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "7"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "tech.html"),
@@ -20,6 +20,7 @@ PRODUCTOS = [
     ("print", "Print", "print.html"),
     ("cam", "Cam", "cam.html"),
     ("ecosistema", "Ecosistema", "ecosistema.html"),
+    ("ideas", "Ideas", "ideas.html"),
 ]
 MODEL_VIEWER = '<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>'
 
@@ -73,6 +74,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
     <a href="tech.html">Timai Tech</a><a href="glasses.html">Timai Glasses</a><a href="module.html">Timai Module</a>
     <a href="desktop.html">Timai Desktop</a><a href="print.html">Timai Print</a>
     <a href="cam.html">Timai Cam</a><a href="ecosistema.html">Plug · Sense · Dry · Button</a>
+    <a href="ideas.html">Proponé una idea</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -275,6 +277,17 @@ def inicio():
       <div class="nodo"><b>Print · Cam · Plug · Sense · Dry</b><span>tu casa y tu taller</span></div>
       <div class="flecha">internet</div>
       <div class="nodo"><b>Tu celular</b><span>desde donde estés</span></div>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <div class="precio">
+      <div>
+        <span class="etiqueta acento">Buzón de ideas</span>
+        <h2 class="titulo">¿Qué le agregarías a Timai?</h2>
+        <p>«Estaría bueno que hagan…». Contanos qué producto o función te gustaría y lo leemos todo.</p>
+      </div>
+      <a class="boton principal" href="ideas.html">Proponer una idea</a>
     </div>
   </section>
 
@@ -874,7 +887,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 1 de diciembre de 2026 (versión 2)</p>
+    <p class="nota">Última actualización: 1 de diciembre de 2026 (versión 3)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -896,6 +909,7 @@ def privacidad():
       la página que viste, de qué sitio venías, la zona horaria y el idioma de tu navegador (para saber aproximadamente desde dónde
       nos visitan), el tipo de equipo y navegador, el tamaño de pantalla, la campaña que te trajo y la fecha y hora. No guardamos tu
       dirección IP ni tu nombre, y no cruzamos estos datos con tu cuenta.</li>
+      <li><b>Ideas que nos mandás</b> desde el buzón de ideas: el tema, el texto, y tu nombre y email solo si los ponés.</li>
     </ul>
     <p>No vendemos tus datos ni los usamos para publicidad. La analítica de la web es propia: no se comparte con Google, Meta ni otras redes.</p>
 
@@ -906,9 +920,10 @@ def privacidad():
       <li>Para mandarte los avisos que activaste.</li>
       <li>Para gestionar la beta y los pagos.</li>
       <li>Para saber cuánta gente visita la web, desde dónde y qué le interesa, y así mejorarla (solo con tu consentimiento).</li>
+      <li>Para leer las ideas que nos mandás y, si dejaste tu email, responderte.</li>
     </ul>
     <p>La base legal es la ejecución del servicio que pediste y, para los avisos y la analítica de la web, tu consentimiento, que podés
-    retirar cuando quieras desde «Configurar cookies», al pie de cada página. Los datos de visitas se guardan 13 meses.</p>
+    retirar cuando quieras desde «Configurar cookies», al pie de cada página. Los datos de visitas se guardan 13 meses. Las ideas se guardan hasta que las borramos o nos pedís que las borremos.</p>
 
     <h3>Con quién se comparten</h3>
     <p>Usamos estos proveedores, que tratan datos solo para prestarnos el servicio:</p>
@@ -1046,5 +1061,41 @@ def cookies():
     pagina("cookies", "Política de cookies — Timai Tec", "Qué cookies y almacenamiento usan timaitec.com y la app de Timai.", cuerpo)
 
 
+def ideas():
+    opciones = "".join(f'<option value="{v}">{v}</option>' for v in
+        ["Un producto nuevo", "Algo para Timai Tech", "Algo para Timai Glasses", "Algo para Timai Desktop",
+         "Algo para Timai Print", "Algo para Timai Cam", "Algo para Plug, Sense, Dry o Button", "La web", "Otra cosa"])
+    cuerpo = f"""  <section class="seccion ideas">
+    <div>
+      <span class="etiqueta acento">Buzón de ideas</span>
+      <h1 class="titulo-grande">Estaría bueno que Timai…</h1>
+      <p class="bajada">Timai se está haciendo ahora, y queremos hacerlo con vos. Contanos qué producto te gustaría,
+      qué le agregarías a uno que ya existe o qué te falta en tu casa o tu taller. Leemos todas las ideas.</p>
+      <ul class="lista-check">
+        <li><b>Cualquier idea sirve.</b> Grande o chica, rara o simple.</li>
+        <li><b>Sin cuenta.</b> No hace falta registrarse.</li>
+        <li><b>Si querés respuesta,</b> dejá tu email. Si no, mandala anónima.</li>
+      </ul>
+    </div>
+    <form class="form-idea" id="form-idea" novalidate>
+      <label>¿De qué se trata?
+        <select name="tema">{opciones}</select></label>
+      <label>Tu idea
+        <textarea name="idea" rows="6" maxlength="2000" required placeholder="Estaría bueno que pongan…"></textarea></label>
+      <label><span>Tu nombre <i>(opcional)</i></span>
+        <input name="nombre" maxlength="80" autocomplete="name"></label>
+      <label><span>Tu email <i>(opcional, solo para responderte)</i></span>
+        <input name="email" type="email" maxlength="120" autocomplete="email"></label>
+      <label class="trampa" aria-hidden="true">No completar <input name="web" tabindex="-1" autocomplete="off"></label>
+      <button class="boton principal" type="submit">Mandar idea</button>
+      <p class="estado" role="status" aria-live="polite"></p>
+      <p class="nota">Guardamos tu idea, y tu nombre y email solo si los ponés, para leerlas y responderte. No los usamos
+      para publicidad. Más info en la <a href="privacidad.html">política de privacidad</a>.</p>
+    </form>
+  </section>
+"""
+    pagina("ideas", "Ideas — Timai Tec", "Proponé productos y funciones para Timai: «estaría bueno que pongan…».", cuerpo)
+
+
 if __name__ == "__main__":
-    inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); privacidad(); cookies()
+    inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); ideas(); privacidad(); cookies()

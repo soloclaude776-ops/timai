@@ -104,3 +104,26 @@ async function cargarVisitas() {
 }
 $("#v-dias").onchange = cargarVisitas;
 if (token) cargarVisitas();
+
+
+// ---------------------------------------------------------------- buzón de ideas
+async function cargarIdeas() {
+  try {
+    const r = await api("/api/admin/ideas");
+    $("#i-resumen").textContent = `${r.ideas.length} ideas · ${r.nuevas} nuevas`;
+    if (!r.ideas.length) { $("#i-lista").replaceChildren(el("p", { className: "tenue", textContent: "Todavía no llegó ninguna." })); return; }
+    $("#i-lista").replaceChildren(...r.ideas.map((i) => {
+      const marcar = el("button", { className: "btn", textContent: i.leida ? "Marcar como nueva" : "Marcar leída" });
+      marcar.onclick = async () => { await api(`/api/admin/ideas/${i.id}`, { method: "POST", body: JSON.stringify({ leida: !i.leida }) }); cargarIdeas(); };
+      const borrar = el("button", { className: "btn", textContent: "Borrar" });
+      borrar.onclick = async () => { if (!confirm("¿Borrar esta idea? No se puede deshacer.")) return; await api(`/api/admin/ideas/${i.id}`, { method: "POST", body: JSON.stringify({ borrar: true }) }); cargarIdeas(); };
+      const quien = i.nombre || "Anónimo";
+      return el("div", { className: "i-idea" + (i.leida ? " leida" : "") },
+        el("div", { className: "i-meta" }, el("b", { textContent: i.tema || "—" }), el("span", { textContent: new Date(i.creado_en * 1000).toLocaleString("es-UY") }),
+          el("span", { textContent: quien }), i.email ? el("a", { href: `mailto:${i.email}`, textContent: i.email }) : null),
+        el("p", { textContent: i.idea }),
+        el("div", { className: "i-acciones" }, marcar, borrar));
+    }));
+  } catch (e) { $("#i-resumen").textContent = "sin datos"; }
+}
+if (token) cargarIdeas();

@@ -63,3 +63,29 @@
     if (a) { e.preventDefault(); mostrar(); }
   });
 })();
+
+// Buzón de ideas (ideas.html)
+(function () {
+  var f = document.getElementById("form-idea");
+  if (!f) return;
+  var estado = f.querySelector(".estado"), boton = f.querySelector("button");
+  f.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var idea = f.idea.value.trim();
+    estado.className = "estado";
+    if (idea.length < 5) { estado.className = "estado error"; estado.textContent = "Escribí tu idea (al menos unas palabras)."; f.idea.focus(); return; }
+    if (f.email.value && !f.email.checkValidity()) { estado.className = "estado error"; estado.textContent = "Revisá el email, o dejalo vacío."; f.email.focus(); return; }
+    boton.disabled = true; estado.textContent = "Mandando…";
+    fetch("https://timai-print.onrender.com/api/idea", {
+      method: "POST", headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ tema: f.tema.value, idea: idea, nombre: f.nombre.value.trim(), email: f.email.value.trim(),
+        web: f.web.value, pagina: document.referrer && new URL(document.referrer).host === location.host ? new URL(document.referrer).pathname : "" })
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 429 ? "Mandaste varias ideas seguidas. Probá de nuevo en unos minutos." : "No se pudo mandar.");
+      f.reset(); estado.textContent = "¡Gracias! Tu idea nos llegó.";
+    }).catch(function (err) {
+      estado.className = "estado error";
+      estado.textContent = (err && err.message && err.message.indexOf("seguidas") > 0 ? err.message : "No se pudo mandar. Probá de nuevo en un rato.");
+    }).then(function () { boton.disabled = false; });
+  });
+})();
