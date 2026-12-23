@@ -48,6 +48,9 @@ POR_DEFECTO = {
         "responder_hablando": True,
         "palabra_clave": "timai",
     },
+    "asistente": {
+        "ciudad": "Montevideo",  # para «¿qué clima hace?»
+    },
     "retiro": {
         "preguntar_al_terminar": True,
     },

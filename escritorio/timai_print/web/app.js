@@ -1,5 +1,5 @@
 "use strict";
-// Interfaz de Timai Print (escritorio). Habla con el servidor local por /api y /ws.
+// Interfaz de Timai Desktop (escritorio). Habla con el servidor local por /api y /ws.
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...hijos) => {
@@ -25,7 +25,7 @@ function aviso(texto, nivel = "info", notificar = false) {
   $("#avisos").append(n);
   setTimeout(() => n.remove(), nivel === "error" || nivel === "alerta" ? 12000 : 6000);
   if (notificar && "Notification" in window && Notification.permission === "granted" && document.hidden) {
-    new Notification("Timai Print", { body: texto, icon: "icono.svg?v=5" });
+    new Notification("Timai Desktop", { body: texto, icon: "icono.svg?v=5" });
   }
 }
 
@@ -39,8 +39,8 @@ function conectarWS() {
       Voz.config(datos.config.voz);
       $("#cerebro-nombre").textContent = datos.cerebro;
       pintarEstado(datos.estado); pintarRetiro(datos.pregunta_retiro); pintarCuenta(datos.cuenta);
-      if (!datos.config.impresora.ip || !datos.config.impresora.tiene_codigo) abrirConfig();
-      else if (!app.vozIniciada) {
+      app.hayImpresora = datos.hay_impresora; pintarRecordatorios(datos.recordatorios); pintarEstado(datos.estado);
+      if (!app.vozIniciada) {
         app.vozIniciada = true;
         let recordar = false;
         try { recordar = localStorage.getItem("manosLibres") === "1"; } catch (e) {}
@@ -50,6 +50,7 @@ function conectarWS() {
     } else if (tipo === "estado") pintarEstado(datos);
     else if (tipo === "pregunta_retiro") { pintarRetiro(datos); preguntarRetiroPorVoz(datos); }
     else if (tipo === "cuenta") pintarCuenta(datos);
+    else if (tipo === "recordatorios") pintarRecordatorios(datos);
     else if (tipo === "aviso") { aviso(datos.texto, datos.nivel, true); hablarAviso(datos.texto, datos.nivel); }
     else if (tipo === "subida") {
       $("#subida").hidden = false;
@@ -57,7 +58,7 @@ function conectarWS() {
     }
   };
   ws.onclose = () => {
-    pintarPildora(false, "Sin conexión con Timai Print (reintentando)…");
+    pintarPildora(false, "Sin conexión con Timai Desktop (reintentando)…");
     setTimeout(conectarWS, 2000);
   };
   setInterval(() => ws.readyState === 1 && ws.send("ping"), 25000);
@@ -75,6 +76,8 @@ const grados = (a, b) => (a == null ? "—" : `${Math.round(a)}°` + (b ? ` / ${
 
 function pintarEstado(e) {
   app.estado = e;
+  $("#pildora").hidden = !app.hayImpresora;
+  $("#sin-impresora").hidden = app.hayImpresora;
   pintarPildora(e.conectada, e.conectada ? `A1 conectada · ${e.ip}` : e.detalle_conexion);
   const ocupada = ["RUNNING", "PAUSE", "PREPARE"].includes(e.estado);
   $("#est-texto").textContent = e.estado_texto;
@@ -143,13 +146,13 @@ function pintarCuenta(r) {
   $("#bloqueo").hidden = !(sinCuenta || vencido);
   if (sinCuenta) {
     $("#bl-titulo").textContent = "Iniciá sesión";
-    $("#bl-texto").textContent = "Entrá con tu cuenta de Timai Print para usar la app y controlar la impresora desde el celular.";
+    $("#bl-texto").textContent = "Entrá con tu cuenta de Timai para usar la app y controlar la impresora desde el celular.";
     $("#bl-datos").hidden = $("#bl-whatsapp").hidden = true;
     $("#bl-config").hidden = false;
   } else if (vencido) {
     const p = c.pago || {};
     $("#bl-titulo").textContent = "Renová tu suscripción";
-    $("#bl-texto").textContent = `Timai Print cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. Transferí y mandá el comprobante; se activa sola cuando lo confirmemos.`;
+    $("#bl-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. Transferí y mandá el comprobante; se activa sola cuando lo confirmemos.`;
     $("#bl-datos").hidden = !p.datos_bancarios; $("#bl-datos").textContent = p.datos_bancarios || "";
     $("#bl-whatsapp").hidden = !p.whatsapp_url; if (p.whatsapp_url) $("#bl-whatsapp").href = p.whatsapp_url;
     $("#bl-config").hidden = true;
@@ -366,6 +369,11 @@ async function enviarChat(texto, porVoz = false) {
       return;
     }
     if (porVoz && Voz.cfg.responder_hablando) Voz.hablar(r.datos?.makerworld ? r.texto.split("\n").pop() : r.texto);
+    for (const a of r.datos?.archivos_pc || []) {
+      const b = el("button", { className: "btn chico archivo-pc", textContent: `Abrir ${a.nombre}`, title: a.ruta });
+      b.onclick = () => accion("abrir_archivo", { ruta: a.ruta });
+      pensando.append(b);
+    }
     const mw = r.datos?.makerworld;
     if (mw) {
       const grilla = el("div", { className: "modelos" });
@@ -387,7 +395,34 @@ $("#chat-form").onsubmit = (ev) => {
   $("#chat-texto").value = "";
   enviarChat(texto, false);
 };
-mensaje("timai", "¡Hola! Soy Timai. Preguntame «¿cómo va?», pedime que pause, o que busque un modelo en MakerWorld. Tocá el micrófono para hablarme, o activá «Manos libres» y decí «Timai, ¿cómo va?».");
+mensaje("timai", "¡Hola! Soy Timai. Te abro programas, te hago acordar cosas, busco en internet o en tus archivos y te digo el clima. Si tenés una impresora 3D, también la manejo. Escribí «ayuda» para ver todo.");
+for (const t of ["¿Qué clima hace?", "Abrí la calculadora", "Recordame en 10 minutos tomar agua", "Ayuda"]) {
+  const b = el("button", { className: "btn chico", textContent: t });
+  b.onclick = () => enviarChat(t);
+  $("#sugerencias").append(b);
+}
+
+// ------------------------------------------------------------------ secciones y recordatorios
+function verVista(v) {
+  $(".tablero").dataset.vista = v;
+  document.querySelectorAll(".pestanas button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.vista === v)));
+  try { localStorage.setItem("vista", v); } catch (e) {}
+}
+document.querySelectorAll(".pestanas button").forEach((b) => { b.onclick = () => verVista(b.dataset.vista); });
+let vistaGuardada = "timai";
+try { vistaGuardada = localStorage.getItem("vista") === "impresora" ? "impresora" : "timai"; } catch (e) {}
+verVista(vistaGuardada);
+
+function pintarRecordatorios(lista) {
+  const c = $("#recordatorios");
+  c.replaceChildren(...(lista || []).map((r) => {
+    const x = el("button", { className: "btn chico", textContent: "Borrar" });
+    x.onclick = () => post("/api/accion/borrar_recordatorio", { id: r.id }).catch((e) => aviso(e.message, "error"));
+    return el("li", {}, el("div", {}, el("b", { textContent: r.texto || (r.tipo === "alarma" ? "Alarma" : "Recordatorio") }),
+      el("small", { textContent: r.momento })), x);
+  }));
+  if (!lista?.length) c.append(el("li", { className: "tenue", textContent: "No hay ninguno. Probá: «recordame a las 18:30 sacar al perro»." }));
+}
 
 // ------------------------------------------------------------------ voz
 const ESTADOS_VOZ = { apagado: "Manos libres", esperando: "Decí «Timai…»", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
@@ -447,6 +482,7 @@ function abrirConfig() {
   $("#cf-groq-nota").textContent = c.groq?.tiene_clave ? "Ya hay una clave guardada (cifrada). Dejalo vacío para no cambiarla." : "";
   $("#cf-groq-modelo").value = c.groq?.modelo_chat || "";
   $("#cf-groq-voz").value = c.groq?.modelo_voz || "";
+  $("#cf-ciudad").value = c.asistente?.ciudad || "";
   $("#cf-preguntar").checked = c.retiro.preguntar_al_terminar;
   const p = $("#plugins");
   p.replaceChildren();
@@ -464,7 +500,7 @@ function abrirConfig() {
   }
   if (!$("#config").open) $("#config").showModal();
 }
-$("#btn-config").onclick = abrirConfig;
+$("#btn-config").onclick = $("#btn-conectar").onclick = abrirConfig;
 
 $("#btn-buscar").onclick = async () => {
   $("#buscar-estado").textContent = "Buscando (unos 10 segundos)…";
@@ -496,6 +532,7 @@ async function guardar(cerrar = true) {
     document.querySelector("input[name=cerebro][value=groq]").checked = true;
   const cambios = {
     cerebro: { tipo: document.querySelector("input[name=cerebro]:checked")?.value || "comandos", url: $("#cf-url").value.trim() || "http://127.0.0.1:11435" },
+    asistente: { ciudad: $("#cf-ciudad").value.trim() || "Montevideo" },
     retiro: { preguntar_al_terminar: $("#cf-preguntar").checked },
     plugins: { habilitados, opciones },
     voz: {
@@ -514,6 +551,7 @@ async function guardar(cerrar = true) {
   if (cerrar && ipCambio) cambios.impresora = imp;
   const r = await post("/api/config", cambios);
   app.config = r.config; app.plugins = r.plugins;
+  app.hayImpresora = r.hay_impresora; pintarEstado(r.estado);
   Voz.config(r.config.voz);
   $("#cf-groq-clave").value = "";
   $("#cerebro-nombre").textContent = r.cerebro;
@@ -528,9 +566,9 @@ $("#btn-notif").onclick = async () => {
 };
 
 $("#btn-salir").onclick = async () => {
-  if (!confirm("¿Cerrar Timai Print? Dejará de vigilar la impresora hasta que lo vuelvas a abrir.")) return;
+  if (!confirm("¿Cerrar Timai Desktop? Dejará de vigilar la impresora hasta que lo vuelvas a abrir.")) return;
   await post("/api/salir");
-  document.body.replaceChildren(el("p", { style: "padding:40px;text-align:center", textContent: "Timai Print se cerró. Podés cerrar esta ventana." }));
+  document.body.replaceChildren(el("p", { style: "padding:40px;text-align:center", textContent: "Timai Desktop se cerró. Podés cerrar esta ventana." }));
 };
 
 conectarWS();

@@ -1,11 +1,11 @@
-"""Instalador de Timai Print para Windows (sin permisos de administrador).
+"""Instalador de Timai Desktop para Windows (sin permisos de administrador).
 
 Instala en %LOCALAPPDATA%\\Programs\\Timai Print, crea accesos directos (escritorio y menú Inicio),
 opcionalmente lo abre al iniciar Windows y lo registra en «Agregar o quitar programas».
 
     TimaiPrint-Instalador.exe                  instalar (con ventana)
     TimaiPrint-Instalador.exe --silencioso     instalar sin preguntar
-    "Desinstalar Timai Print.exe" --desinstalar
+    "Desinstalar Timai Desktop.exe" --desinstalar
     --destino CARPETA --sin-accesos            (para pruebas)
 """
 
@@ -23,11 +23,12 @@ import zipfile
 from pathlib import Path
 from tkinter import ttk
 
-NOMBRE = "Timai Print"
-VERSION = "0.1.0"
+NOMBRE = "Timai Desktop"
+NOMBRE_VIEJO = "Timai Print"  # hasta la 0.1.0; carpeta y .exe lo conservan para actualizar encima
+VERSION = "0.2.0"
 EXE = "TimaiPrint.exe"
 CLAVE_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TimaiPrint"
-DESTINO = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NOMBRE
+DESTINO = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NOMBRE_VIEJO
 CARBON, CREMA, TENUE, ACENTO = "#1c1f22", "#f4f3ef", "#9a9fa3", "#2dd4bf"
 
 
@@ -47,14 +48,30 @@ def crear_acceso(lnk: Path, destino: Path, icono: Path, args=""):
     lnk.parent.mkdir(parents=True, exist_ok=True)
     ps = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:T_LNK); $s.TargetPath = $env:T_DEST; "
           "$s.Arguments = $env:T_ARGS; $s.WorkingDirectory = $env:T_DIR; $s.IconLocation = $env:T_ICO; "
-          "$s.Description = 'Timai Print - asistente para tu impresora 3D'; $s.Save()")
+          "$s.Description = 'Timai Desktop - tu asistente en la PC'; $s.Save()")
     env = {**os.environ, "T_LNK": str(lnk), "T_DEST": str(destino), "T_ARGS": args, "T_DIR": str(destino.parent),
            "T_ICO": str(icono)}
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, creationflags=0x08000000, check=False)
 
 
+def destino_de(lnk: Path) -> str:
+    return subprocess.run(["powershell", "-NoProfile", "-Command",
+                           "(New-Object -ComObject WScript.Shell).CreateShortcut($env:T_LNK).TargetPath"],
+                          env={**os.environ, "T_LNK": str(lnk)}, capture_output=True, text=True,
+                          creationflags=0x08000000).stdout.strip()
+
+
+def quitar_version_vieja(destino: Path):
+    """Saca los accesos «Timai Print» de la versión anterior, solo si abren la app instalada acá."""
+    for carpeta in ("Desktop", "Programs", "Startup"):
+        lnk = carpeta_especial(carpeta) / f"{NOMBRE_VIEJO}.lnk"
+        if lnk.exists() and destino_de(lnk).lower() == str(destino / "app" / EXE).lower():
+            lnk.unlink()
+    (destino / f"Desinstalar {NOMBRE_VIEJO}.exe").unlink(missing_ok=True)
+
+
 def cerrar_app_abierta():
-    """Si Timai Print está abierto, le pide que se cierre (y si no responde, lo termina)."""
+    """Si Timai está abierto, le pide que se cierre (y si no responde, lo termina)."""
     try:
         urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8765/api/salir", data=b"", method="POST"),
                                timeout=3).read()
@@ -66,7 +83,7 @@ def cerrar_app_abierta():
 
 
 def instalar(destino: Path, accesos=True, al_inicio=True, progreso=lambda f, t: None):
-    progreso(0.02, "Cerrando Timai Print si estaba abierto…")
+    progreso(0.02, "Cerrando Timai si estaba abierto…")
     cerrar_app_abierta()
     progreso(0.05, "Copiando archivos…")
     app = destino / "app"
@@ -87,6 +104,7 @@ def instalar(destino: Path, accesos=True, al_inicio=True, progreso=lambda f, t: 
 
     if accesos:
         progreso(0.88, "Creando accesos directos…")
+        quitar_version_vieja(destino)
         crear_acceso(carpeta_especial("Desktop") / f"{NOMBRE}.lnk", ejecutable, icono)
         crear_acceso(carpeta_especial("Programs") / f"{NOMBRE}.lnk", ejecutable, icono)
         inicio = carpeta_especial("Startup") / f"{NOMBRE}.lnk"
@@ -150,9 +168,9 @@ class Ventana:
         except Exception:
             tk.Label(r, text="t.", bg=CARBON, fg=CREMA, font=("Segoe UI", 30, "bold")).pack(pady=20)
         tk.Label(r, text=NOMBRE, bg=CARBON, fg=CREMA, font=("Segoe UI", 18, "bold")).pack()
-        texto = ("Se va a desinstalar Timai Print de esta PC.\nTu cuenta y tus datos en la nube no se borran."
+        texto = ("Se va a desinstalar Timai Desktop de esta PC.\nTu cuenta y tus datos en la nube no se borran."
                  if modo == "desinstalar" else
-                 "Tu asistente para la impresora 3D.\nSe instala solo para tu usuario, sin permisos de administrador.")
+                 "Tu asistente en la PC, también para tu impresora 3D.\nSe instala solo para tu usuario, sin permisos de administrador.")
         self.estado = tk.Label(r, text=texto, bg=CARBON, fg=TENUE, font=("Segoe UI", 10), justify="center")
         self.estado.pack(pady=(int(6 * esc), int(12 * esc)))
 
@@ -164,7 +182,7 @@ class Ventana:
 
         self.al_inicio = tk.BooleanVar(value=True)
         if modo == "instalar":
-            tk.Checkbutton(r, text="Abrir Timai Print al prender la PC", variable=self.al_inicio, bg=CARBON,
+            tk.Checkbutton(r, text="Abrir Timai Desktop al prender la PC", variable=self.al_inicio, bg=CARBON,
                            fg=CREMA, selectcolor=CARBON, activebackground=CARBON, activeforeground=CREMA,
                            font=("Segoe UI", 10), bd=0, highlightthickness=0).pack()
         self.boton = tk.Button(r, text="Desinstalar" if modo == "desinstalar" else "Instalar", command=self.empezar,
@@ -187,7 +205,7 @@ class Ventana:
                 if self.modo == "desinstalar":
                     self._progreso(0.5, "Desinstalando…")
                     desinstalar()
-                    self._progreso(1.0, "Timai Print se desinstaló. ¡Hasta pronto!")
+                    self._progreso(1.0, "Timai Desktop se desinstaló. ¡Hasta pronto!")
                     self.r.after(1800, self.r.destroy)
                 else:
                     exe = instalar(DESTINO, True, self.al_inicio.get(), self._progreso)
@@ -197,8 +215,8 @@ class Ventana:
         threading.Thread(target=trabajo, daemon=True).start()
 
     def _final(self, exe):
-        self.estado.configure(text="¡Timai Print quedó instalado!\nEncontralo en el escritorio y en el menú Inicio.")
-        tk.Button(self.r, text="Abrir Timai Print", bg=ACENTO, fg=CARBON, relief="flat", bd=0,
+        self.estado.configure(text="¡Timai Desktop quedó instalado!\nEncontralo en el escritorio y en el menú Inicio.")
+        tk.Button(self.r, text="Abrir Timai Desktop", bg=ACENTO, fg=CARBON, relief="flat", bd=0,
                   font=("Segoe UI", 11, "bold"), padx=24, pady=8, cursor="hand2",
                   command=lambda: (subprocess.Popen([str(exe)], cwd=str(exe.parent)), self.r.destroy())).pack(pady=12)
 

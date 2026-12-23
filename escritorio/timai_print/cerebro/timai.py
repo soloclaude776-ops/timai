@@ -20,12 +20,16 @@ from .base import Cerebro, Respuesta
 from .comandos import CerebroComandos
 
 ACCIONES_PERMITIDAS = {"estado", "pausar", "reanudar", "cancelar", "ams", "buscar_modelos",
-                       "listar_archivos", "firmware", "ayuda"}
+                       "listar_archivos", "firmware", "ayuda", "abrir", "buscar_web", "clima"}
+CON_TEXTO = {"buscar_modelos": "texto", "buscar_web": "texto", "abrir": "nombre", "clima": "ciudad"}
 
 SISTEMA = (
-    "Sos Timai, el asistente de impresión 3D de Timai Print, para una Bambu Lab A1. Respondés en español "
+    "Sos Timai, el asistente de Timai Desktop: ayudás con la PC, contestás preguntas y manejás la impresora 3D "
+    "del usuario si tiene una (Bambu Lab A1). Respondés en español "
     "rioplatense, corto y claro (tus respuestas se leen en voz alta: máximo 2 oraciones, sin listas ni emojis). "
-    "Si el usuario pide una acción sobre la impresora, agregá al final UNA etiqueta: "
+    "Si el usuario pide abrir un programa o página, buscar en internet o el clima, agregá al final UNA etiqueta: "
+    "[accion:abrir nombre], [accion:buscar_web lo que hay que buscar] o [accion:clima ciudad]. "
+    "Si pide algo de la impresora: "
     "[accion:estado], [accion:pausar], [accion:reanudar], [accion:cancelar], [accion:ams], "
     "[accion:listar_archivos], [accion:firmware] o [accion:buscar_modelos lo que hay que buscar]. "
     "Si no hace falta ninguna acción, no pongas etiqueta. Nunca inventes datos de la impresora."
@@ -47,7 +51,9 @@ class CerebroLLM(Cerebro):
             return directa
 
         e = contexto.get("estado") or {}
-        if not e.get("conectada"):
+        if not contexto.get("hay_impresora", True):
+            resumen = " El usuario no tiene ninguna impresora configurada."
+        elif not e.get("conectada"):
             resumen = " La impresora no está conectada ahora."
         elif e.get("estado") in ("RUNNING", "PREPARE", "PAUSE"):
             resumen = (f" Estado actual: {e.get('estado_texto')}, {e.get('progreso')}%, archivo «{e.get('archivo')}», "
@@ -76,8 +82,8 @@ class CerebroLLM(Cerebro):
         m = re.search(r"\[accion:([a-z_]+)\s*([^\]]*)\]", salida)
         if m and m.group(1) in ACCIONES_PERMITIDAS:
             accion = m.group(1)
-            if accion == "buscar_modelos":
-                args = {"texto": m.group(2).strip() or texto}
+            if accion in CON_TEXTO:
+                args = {CON_TEXTO[accion]: m.group(2).strip() or ("" if accion == "clima" else texto)}
         limpio = re.sub(r"\[accion:[^\]]*\]", "", salida).strip()
         return Respuesta(limpio, accion=accion, args=args, confirmar=(accion == "cancelar"))
 

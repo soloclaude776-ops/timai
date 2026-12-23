@@ -1,9 +1,18 @@
-# Timai Print — app de escritorio (fase 1: conexión LAN con la A1)
+# Timai Desktop — asistente para la PC y la impresora 3D
 
 ## Abrirla
-Doble clic en **Timai Print** del escritorio. Se abre una ventana propia (Edge en modo app).
+Doble clic en el acceso directo del escritorio («Timai Desktop», o «Timai Print» si es el viejo). Se abre una ventana propia (Edge en modo app).
 Si cerrás la ventana, la app sigue vigilando la impresora en segundo plano; volvés a abrirla con el
-mismo acceso directo. Para cerrarla del todo: ⚙ Configuración → «Cerrar Timai Print del todo».
+mismo acceso directo. Para cerrarla del todo: ⚙ Configuración → «Cerrar Timai Desktop del todo».
+
+## Asistente para la PC (sirve sin impresora)
+- «abrí la calculadora», «abrí YouTube», «abrí descargas»
+- «recordame en 10 minutos…», «alarma a las 7:30», «mis recordatorios» (suenan con Timai abierto)
+- «buscá en Google…», «buscá en YouTube…», «buscá el archivo tarea»
+- «¿qué hora es?», «¿qué clima hace?» (la ciudad se elige en Configuración), «¿cuánto es 25 por 4?»
+- Preguntas libres: hace falta Groq o el modelo propio como cerebro.
+
+Solo abre y busca: no borra ni cambia archivos. Desde el celular no se pueden abrir programas ni ver archivos de la PC.
 
 ## Timai flotante (siempre arriba)
 Al abrir la app aparece **Timai**, un robotito que queda arriba de todas las ventanas (abajo a la derecha):
@@ -15,7 +24,7 @@ Al abrir la app aparece **Timai**, un robotito que queda arriba de todas las ven
 - **Clic**: abre la app completa. **Clic derecho**: ¿cómo va?, pausar, reanudar, luz, esconder 1 hora, cerrar.
 
 ## Usarlo por voz
-1. Abrí la ventana de Timai Print (clic en el robotito) y tocá **Manos libres** arriba a la derecha.
+1. Abrí la ventana de Timai Desktop (clic en el robotito) y tocá **Manos libres** arriba a la derecha.
    La primera vez Edge pide permiso para el micrófono: tocá **Permitir**.
 2. Decí **«Timai, ¿cómo va?»**, «Timai, pausá», «Timai, seguí», «Timai, cancelá» (te pide confirmar),
    «Timai, ¿qué colores tengo?», «Timai, buscá un soporte para auriculares», «Timai, prendé la luz».
@@ -37,7 +46,7 @@ En la pantalla de la impresora, Ajustes → **WLAN**:
    el estado pero no mandar órdenes (imprimir, pausar, cancelar).
 
 ## Conectar
-⚙ Configuración → «Buscar impresoras en la red» (o escribí la IP) → código de acceso → «Guardar y conectar».
+⚙ Configuración → «Buscar impresoras en la red» (o escribí la IP) → código de acceso → «Guardar».
 El número de serie se completa solo. El código se guarda cifrado con tu usuario de Windows en
 `%APPDATA%\TimaiPrint\config.json`.
 

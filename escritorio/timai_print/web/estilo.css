@@ -209,3 +209,31 @@ dialog { overflow-x: hidden; }
 .aviso.ok { border-left-color: var(--ok); }
 .aviso.alerta { border-left-color: var(--alerta); }
 .aviso.error { border-left-color: var(--peligro); }
+
+/* secciones: Timai (asistente) e Impresora 3D */
+[hidden] { display: none !important; }
+.pestanas { display: flex; gap: 4px; }
+.pestanas button { font: inherit; font-size: 14px; padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: var(--tenue); cursor: pointer; }
+.pestanas button[aria-current="true"] { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.recordatorios-tarjeta { grid-area: recordatorios; align-self: start; }
+.tablero[data-vista="timai"] { max-width: 1100px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-areas: "chat recordatorios"; }
+.tablero[data-vista="timai"] > :not(.chat-tarjeta, .recordatorios-tarjeta) { display: none; }
+.tablero[data-vista="timai"] .chat-tarjeta { height: calc(100vh - 110px); min-height: 380px; }
+.tablero[data-vista="timai"] .chat { max-height: none; }
+.tablero[data-vista="impresora"] { grid-template-areas: "aviso aviso" "camara estado" "camara ams" "imprimir imprimir"; }
+.tablero[data-vista="impresora"] > :is(.chat-tarjeta, .recordatorios-tarjeta) { display: none; }
+.sin-impresora { grid-area: aviso; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.sin-impresora p { margin: 0; }
+.sugerencias { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.archivo-pc { display: block; margin-top: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recordatorios { list-style: none; margin: 0 0 12px; padding: 0; }
+.recordatorios li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.recordatorios li.tenue { border: 0; }
+.recordatorios b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.recordatorios small { color: var(--tenue); }
+@media (max-width: 900px) {
+  .tablero[data-vista="timai"] { grid-template-columns: 1fr; grid-template-areas: "chat" "recordatorios"; }
+  .tablero[data-vista="impresora"] { grid-template-columns: 1fr; grid-template-areas: "aviso" "estado" "camara" "ams" "imprimir"; }
+  .barra { flex-wrap: wrap; gap: 8px 16px; }
+  .pestanas { order: 3; width: 100%; }
+}

@@ -1113,7 +1113,7 @@ def cuenta():
           <b>Timai Desktop + Timai Print</b>
           <p>La app para tu PC con Windows: Timai en tu escritorio y tu impresora 3D desde el celular.</p>
           <div class="acciones">
-            <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download>Descargar para Windows</a>
+            <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download="TimaiDesktop-Instalador.exe">Descargar para Windows</a>
             <a class="boton" id="c-abrir" href="{APP}">Abrir el panel de Print</a>
           </div>
           <p class="c-equipos" id="c-equipos"></p>

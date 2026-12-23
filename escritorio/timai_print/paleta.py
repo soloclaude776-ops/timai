@@ -144,12 +144,12 @@ class Paleta:
                        ("<ButtonRelease-1>", self._soltar), ("<ButtonPress-3>", self._menu)):
             r.bind(ev, fn)
         self.menu = tk.Menu(r, tearoff=0)
-        self.menu.add_command(label="Abrir Timai Print completo", command=self.abrir_app)
+        self.menu.add_command(label="Abrir Timai Desktop completo", command=self.abrir_app)
         self.menu.add_command(label="¿Cómo va?", command=lambda: self._preguntar("¿cómo va?"))
         self.menu.add_command(label="Prender / apagar luz", command=self._luz)
         self.menu.add_separator()
         self.menu.add_command(label="Esconder 1 hora", command=self._esconder)
-        self.menu.add_command(label="Cerrar Timai Print", command=self.salir)
+        self.menu.add_command(label="Cerrar Timai Desktop", command=self.salir)
 
         nucleo.eventos.suscribir(lambda t, d: self.cola.put((t, d)),
                                  ["aviso", "pregunta_retiro", "impresion_fin", "impresion_inicio"])
@@ -239,6 +239,10 @@ class Paleta:
             texto = texto.split("\n")[-1] + ("\n• " + "\n• ".join(titulos) if titulos else "")
             botones = [("Ver en MakerWorld", lambda: webbrowser.open(mw["enlace"]), True),
                        ("Abrir la app", self.abrir_app, False)]
+        for a in (r.get("datos") or {}).get("archivos_pc", [])[:2]:
+            corto = a["nombre"] if len(a["nombre"]) <= 22 else a["nombre"][:20] + "…"
+            botones.append((corto, lambda ruta=a["ruta"]: self._hilo(
+                lambda: self.nucleo.ejecutar("abrir_archivo", {"ruta": ruta})), not botones))
         self._mostrar(texto, botones, hablar_tambien=por_voz, segundos=None if botones else 20)
 
     def _confirmar(self, accion, args, extra=None):
@@ -473,19 +477,25 @@ class Paleta:
             self.parpadeo = ahora
             self.prox_parpadeo = ahora + random.uniform(2.4, 6)
 
-        # vidrio: foto borrosa de lo que hay detrás (cada medio segundo)
-        if self.fondo is None or ahora - self.ultimo_fondo > 0.5:
-            self._capturar_fondo()
-
         animando = (0 < self.apertura < 1) or self.salto > 0 or dentro or self.pensando or self.escuchando or \
             (self.respuesta and time.time() - self.respuesta["inicio"] < 4) or self.arrastre
-        intervalo = 1 / 30 if animando else 1 / 12
+        # la carita se mueve (parpadeo, mirada que todavía no llegó, cambio de ánimo): dibujar fluido
+        moviendose = animando or 0 <= ahora - self.parpadeo < 0.4 or \
+            abs(self.mirada[0] - self.mirada_obj[0]) + abs(self.mirada[1] - self.mirada_obj[1]) > 0.03 or \
+            ahora < getattr(self, "_animo_hasta", 0)
+
+        # vidrio: foto borrosa de lo que hay detrás (cada medio segundo; quieta, cada segundo y medio)
+        if self.fondo is None or ahora - self.ultimo_fondo > (0.5 if animando else 1.5):
+            self._capturar_fondo()
+
+        # quieta solo late suave el borde de neón: 6 cuadros por segundo alcanzan y gasta mucho menos procesador
+        intervalo = 1 / 30 if moviendose else 1 / 6
         if ahora - self.ultimo_dibujo >= intervalo * 0.9:
             imagen = self._dibujar(ahora - self.t0)
             self.capa.pintar(imagen, *self.lienzo)
             self.ultimo_dibujo = ahora
         self._ubicar_campo()
-        self.root.after(33, self._tic)
+        self.root.after(33 if moviendose else 80, self._tic)
 
     def _ancho_actual(self):
         return CERRADA[0] + (ABIERTA_ANCHO - CERRADA[0]) * _suave(self.apertura)

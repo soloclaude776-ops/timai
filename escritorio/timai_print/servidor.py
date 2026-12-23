@@ -22,8 +22,20 @@ WEB = Path(__file__).parent / "web"
 
 
 def crear_app(nucleo):
-    app = FastAPI(title="Timai Print", version=VERSION, docs_url=None, redoc_url=None)
+    app = FastAPI(title="Timai Desktop", version=VERSION, docs_url=None, redoc_url=None)
     clientes: set[asyncio.Queue] = set()
+
+    def _es_local(cab):
+        """Solo la propia ventana: cualquier web abierta en el navegador también puede llegar a 127.0.0.1."""
+        propios = ("127.0.0.1", "localhost")
+        host, origen = cab.get("host", ""), cab.get("origin")
+        return host.split(":")[0] in propios and (origen is None or origen in [f"http://{host}"])
+
+    @app.middleware("http")
+    async def _solo_local(req: Request, seguir):
+        if not _es_local(req.headers):
+            return JSONResponse({"error": "Pedido no permitido."}, 403)
+        return await seguir(req)
     estado_loop = {"loop": None}
 
     # ------------------------------------------------------------- eventos → websockets
@@ -56,10 +68,15 @@ def crear_app(nucleo):
             "cerebro": nucleo.cerebro.nombre,
             "cuenta": nucleo.relay.resumen(),
             "bloqueo": nucleo.bloqueo(),
+            "recordatorios": nucleo.asistente.publica(),
+            "hay_impresora": nucleo.hay_impresora(),
         }
 
     @app.websocket("/ws")
     async def ws(w: WebSocket):
+        if not _es_local(w.headers):
+            await w.close(1008)
+            return
         await w.accept()
         q = asyncio.Queue(maxsize=300)
         clientes.add(q)

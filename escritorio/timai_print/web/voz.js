@@ -1,5 +1,5 @@
 "use strict";
-// Voz de Timai Print: escuchar (navegador o Whisper de Groq) y hablar (voces de Windows/Edge).
+// Voz de Timai Desktop: escuchar (navegador o Whisper de Groq) y hablar (voces de Windows/Edge).
 //
 // - Voz.escuchar()          una frase → texto
 // - Voz.hablar(texto)       lee en voz alta
@@ -178,7 +178,7 @@ const Voz = (() => {
   function reanudarFondo() { if (reconocedorFondo && fondoActivo && pausado) { pausado = false; try { reconocedorFondo.start(); } catch (e) {} } }
 
   function manosLibres(activar) {
-    if (activar && !SR) { alError?.("Este navegador no puede escuchar siempre. Usá la ventana de Timai Print (Edge)."); return false; }
+    if (activar && !SR) { alError?.("Este navegador no puede escuchar siempre. Usá la ventana de Timai Desktop (Edge)."); return false; }
     fondoActivo = activar;
     if (activar) {
       reconocedorFondo = reconocedorFondo || crearFondo();

@@ -211,10 +211,10 @@ class ClienteRelay:
     async def _comando(self, m):
         accion, args = m.get("accion"), m.get("args") or {}
         if accion == "chat":
-            res = await asyncio.to_thread(self.nucleo.chat, args.get("texto", ""))
+            res = await asyncio.to_thread(self.nucleo.chat, args.get("texto", ""), True)
             res.setdefault("ok", True)
         else:
-            res = await asyncio.to_thread(self.nucleo.ejecutar, accion, args)
+            res = await asyncio.to_thread(self.nucleo.ejecutar, accion, args, True)
         await self._enviar({"tipo": "respuesta", "id": m.get("id"), "resultado": res})
 
     async def _archivo(self, m):

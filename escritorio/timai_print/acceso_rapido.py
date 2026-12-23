@@ -279,12 +279,12 @@ class AccesoRapido:
             w.bind("<ButtonPress-3>", self._menu)
 
         self.menu = tk.Menu(self.root, tearoff=0)
-        self.menu.add_command(label="Abrir Timai Print completo", command=self.abrir_app)
+        self.menu.add_command(label="Abrir Timai Desktop completo", command=self.abrir_app)
         self.menu.add_command(label="¿Cómo va?", command=lambda: self._preguntar("¿cómo va?"))
         self.menu.add_command(label="Prender / apagar luz", command=self._luz)
         self.menu.add_separator()
         self.menu.add_command(label="Esconder 1 hora", command=self._esconder)
-        self.menu.add_command(label="Cerrar Timai Print", command=self.salir)
+        self.menu.add_command(label="Cerrar Timai Desktop", command=self.salir)
         self._pintar_cara()
 
     def _boton(self, padre, texto, fn, ancho=3, principal=False):

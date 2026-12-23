@@ -1,4 +1,4 @@
-"""Arranca Timai Print: servidor local + Timai flotante (siempre arriba) + ventana de la app.
+"""Arranca Timai Desktop: servidor local + Timai flotante (siempre arriba) + ventana de la app.
 
   python iniciar.py                abre todo (si ya estaba abierta, solo muestra la ventana)
   python iniciar.py --sin-ventana  servidor + flotante, sin abrir la ventana grande
@@ -16,7 +16,7 @@ from logging.handlers import RotatingFileHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from timai_print.config import CARPETA, Config  # noqa: E402
+from timai_print.config import ARCHIVO, CARPETA, Config  # noqa: E402
 from timai_print.ventana import abrir_ventana  # noqa: E402
 
 CARPETA.mkdir(parents=True, exist_ok=True)
@@ -67,11 +67,11 @@ def main():
     servidor = uvicorn.Server(uvicorn.Config(crear_app(nucleo), host="127.0.0.1", port=puerto,
                                              log_level="warning"))
 
-    imp = config.get("impresora")
-    sin_configurar = not (imp.get("ip") and imp.get("codigo_acceso"))
+    # La primera vez se abre la ventana grande para que se vea qué puede hacer Timai.
+    primera_vez = not ARCHIVO.exists()
     flotante = not a.sin_flotante and config.get("flotante").get("visible", True)
 
-    if not a.sin_ventana and (sin_configurar or not flotante):
+    if not a.sin_ventana and (primera_vez or not flotante):
         def abrir_cuando_este():
             for _ in range(50):
                 if _en_uso(puerto):

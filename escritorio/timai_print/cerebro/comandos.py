@@ -3,10 +3,17 @@
 import re
 import unicodedata
 
+from ..asistente import entender
 from .base import Cerebro, Respuesta
 
 AYUDA = (
     "Puedo hacer esto (escribilo como te salga):\n"
+    "En tu PC:\n"
+    "• «abrí la calculadora» · «abrí YouTube» · «abrí descargas»\n"
+    "• «recordame en 10 minutos sacar la ropa» · «alarma a las 7:30» · «mis recordatorios»\n"
+    "• «buscá en Google…» · «buscá en YouTube…» · «buscá el archivo tarea»\n"
+    "• «¿qué hora es?» · «¿qué clima hace en Salto?» · «¿cuánto es 25 por 4?»\n"
+    "Con tu impresora 3D:\n"
     "• «¿cómo va?» / «estado» — progreso, temperaturas y tiempo restante\n"
     "• «pausá» · «seguí» · «cancelá la impresión»\n"
     "• «prendé la luz» / «apagá la luz»\n"
@@ -36,19 +43,31 @@ class CerebroComandos(Cerebro):
         if not t:
             return Respuesta("¿Qué necesitás?")
 
+        pc = entender(texto)  # pedidos para la PC (recordatorios, abrir, buscar, clima…)
+
         # Respuesta a «¿la saco?» si hay una pregunta pendiente.
-        if contexto.get("pregunta_retiro"):
+        if contexto.get("pregunta_retiro") and not (pc and pc[1].get("texto")):
             r = self._retiro(t)
             if r:
                 return r
 
-        if _tiene(t, "ayuda", "que podes", "que sabes", "comandos", "hola"):
+        if pc:
+            if pc[0] == "borrar_recordatorios":
+                return Respuesta("¿Borro todos tus recordatorios y alarmas?", accion=pc[0], confirmar=True)
+            return Respuesta("", accion=pc[0], args=pc[1])
+
+        if re.fullmatch(r"(hola|buenas|buen dia|buenas tardes|buenas noches)( timai| como (estas|andas))*", t):
+            return Respuesta("¡Hola! ¿Qué necesitás? Si querés ver todo lo que hago, decime «ayuda».")
+        if _tiene(t, "ayuda", "que podes", "que sabes", "comandos"):
             return Respuesta(AYUDA, accion="ayuda")
 
         m = re.search(r"\b(busca|buscame|buscar|busco|encontra|encontrame|quiero (un|una|imprimir un|imprimir una))\b\s*(.*)", t)
         if m and m.group(3):
             consulta = re.sub(r"^(en makerworld|un modelo de|un modelo|modelos? de|un|una|algo para)\s+", "", m.group(3))
             consulta = re.sub(r"\s+en makerworld$", "", consulta).strip()
+            # Sin impresora, «buscá X» es una búsqueda común en internet.
+            if not contexto.get("hay_impresora", True) and not _tiene(t, "makerworld", "modelo", "imprimir", "3d"):
+                return Respuesta("", accion="buscar_web", args={"texto": consulta})
             return Respuesta(f"Busco «{consulta}» en MakerWorld…", accion="buscar_modelos", args={"texto": consulta})
 
         if _tiene(t, "cancel", "abort", "deten", "frena", "para la impresion", "pará"):

@@ -189,7 +189,7 @@ class Flotante:
             r.bind(ev, fn)
 
         self.menu = tk.Menu(r, tearoff=0)
-        self.menu.add_command(label="Abrir Timai Print", command=self.abrir_app)
+        self.menu.add_command(label="Abrir Timai Desktop", command=self.abrir_app)
         self.menu.add_command(label="Hablarle a Timai (manos libres)", command=self.abrir_voz)
         self.menu.add_command(label="¿Cómo va?", command=lambda: self._accion("estado"))
         self.menu.add_command(label="Pausar", command=lambda: self._accion("pausar"))
@@ -197,7 +197,7 @@ class Flotante:
         self.menu.add_command(label="Prender / apagar luz", command=self._luz)
         self.menu.add_separator()
         self.menu.add_command(label="Esconder 1 hora", command=self._esconder)
-        self.menu.add_command(label="Cerrar Timai Print", command=self.salir)
+        self.menu.add_command(label="Cerrar Timai Desktop", command=self.salir)
 
         nucleo.eventos.suscribir(lambda t, d: self.cola.put((t, d)),
                                  ["aviso", "pregunta_retiro", "impresion_fin", "impresion_inicio"])

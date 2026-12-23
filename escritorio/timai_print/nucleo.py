@@ -9,8 +9,10 @@ import threading
 import time
 
 from . import groq, makerworld
+from .asistente import Asistente, ErrorAsistente, calcular
 from .cerebro import crear_cerebro
 from .cerebro.comandos import AYUDA
+from .config import CARPETA
 from .eventos import Eventos
 from .impresora import ftp
 from .impresora.bambu import ImpresoraBambu
@@ -19,6 +21,9 @@ from .plugins import GestorPlugins
 from .retiro import Retiro
 
 log = logging.getLogger("timai.nucleo")
+
+# Abren cosas o muestran archivos de esta PC: solo se aceptan desde la PC, nunca desde el celular.
+SOLO_LOCAL = {"abrir", "abrir_archivo", "buscar_archivos", "buscar_web"}
 
 OCUPADA = ("RUNNING", "PAUSE", "PREPARE", "SLICING")
 
@@ -37,6 +42,7 @@ class Nucleo:
         self.camaras_extra = {}
         self.cerebro = crear_cerebro(config.get("cerebro"), config.get("groq"), self._guardar_modelo_groq)
         self.retiro = Retiro(self)
+        self.asistente = Asistente(config, self.eventos, CARPETA)
         self.plugins = GestorPlugins(self)
         self.archivos = []
         self.historial = []
@@ -48,6 +54,7 @@ class Nucleo:
     def arrancar(self):
         self.plugins.descubrir()
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
+        self.asistente.arrancar()
         self.aplicar_impresora()
         self.relay.aplicar_config()
         threading.Thread(target=self._buscar_si_se_mueve, daemon=True, name="relocalizar").start()
@@ -56,11 +63,15 @@ class Nucleo:
         """Motivo por el que la app no se puede usar (cuenta sin vincular o pago vencido), o None."""
         r = self.config.get("relay")
         if r.get("url") and not r.get("token"):
-            return "Iniciá sesión con tu cuenta de Timai Print (Configuración → Cuenta)."
+            return "Iniciá sesión con tu cuenta de Timai (Configuración → Cuenta)."
         c = self.relay.cuenta
         if c and not c.get("puede_usar", True):
-            return "Tu suscripción de Timai Print venció. Renovala para seguir usándola."
+            return "Tu suscripción de Timai venció. Renovala para seguir usándola."
         return None
+
+    def hay_impresora(self):
+        imp = self.config.get("impresora")
+        return bool(imp.get("ip") and imp.get("codigo_acceso"))
 
     def aplicar_impresora(self):
         imp = self.config.get("impresora")
@@ -117,6 +128,7 @@ class Nucleo:
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
 
     def detener(self):
+        self.asistente.detener()
         self.relay.detener()
         self.plugins.detener_todos()
         self.impresora.desconectar()
@@ -134,18 +146,18 @@ class Nucleo:
                                "impresora o Bambu Handy cuando no esté imprimiendo.", "alerta")
 
     # ------------------------------------------------------------------ chat
-    def chat(self, texto):
+    def chat(self, texto, remoto=False):
         motivo = self.bloqueo()
         if motivo:
             return {"ok": False, "texto": motivo, "datos": None, "confirmar": None, "bloqueo": True}
         contexto = {"estado": self.impresora.estado(), "archivos": self.archivos,
-                    "pregunta_retiro": self.retiro.pregunta, "historial": self.historial}
+                    "hay_impresora": self.hay_impresora(), "pregunta_retiro": self.retiro.pregunta, "historial": self.historial}
         r = self.cerebro.interpretar(texto, contexto)
         salida = {"texto": r.texto, "datos": None, "confirmar": None}
         if r.accion and r.confirmar:
             salida["confirmar"] = {"accion": r.accion, "args": r.args}
         elif r.accion:
-            res = self.ejecutar(r.accion, r.args)
+            res = self.ejecutar(r.accion, r.args, remoto)
             salida["texto"] = "\n".join(t for t in (r.texto, res.get("texto")) if t)
             salida["datos"] = res.get("datos")
             salida["accion"] = r.accion
@@ -154,8 +166,10 @@ class Nucleo:
         return salida
 
     # ------------------------------------------------------------------ acciones
-    def ejecutar(self, accion, args=None):
+    def ejecutar(self, accion, args=None, remoto=False):
         args = args or {}
+        if remoto and accion in SOLO_LOCAL:
+            return {"ok": False, "texto": "Eso solo lo puedo hacer si me lo pedís desde la PC."}
         motivo = self.bloqueo()
         if motivo and accion not in ("estado", "ayuda"):
             return {"ok": False, "texto": motivo, "bloqueo": True}
@@ -167,7 +181,7 @@ class Nucleo:
                 r = self.acciones_plugins[accion][1](**args)
                 return r if isinstance(r, dict) else {"ok": True, "texto": str(r or "")}
             raise ErrorAccion(f"No conozco la acción «{accion}».")
-        except ErrorAccion as e:
+        except (ErrorAccion, ErrorAsistente) as e:
             return {"ok": False, "texto": str(e)}
         except ConnectionError as e:
             return {"ok": False, "texto": f"{e}. Revisá la conexión en Configuración."}
@@ -180,7 +194,47 @@ class Nucleo:
     def _a_ayuda(self):
         return {"ok": True, "texto": AYUDA}
 
+    # ---- asistente para la PC (asistente.py)
+    def _a_abrir(self, nombre=""):
+        return {"ok": True, "texto": self.asistente.abrir(nombre)}
+
+    def _a_buscar_web(self, texto="", sitio="google"):
+        return {"ok": True, "texto": self.asistente.buscar_web(texto, sitio)}
+
+    def _a_buscar_archivos(self, texto=""):
+        r = self.asistente.buscar_archivos(texto)
+        if not r:
+            return {"ok": True, "texto": f"No encontré archivos que se llamen «{texto}» en tus carpetas."}
+        return {"ok": True, "texto": f"Encontré {len(r)} (los más nuevos primero):\n"
+                + "\n".join(f"• {a['nombre']} — en {a['carpeta']}" for a in r), "datos": {"archivos_pc": r}}
+
+    def _a_abrir_archivo(self, ruta=""):
+        return {"ok": True, "texto": self.asistente.abrir_archivo(ruta)}
+
+    def _a_hora(self, fecha=False):
+        return {"ok": True, "texto": self.asistente.hora(fecha)}
+
+    def _a_clima(self, ciudad="", manana=False):
+        return {"ok": True, "texto": self.asistente.clima(ciudad, manana)}
+
+    def _a_calcular(self, cuenta=""):
+        return {"ok": True, "texto": f"Da {calcular(cuenta)}."}
+
+    def _a_recordar(self, **datos):
+        return {"ok": True, "texto": self.asistente.recordar(**datos)}
+
+    def _a_recordatorios(self):
+        return {"ok": True, "texto": self.asistente.recordatorios()}
+
+    def _a_borrar_recordatorios(self):
+        return {"ok": True, "texto": self.asistente.borrar_recordatorios()}
+
+    def _a_borrar_recordatorio(self, id=""):
+        return {"ok": True, "texto": self.asistente.borrar_recordatorio(id)}
+
     def _a_estado(self):
+        if not self.hay_impresora():
+            return {"ok": False, "texto": "No tenés ninguna impresora configurada. Se agrega en Configuración."}
         e = self.impresora.estado()
         if not e["conectada"]:
             return {"ok": False, "texto": f"La impresora no está conectada ({e['detalle_conexion']})."}
