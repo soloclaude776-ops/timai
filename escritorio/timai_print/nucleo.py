@@ -8,10 +8,13 @@ import logging
 import threading
 import time
 
-from . import groq, makerworld
+from . import groq, ia, makerworld
+from .almacen import Almacen
 from .asistente import Asistente, ErrorAsistente, calcular
-from .cerebro import crear_cerebro
+from .cerebro import CerebroIA, crear_cerebro
 from .cerebro.comandos import AYUDA
+from .cerebro.timai import resumen_impresora
+from .charla import Charlas
 from .config import CARPETA
 from .eventos import Eventos
 from .impresora import ftp
@@ -19,6 +22,7 @@ from .impresora.bambu import ImpresoraBambu
 from .impresora.camara import CamaraBambu
 from .plugins import GestorPlugins
 from .retiro import Retiro
+from .taller import Taller
 
 log = logging.getLogger("timai.nucleo")
 
@@ -40,7 +44,9 @@ class Nucleo:
         self.camara = CamaraBambu()
         self.acciones_plugins = {}
         self.camaras_extra = {}
-        self.cerebro = crear_cerebro(config.get("cerebro"), config.get("groq"), self._guardar_modelo_groq)
+        self.almacen = Almacen(CARPETA / "timai.db")
+        self.taller = Taller(self.almacen)
+        self.charlas = Charlas(self)
         self.retiro = Retiro(self)
         self.asistente = Asistente(config, self.eventos, CARPETA)
         self.plugins = GestorPlugins(self)
@@ -49,6 +55,7 @@ class Nucleo:
         self.eventos.suscribir(self._avisos, ["impresion_fin", "firmware_nuevo"])
         from .relay_cliente import ClienteRelay
         self.relay = ClienteRelay(self)
+        self.aplicar_cerebro()
 
     # ------------------------------------------------------------------ arranque / config
     def arrancar(self):
@@ -114,7 +121,14 @@ class Nucleo:
                 desde, espera = time.time(), min(espera * 2, 300)
 
     def aplicar_cerebro(self):
-        self.cerebro = crear_cerebro(self.config.get("cerebro"), self.config.get("groq"), self._guardar_modelo_groq)
+        tipo = self.config.get("cerebro").get("tipo")
+        self.cerebro = (CerebroIA(ia.desde_config(self.config, self.relay)) if tipo in ("gemini", "otra", "nube") else
+                        crear_cerebro(self.config.get("cerebro"), self.config.get("groq"), self._guardar_modelo_groq))
+
+    def proveedor(self):
+        """La IA elegida en Ajustes (ver ia.py), o None si no hay ninguna lista para usar."""
+        p = ia.desde_config(self.config, self.relay)
+        return None if p is None or (p.tipo in ("groq", "gemini", "nube", "otra") and p.falta()) else p
 
     def _guardar_modelo_groq(self, modelo):
         self.config.actualizar({"groq": {"modelo_chat": modelo}})
@@ -146,13 +160,18 @@ class Nucleo:
                                "impresora o Bambu Handy cuando no esté imprimiendo.", "alerta")
 
     # ------------------------------------------------------------------ chat
+    def contexto(self):
+        return {"estado": self.impresora.estado(), "archivos": self.archivos, "hay_impresora": self.hay_impresora(),
+                "pregunta_retiro": self.retiro.pregunta, "historial": self.historial}
+
+    def resumen_impresora(self):
+        return resumen_impresora(self.contexto())
+
     def chat(self, texto, remoto=False):
         motivo = self.bloqueo()
         if motivo:
             return {"ok": False, "texto": motivo, "datos": None, "confirmar": None, "bloqueo": True}
-        contexto = {"estado": self.impresora.estado(), "archivos": self.archivos,
-                    "hay_impresora": self.hay_impresora(), "pregunta_retiro": self.retiro.pregunta, "historial": self.historial}
-        r = self.cerebro.interpretar(texto, contexto)
+        r = self.cerebro.interpretar(texto, self.contexto())
         salida = {"texto": r.texto, "datos": None, "confirmar": None}
         if r.accion and r.confirmar:
             salida["confirmar"] = {"accion": r.accion, "args": r.args}
@@ -193,6 +212,20 @@ class Nucleo:
 
     def _a_ayuda(self):
         return {"ok": True, "texto": AYUDA}
+
+    def _a_ia_tarea(self, pedido=""):
+        """Tarea programada con IA: el servidor avisa a la hora y esta PC la hace con la IA del usuario."""
+        p = self.proveedor()
+        if not p:
+            raise ErrorAccion("Para esta tarea hace falta una IA conectada en Ajustes → IA.")
+        try:
+            return {"ok": True, "texto": p.completar([
+                {"role": "system", "content": "Sos Timai y hacés una tarea programada del usuario. Respondé en español "
+                 "rioplatense con el resultado listo para leer, corto (menos de 200 palabras). No tenés internet: si hace "
+                 "falta información actual, decilo."},
+                {"role": "user", "content": str(pedido)[:3000]}], max_tokens=1500)}
+        except ia.ErrorIA as e:
+            raise ErrorAccion(str(e))
 
     # ---- asistente para la PC (asistente.py)
     def _a_abrir(self, nombre=""):

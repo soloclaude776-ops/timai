@@ -17,15 +17,15 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import cuentas, db, push
+from . import cuentas, db, ia, push, tareas
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -107,6 +107,17 @@ def _usuario(req: Request):
     return u
 
 
+def _dueno(req: Request):
+    """El usuario de una sesión (web, celular) o el dueño de una PC vinculada (Timai Desktop)."""
+    u = cuentas.usuario_por_sesion(_token(req))
+    if not u:
+        eq = cuentas.equipo_por_token(_token(req))
+        u = cuentas.usuario(eq["usuario_id"]) if eq else None
+    if not u:
+        raise HTTPException(401, "Iniciá sesión.")
+    return u
+
+
 def _admin(req: Request):
     u = _usuario(req)
     if not u["es_admin"]:
@@ -136,6 +147,8 @@ async def _inicio():
     db.crear_tablas()
     push.clave_publica()  # genera las claves VAPID si no existen
     asyncio.create_task(_tareas_diarias())
+    if not os.environ.get("RENDER"):   # las tareas programadas las corre un solo servidor: el del VPS
+        app.state.girando = asyncio.create_task(reloj.girar())
     log.info("Relay listo (base: %s)", db.URL.split("@")[-1])
 
 
@@ -374,6 +387,7 @@ async def ws_equipo(ws: WebSocket):
     await ws.send_json({"tipo": "hola", "equipo_id": eid, "cuenta": cuenta})
     await hub.a_apps(uid, {"tipo": "equipos", "equipos": await run_in_threadpool(hub.resumen_equipos, uid)})
     log.info("Equipo %s conectado (usuario %s)", eid, uid)
+    asyncio.create_task(_ponerse_al_dia(uid))
     try:
         while True:
             m = await ws.receive_json()
@@ -595,7 +609,10 @@ async def admin_marcar_idea(id_: int, req: Request):
 
 
 # ====================================================================== «avisame cuando salga» (Mi cuenta en timaitec.com)
-PRODUCTOS_AVISO = {"tech", "glasses", "module", "cam", "plug", "sense", "dry", "button"}
+PRODUCTOS_AVISO = {"tech", "glasses", "module", "cam", "plug", "sense", "dry", "button",
+                   # funciones del laboratorio de Timai Desktop
+                   "imagenes", "ia_nube", "modelo_propio", "busqueda", "conectores", "terminal", "navegador",
+                   "memoria_compartida", "robot", "mac"}
 
 
 def _avisos_de(uid):
@@ -605,13 +622,13 @@ def _avisos_de(uid):
 
 @app.get("/api/cuenta/avisos")
 def ver_avisos(req: Request):
-    u = _usuario(req)
+    u = _dueno(req)
     return {"productos": _avisos_de(u["id"])}
 
 
 @app.post("/api/cuenta/avisos")
 async def cambiar_aviso(req: Request):
-    u = _usuario(req)
+    u = _dueno(req)
     d = await req.json()
     prod = str(d.get("producto") or "")
     if prod not in PRODUCTOS_AVISO:
@@ -636,6 +653,153 @@ def admin_avisos(req: Request):
     for prod, email in filas:
         por.setdefault(prod, []).append(email)
     return {"productos": sorted(([k, sorted(v)] for k, v in por.items()), key=lambda x: -len(x[1]))}
+
+
+# ====================================================================== tareas programadas y funciones del laboratorio
+async def _tarea_con_ia(f):
+    """La hace la PC del usuario (con su IA). Si está apagada: el servidor, si tiene IA; si no, queda esperando."""
+    pedido, ultimo = json.loads(f["datos"])["pedido"], None
+    for eid in [k for k, v in hub.equipos.items() if v["usuario_id"] == f["usuario_id"]]:
+        r = await hub.mandar_y_esperar(eid, {"tipo": "comando", "accion": "ia_tarea", "args": {"pedido": pedido}}, 150)
+        if r and r.get("ok"):
+            return {"ok": True, "texto": r.get("texto"), "avisar": True}
+        ultimo = (r or {}).get("texto")
+    if ia.lista("IA"):
+        try:
+            ia.contar(f["usuario_id"], "IA", 40)
+            return {"ok": True, "avisar": True, "texto": await run_in_threadpool(ia.completar, [
+                {"role": "system", "content": "Sos Timai. Respondé en español rioplatense, corto y listo para leer."},
+                {"role": "user", "content": pedido}])}
+        except ia.ErrorIA as e:
+            return {"ok": False, "texto": str(e), "avisar": True}
+    if any(v["usuario_id"] == f["usuario_id"] for v in hub.equipos.values()):
+        return {"ok": False, "texto": ultimo or "La PC no pudo hacerla.", "avisar": True}
+    return {"ok": True, "texto": "Esperando a que prendas la PC para hacerla.", "avisar": False, "pendiente": True}
+
+
+async def _avisar_tarea(f, r):
+    uid = f["usuario_id"]
+    msg = {"tipo": "tarea", "resultado": r}
+    await hub.a_apps(uid, msg)
+    for v in list(hub.equipos.values()):
+        if v["usuario_id"] == uid:
+            try:
+                await v["ws"].send_json(msg)
+            except Exception:
+                pass
+    if r.get("avisar"):
+        await run_in_threadpool(push.enviar, uid, f["nombre"], (r["texto"] or "")[:300], "/", f"tarea-{f['id']}")
+
+
+reloj = tareas.Reloj(_tarea_con_ia, _avisar_tarea)
+_al_dia = set()
+
+
+async def _ponerse_al_dia(uid):
+    """La PC se prendió: hace las tareas de IA que la estaban esperando."""
+    if uid in _al_dia:
+        return
+    _al_dia.add(uid)
+    try:
+        await asyncio.sleep(5)
+        for f in (await run_in_threadpool(tareas.pendientes, uid))[:10]:
+            res = await _tarea_con_ia(f)
+            if res.pop("pendiente", False):
+                return
+            r = await run_in_threadpool(tareas.completar, f["resultado_id"], res)
+            await _avisar_tarea(f, {**r, "avisar": True})
+    except Exception:
+        log.exception("No pude completar las tareas pendientes")
+    finally:
+        _al_dia.discard(uid)
+
+
+@app.exception_handler(tareas.ErrorTarea)
+async def _error_tarea(req, e):
+    return JSONResponse({"detail": str(e)}, 400)
+
+
+@app.exception_handler(ia.ErrorIA)
+async def _error_ia(req, e):
+    return JSONResponse({"detail": str(e)}, 400)
+
+
+async def _json(req, tope=80_000):
+    crudo = await req.body()
+    if len(crudo) > tope:
+        raise HTTPException(413, "Es demasiado largo.")
+    try:
+        d = json.loads(crudo or b"{}")
+    except ValueError:
+        d = None
+    if not isinstance(d, dict):
+        raise HTTPException(400, "Datos inválidos.")
+    return d
+
+
+@app.get("/api/funciones")
+def ver_funciones(req: Request):
+    _dueno(req)
+    return ia.funciones()
+
+
+@app.get("/api/tareas")
+def ver_tareas(req: Request):
+    return tareas.listar(_dueno(req)["id"])
+
+
+@app.post("/api/tareas")
+async def guardar_tarea(req: Request):
+    u = await run_in_threadpool(_dueno, req)
+    _exigir_pago(u)
+    await run_in_threadpool(tareas.guardar, u["id"], await _json(req))
+    reloj.despertar()
+    return await run_in_threadpool(tareas.listar, u["id"])
+
+
+_corridas = {}   # usuario -> [tiempos] de «Probar ahora»
+
+
+@app.post("/api/tareas/{tid}/{que}")
+async def accion_tarea(tid: int, que: str, req: Request):
+    u = await run_in_threadpool(_dueno, req)
+    f = await run_in_threadpool(tareas.cambiar, u["id"], tid, que)
+    reloj.despertar()
+    if que == "correr":
+        _exigir_pago(u)
+        hace_poco = [t for t in _corridas.get(u["id"], []) if time.time() - t < 600]
+        if len(hace_poco) >= 15:
+            raise HTTPException(429, "Probaste muchas seguidas. Esperá unos minutos.")
+        _corridas[u["id"]] = hace_poco + [time.time()]
+        reloj.lanzar(f)
+    return await run_in_threadpool(tareas.listar, u["id"])
+
+
+@app.post("/api/ia/chat")
+async def ia_chat(req: Request):
+    u = await run_in_threadpool(_dueno, req)
+    _exigir_pago(u)
+    if not ia.lista("IA"):
+        raise HTTPException(503, "La IA de Timai todavía está en el laboratorio.")
+    d = await _json(req)
+    mensajes = ia.leer_mensajes(d.get("mensajes"))
+    ia.contar(u["id"], "IA", 40)
+    return StreamingResponse(await run_in_threadpool(ia.charlar, mensajes, d.get("max_tokens")),
+                             media_type="text/plain; charset=utf-8", headers={"X-Accel-Buffering": "no"})
+
+
+@app.post("/api/ia/imagen")
+async def ia_imagen(req: Request):
+    u = await run_in_threadpool(_dueno, req)
+    _exigir_pago(u)
+    if not ia.lista("IMG"):
+        raise HTTPException(503, "Imágenes con IA todavía está en el laboratorio.")
+    d = await _json(req)
+    pedido = str(d.get("pedido") or "").strip()[:1000]
+    if not pedido:
+        raise HTTPException(400, "Contame qué dibujo.")
+    ia.contar(u["id"], "IMG", 10)
+    return {"imagen": await run_in_threadpool(ia.imagen, pedido, d.get("forma"))}
 
 
 # ====================================================================== PWA

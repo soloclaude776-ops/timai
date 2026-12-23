@@ -2,7 +2,7 @@
 
 from .base import Cerebro, Respuesta
 from .comandos import CerebroComandos
-from .timai import CerebroGroq, CerebroTimai
+from .timai import CerebroGroq, CerebroIA, CerebroTimai
 
 
 def crear_cerebro(cfg: dict, cfg_groq: dict | None = None, al_cambiar_modelo=None) -> Cerebro:
@@ -16,4 +16,4 @@ def crear_cerebro(cfg: dict, cfg_groq: dict | None = None, al_cambiar_modelo=Non
     return CerebroComandos()
 
 
-__all__ = ["Cerebro", "Respuesta", "CerebroComandos", "CerebroTimai", "CerebroGroq", "crear_cerebro"]
+__all__ = ["Cerebro", "Respuesta", "CerebroComandos", "CerebroTimai", "CerebroGroq", "CerebroIA", "crear_cerebro"]

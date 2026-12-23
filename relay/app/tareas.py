@@ -1,0 +1,429 @@
+"""Tareas programadas: corren en este servidor aunque la PC del usuario esté apagada.
+
+Tipos: recordatorio, clima, web (se cayó / cambió / apareció un texto), noticias (RSS) e ia (la hace la PC del usuario
+con su propia IA; si está apagada queda esperando, o la hace el servidor si tiene una IA conectada).
+
+Las páginas que se vigilan las elige el usuario: `bajar()` solo sale a direcciones públicas de internet, para que nadie
+pueda usar una tarea para mirar adentro del servidor.
+"""
+
+import asyncio
+import hashlib
+import html
+import http.client
+import ipaddress
+import json
+import logging
+import re
+import socket
+import ssl
+import time
+import urllib.parse
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from . import db
+
+log = logging.getLogger("relay.tareas")
+MAX_TAREAS = 20
+TIPOS = {"recordatorio", "clima", "web", "noticias", "ia"}
+CLIMA = {0: "despejado", 1: "casi despejado", 2: "algo nublado", 3: "nublado", 45: "con niebla", 48: "con niebla",
+         51: "con llovizna", 53: "con llovizna", 55: "con llovizna", 61: "con lluvia suave", 63: "con lluvia",
+         65: "con lluvia fuerte", 80: "con chaparrones", 81: "con chaparrones", 82: "con chaparrones fuertes",
+         95: "con tormenta", 96: "con tormenta y granizo", 99: "con tormenta y granizo"}
+
+
+class ErrorTarea(Exception):
+    pass
+
+
+# ====================================================================== cuándo
+def zona(nombre):
+    try:
+        return ZoneInfo(str(nombre or ""))
+    except Exception:
+        return ZoneInfo("America/Montevideo")
+
+
+def leer_cuando(c):
+    """Valida el horario que manda la app. Formas:
+    {"tipo":"una","fecha":"2026-12-24","hora":"08:00"} · {"tipo":"dias","dias":[0..6],"hora":"08:00"} (0 = lunes)
+    {"tipo":"cada","horas":6}"""
+    c = c if isinstance(c, dict) else {}
+    if c.get("tipo") == "cada":
+        try:
+            horas = int(c.get("horas"))
+        except (TypeError, ValueError):
+            horas = 0
+        if not 1 <= horas <= 168:
+            raise ErrorTarea("Elegí cada cuántas horas (de 1 a 168).")
+        return {"tipo": "cada", "horas": horas}
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(c.get("hora") or "")):
+        raise ErrorTarea("Falta la hora.")
+    if c.get("tipo") == "una":
+        try:
+            datetime.strptime(str(c.get("fecha")), "%Y-%m-%d")
+        except ValueError:
+            raise ErrorTarea("Falta la fecha.")
+        return {"tipo": "una", "fecha": c["fecha"], "hora": c["hora"]}
+    dias = sorted({int(d) for d in c.get("dias") or [] if str(d).isdigit() and 0 <= int(d) <= 6})
+    if not dias:
+        raise ErrorTarea("Elegí al menos un día.")
+    return {"tipo": "dias", "dias": dias, "hora": c["hora"]}
+
+
+def proxima(cuando, tz, desde=None):
+    """Próximo momento (epoch) después de `desde`, o None si ya no hay más."""
+    desde = desde or time.time()
+    if cuando["tipo"] == "cada":
+        return desde + cuando["horas"] * 3600
+    h, m = map(int, cuando["hora"].split(":"))
+    z = zona(tz)
+    if cuando["tipo"] == "una":
+        t = datetime.strptime(cuando["fecha"], "%Y-%m-%d").replace(hour=h, minute=m, tzinfo=z).timestamp()
+        return t if t > desde else None
+    base = datetime.fromtimestamp(desde, z)
+    for n in range(8):
+        d = (base + timedelta(days=n)).date()
+        t = datetime(d.year, d.month, d.day, h, m, tzinfo=z).timestamp()
+        if d.weekday() in cuando["dias"] and t > desde:
+            return t
+    return None
+
+
+# ====================================================================== bajar páginas públicas
+def _ip_publica(host, puerto):
+    try:
+        opciones = socket.getaddrinfo(host, puerto, type=socket.SOCK_STREAM)
+    except OSError:
+        raise ErrorTarea(f"No encontré la página {host}.")
+    ips = [x[4][0] for x in opciones]
+    for ip in ips:
+        if not ipaddress.ip_address(ip.split("%")[0]).is_global or ipaddress.ip_address(ip.split("%")[0]).is_multicast:
+            raise ErrorTarea("Esa dirección no es una página pública de internet.")
+    return next((ip for ip in ips if ":" not in ip), ips[0])
+
+
+def _conectar(host, puerto, seguro, timeout):
+    """Se conecta a la IP que ya se revisó (no vuelve a preguntar el nombre, que podría cambiar en el medio)."""
+    s = socket.create_connection((_ip_publica(host, puerto), puerto), timeout)
+    if seguro:
+        s = ssl.create_default_context().wrap_socket(s, server_hostname=host)
+    con = http.client.HTTPConnection(host, puerto, timeout=timeout)
+    con.sock = s
+    return con
+
+
+def bajar(url, tope=800_000, timeout=12):
+    """Devuelve (código, texto). Solo http(s) en puertos normales y direcciones públicas; sigue hasta 4 redirecciones."""
+    for _ in range(5):
+        u = urllib.parse.urlsplit(url)
+        if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+            raise ErrorTarea("La dirección tiene que empezar con https://")
+        try:
+            puerto = u.port or (443 if u.scheme == "https" else 80)
+            host = u.hostname.encode("idna").decode()
+        except (ValueError, UnicodeError):
+            raise ErrorTarea("Esa dirección no es válida.")
+        if puerto not in (80, 443):
+            raise ErrorTarea("Solo puedo mirar páginas en los puertos normales.")
+        con, limite = _conectar(host, puerto, u.scheme == "https", timeout), time.time() + 25
+        try:
+            camino = urllib.parse.quote(u.path or "/", safe="/%:@!$&'()*+,;=~-._") + (
+                "?" + urllib.parse.quote(u.query, safe="/%:@!$&'()*+,;=~-._?[]") if u.query else "")
+            con.request("GET", camino, headers={"User-Agent": "TimaiTareas/1.0 (+https://timaitec.com)", "Accept": "*/*",
+                                                "Accept-Encoding": "identity"})
+            r = con.getresponse()
+            if r.status in (301, 302, 303, 307, 308) and r.getheader("location"):
+                url = urllib.parse.urljoin(url, r.getheader("location"))
+                continue
+            datos = b""
+            while len(datos) < tope and time.time() < limite:
+                trozo = r.read1(65536)
+                if not trozo:
+                    break
+                datos += trozo
+            juego = re.search(r"charset=([\w-]+)", r.getheader("content-type") or "")
+            try:
+                return r.status, datos.decode(juego.group(1) if juego else "utf-8", "replace")
+            except LookupError:
+                return r.status, datos.decode("utf-8", "replace")
+        finally:
+            con.close()
+    raise ErrorTarea("La página da demasiadas vueltas (redirecciones).")
+
+
+def solo_texto(h):
+    h = re.sub(r"(?is)<(script|style|noscript|svg|template)\b.*?</\1\s*>|<!--.*?-->", " ", h)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+
+
+# ====================================================================== qué hace cada tipo
+def leer_datos(tipo, d):
+    """Valida los datos de cada tipo antes de guardarlos."""
+    d = d if isinstance(d, dict) else {}
+
+    def t(clave, n=300):
+        return re.sub(r"\s+", " ", str(d.get(clave) or "")).strip()[:n]
+    if tipo == "recordatorio":
+        if not t("texto"):
+            raise ErrorTarea("Escribí qué te tengo que recordar.")
+        return {"texto": t("texto")}
+    if tipo == "clima":
+        return {"ciudad": t("ciudad", 80) or "Montevideo"}
+    if tipo in ("web", "noticias"):
+        url = t("url", 500)
+        if url and "://" not in url:
+            url = "https://" + url
+        if not re.match(r"https?://[^\s/]+\.[^\s/]+", url):
+            raise ErrorTarea("Falta la dirección de la página.")
+        if tipo == "noticias":
+            return {"url": url}
+        modo = d.get("modo") if d.get("modo") in ("caida", "cambia", "contiene") else "caida"
+        if modo == "contiene" and not t("texto"):
+            raise ErrorTarea("Escribí qué texto tengo que buscar en la página.")
+        return {"url": url, "modo": modo, "texto": t("texto")}
+    pedido = str(d.get("pedido") or "").strip()[:3000]
+    if not pedido:
+        raise ErrorTarea("Escribí qué querés que haga.")
+    return {"pedido": pedido}
+
+
+def correr(tipo, d, memoria):
+    """Hace la tarea. Devuelve {"ok", "texto", "avisar"} y puede guardar cosas en `memoria` para la próxima vez."""
+    if tipo == "recordatorio":
+        return {"ok": True, "texto": d["texto"], "avisar": True}
+    if tipo == "clima":
+        return {"ok": True, "texto": _clima(d["ciudad"]), "avisar": True}
+    if tipo == "noticias":
+        return _noticias(d["url"])
+    return _web(d, memoria)
+
+
+def _clima(ciudad):
+    _, g = bajar("https://geocoding-api.open-meteo.com/v1/search?count=10&language=es&name=" + urllib.parse.quote(ciudad))
+    lugares = json.loads(g).get("results") or []
+    if not lugares:
+        raise ErrorTarea(f"No encontré la ciudad «{ciudad}».")
+    l = next((x for x in lugares if x.get("country_code") == "UY"), lugares[0])
+    _, p = bajar("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=1"
+                 f"&latitude={l['latitude']}&longitude={l['longitude']}&current=temperature_2m,weather_code"
+                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max")
+    p = json.loads(p)
+    hoy, lluvia = p["daily"], p["daily"]["precipitation_probability_max"][0] or 0
+    return (f"{l['name']}: {p['current']['temperature_2m']:.0f} °C, {CLIMA.get(p['current']['weather_code'], 'variable')}. "
+            f"Hoy entre {hoy['temperature_2m_min'][0]:.0f} y {hoy['temperature_2m_max'][0]:.0f} °C, {lluvia:.0f}% de lluvia."
+            + (" Llevá paraguas." if lluvia >= 60 else ""))
+
+
+def _noticias(url):
+    codigo, x = bajar(url)
+    if codigo >= 400:
+        raise ErrorTarea(f"Las noticias respondieron {codigo}.")
+    titulos = []
+    for item in re.findall(r"(?is)<(?:item|entry)\b.*?</(?:item|entry)>", x)[:6]:
+        m = re.search(r"(?is)<title[^>]*>(.*?)</title>", item)
+        t = solo_texto(re.sub(r"(?s)<!\[CDATA\[(.*?)\]\]>", r"\1", m.group(1))) if m else ""
+        if t:
+            titulos.append("• " + t[:160])
+    if not titulos:
+        raise ErrorTarea("Esa dirección no tiene noticias en formato RSS.")
+    return {"ok": True, "texto": "\n".join(titulos), "avisar": True}
+
+
+def _web(d, memoria):
+    host = urllib.parse.urlsplit(d["url"]).hostname
+    try:
+        codigo, cuerpo = bajar(d["url"])
+        error = f"respondió con error {codigo}" if codigo >= 400 else ""
+    except (OSError, http.client.HTTPException) as e:
+        codigo, cuerpo, error = 0, "", f"no responde ({type(e).__name__})"
+    if d["modo"] == "caida":
+        antes, memoria["caida"] = memoria.get("caida", False), bool(error)
+        if error:
+            return {"ok": False, "texto": f"{host} {error}.", "avisar": not antes}
+        return {"ok": True, "texto": f"{host} volvió a andar." if antes else f"{host} anda bien.", "avisar": antes}
+    if error:
+        return {"ok": False, "texto": f"No pude mirar {host}: {error}.", "avisar": False}
+    texto = solo_texto(cuerpo)
+    if d["modo"] == "contiene":
+        esta = d["texto"].lower() in texto.lower()
+        antes, memoria["esta"] = memoria.get("esta", False), esta
+        return {"ok": True, "texto": f"«{d['texto']}» {'apareció' if esta else 'todavía no está'} en {host}.",
+                "avisar": esta and not antes}
+    huella = hashlib.sha256(texto.encode()).hexdigest()
+    antes, memoria["huella"] = memoria.get("huella"), huella
+    if not antes:
+        return {"ok": True, "texto": f"Empecé a mirar {host}. Te aviso cuando cambie.", "avisar": False}
+    return {"ok": True, "texto": f"{host} cambió." if antes != huella else f"{host} sigue igual.", "avisar": antes != huella}
+
+
+# ====================================================================== guardar y listar
+def publica(f):
+    return {"id": f["id"], "nombre": f["nombre"], "tipo": f["tipo"], "datos": json.loads(f["datos"]),
+            "cuando": json.loads(f["cuando"]), "zona": f["zona"], "activa": bool(f["activa"]), "proxima": f["proxima"],
+            "ultima": f["ultima"]}
+
+
+def listar(uid):
+    t, r = db.tareas, db.resultados
+    with db.motor.connect() as c:
+        filas = c.execute(db.select(t).where(t.c.usuario_id == uid).order_by(t.c.creado_en.desc())).mappings().all()
+        res = c.execute(db.select(r).where(r.c.usuario_id == uid).order_by(r.c.id.desc()).limit(60)).mappings().all()
+    return {"tareas": [publica(f) for f in filas], "resultados": [dict(x) for x in res], "maximo": MAX_TAREAS}
+
+
+def guardar(uid, d):
+    tipo = d.get("tipo")
+    if tipo not in TIPOS:
+        raise ErrorTarea("No conozco ese tipo de tarea.")
+    datos, cuando = leer_datos(tipo, d.get("datos")), leer_cuando(d.get("cuando"))
+    tz = str(d.get("zona") or "")[:60]
+    prox = proxima(cuando, tz)
+    if prox is None:
+        raise ErrorTarea("Esa fecha ya pasó.")
+    if cuando["tipo"] == "cada" and tipo == "web":
+        prox = time.time() + 5     # la primera mirada es enseguida
+    fila = {"nombre": re.sub(r"\s+", " ", str(d.get("nombre") or "")).strip()[:80] or "Tarea", "tipo": tipo,
+            "datos": json.dumps(datos, ensure_ascii=False), "cuando": json.dumps(cuando), "zona": tz, "activa": True,
+            "proxima": prox, "memoria": "{}"}
+    t = db.tareas
+    with db.motor.begin() as c:
+        if d.get("id"):
+            if not c.execute(db.update(t).where(t.c.id == int(d["id"]), t.c.usuario_id == uid).values(**fila)).rowcount:
+                raise ErrorTarea("Esa tarea ya no está.")
+        else:
+            if c.execute(db.select(db.func.count()).select_from(t).where(t.c.usuario_id == uid)).scalar() >= MAX_TAREAS:
+                raise ErrorTarea(f"Llegaste al máximo de {MAX_TAREAS} tareas. Borrá alguna para agregar otra.")
+            c.execute(db.insert(t).values(usuario_id=uid, creado_en=time.time(), **fila))
+
+
+def cambiar(uid, tid, que):
+    t, r = db.tareas, db.resultados
+    with db.motor.begin() as c:
+        f = c.execute(db.select(t).where(t.c.id == tid, t.c.usuario_id == uid)).mappings().first()
+        if not f:
+            raise ErrorTarea("Esa tarea ya no está.")
+        if que == "borrar":
+            c.execute(db.delete(r).where(r.c.tarea_id == tid))
+            c.execute(db.delete(t).where(t.c.id == tid))
+        elif que == "pausar":
+            c.execute(db.update(t).where(t.c.id == tid).values(activa=False, proxima=None))
+        elif que == "seguir":
+            prox = proxima(json.loads(f["cuando"]), f["zona"])
+            if prox is None:
+                raise ErrorTarea("Esa fecha ya pasó: editá la tarea y poné otra.")
+            c.execute(db.update(t).where(t.c.id == tid).values(activa=True, proxima=prox))
+        elif que == "leer":
+            c.execute(db.update(r).where(r.c.tarea_id == tid).values(leido=True))
+        elif que != "correr":
+            raise ErrorTarea("No conozco esa acción.")
+    return dict(f)
+
+
+def vencidas(ahora):
+    """Tareas a las que les llegó la hora. Primero se les pone la próxima fecha, así nunca corren dos veces."""
+    t = db.tareas
+    with db.motor.begin() as c:
+        filas = [dict(f) for f in c.execute(db.select(t).where(t.c.activa, t.c.proxima <= ahora).limit(50)).mappings()]
+        for f in filas:
+            prox = proxima(json.loads(f["cuando"]), f["zona"], ahora)
+            c.execute(db.update(t).where(t.c.id == f["id"]).values(proxima=prox, activa=prox is not None))
+    return filas
+
+
+def la_proxima():
+    with db.motor.connect() as c:
+        return c.execute(db.select(db.func.min(db.tareas.c.proxima)).where(db.tareas.c.activa)).scalar()
+
+
+def anotar(f, res, memoria=None, pendiente=False):
+    t, r = db.tareas, db.resultados
+    fila = {"tarea_id": f["id"], "usuario_id": f["usuario_id"], "nombre": f["nombre"], "ok": bool(res.get("ok")),
+            "texto": str(res.get("texto") or "")[:4000], "creado_en": time.time(), "leido": not res.get("avisar", True),
+            "pendiente": pendiente}
+    with db.motor.begin() as c:
+        rid = c.execute(db.insert(r).values(**fila)).inserted_primary_key[0]
+        valores = {"ultima": fila["creado_en"]}
+        if memoria is not None:
+            valores["memoria"] = json.dumps(memoria)
+        c.execute(db.update(t).where(t.c.id == f["id"]).values(**valores))
+        viejos = db.select(r.c.id).where(r.c.tarea_id == f["id"]).order_by(r.c.id.desc()).offset(30)
+        sobran = [x[0] for x in c.execute(viejos.limit(500))]
+        if sobran:
+            c.execute(db.delete(r).where(r.c.id.in_(sobran)))
+    return {"id": rid, **fila, "avisar": res.get("avisar", True)}
+
+
+def pendientes(uid):
+    t, r = db.tareas, db.resultados
+    with db.motor.connect() as c:
+        filas = c.execute(db.select(t, r.c.id.label("resultado_id")).join_from(r, t, r.c.tarea_id == t.c.id).where(
+            r.c.usuario_id == uid, r.c.pendiente).order_by(r.c.id)).mappings().all()
+    return [dict(f) for f in filas]
+
+
+def completar(rid, res):
+    r = db.resultados
+    with db.motor.begin() as c:
+        c.execute(db.update(r).where(r.c.id == rid).values(ok=bool(res.get("ok")), texto=str(res.get("texto") or "")[:4000],
+                                                          creado_en=time.time(), leido=False, pendiente=False))
+        return dict(c.execute(db.select(r).where(r.c.id == rid)).mappings().first())
+
+
+# ====================================================================== el reloj
+class Reloj:
+    """Duerme hasta que toque la próxima tarea. `hacer_ia(tarea)` y `avisar(tarea, resultado)` los da principal.py.
+
+    No pregunta a cada rato a propósito: la base (Neon) se apaga sola cuando nadie la usa y así alcanza el plan gratis.
+    Cuando alguien crea o cambia una tarea hay que llamar a `despertar()`."""
+
+    def __init__(self, hacer_ia, avisar):
+        self.hacer_ia, self.avisar = hacer_ia, avisar
+        self.turno = asyncio.Semaphore(4)
+        self.vivas = set()
+        self._cambio = asyncio.Event()
+
+    def despertar(self):
+        self._cambio.set()
+
+    async def girar(self):
+        while True:
+            self._cambio.clear()
+            try:
+                for f in await asyncio.to_thread(vencidas, time.time()):
+                    self.lanzar(f)
+                prox = await asyncio.to_thread(la_proxima)
+                espera = max(0.5, prox - time.time()) if prox else 6 * 3600
+            except Exception:
+                log.exception("Falló el reloj de tareas")
+                espera = 60
+            try:
+                await asyncio.wait_for(self._cambio.wait(), min(espera, 6 * 3600))
+            except asyncio.TimeoutError:
+                pass
+
+    def lanzar(self, f):
+        x = asyncio.create_task(self.una(f))
+        self.vivas.add(x)
+        x.add_done_callback(self.vivas.discard)
+
+    async def una(self, f):
+        async with self.turno:
+            memoria, pendiente = json.loads(f.get("memoria") or "{}"), False
+            try:
+                if f["tipo"] == "ia":
+                    res = await self.hacer_ia(f)
+                    pendiente = bool(res.pop("pendiente", False))
+                else:
+                    res = await asyncio.to_thread(correr, f["tipo"], json.loads(f["datos"]), memoria)
+            except ErrorTarea as e:
+                res = {"ok": False, "texto": str(e), "avisar": True}
+            except Exception as e:
+                log.warning("La tarea %s falló: %s", f["id"], e)
+                res = {"ok": False, "texto": "No pude hacerla esta vez. Vuelvo a probar en la próxima.", "avisar": True}
+            try:
+                r = await asyncio.to_thread(anotar, f, res, memoria, pendiente)
+                await self.avisar(f, r)
+            except Exception:
+                log.exception("No pude guardar el resultado de la tarea %s", f["id"])

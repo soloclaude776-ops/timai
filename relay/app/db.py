@@ -8,7 +8,7 @@ import os
 import time
 
 from sqlalchemy import (Boolean, Column, Float, Integer, MetaData, String, Table, Text, create_engine,
-                        delete, insert, select, update)
+                        delete, func, insert, select, update)
 
 def _cargar_env_local():
     """En la PC, `neon deploy` deja DATABASE_URL en .env.local: lo leemos si no vino por el entorno."""
@@ -125,6 +125,35 @@ avisos = Table(
     Column("creado_en", Float, nullable=False),
 )
 
+tareas = Table(
+    "tareas", meta,                              # tareas programadas de Timai Desktop (ver tareas.py)
+    Column("id", Integer, primary_key=True),
+    Column("usuario_id", Integer, nullable=False, index=True),
+    Column("nombre", String(80), nullable=False),
+    Column("tipo", String(20), nullable=False),
+    Column("datos", Text, nullable=False),
+    Column("cuando", Text, nullable=False),
+    Column("zona", String(60)),
+    Column("activa", Boolean, nullable=False, default=True),
+    Column("proxima", Float, index=True),
+    Column("ultima", Float),
+    Column("memoria", Text),                     # lo que recuerda entre una vez y otra (ej. si la web estaba caída)
+    Column("creado_en", Float, nullable=False),
+)
+
+resultados = Table(
+    "tareas_resultados", meta,
+    Column("id", Integer, primary_key=True),
+    Column("tarea_id", Integer, nullable=False, index=True),
+    Column("usuario_id", Integer, nullable=False, index=True),
+    Column("nombre", String(80)),
+    Column("ok", Boolean, nullable=False, default=True),
+    Column("texto", Text),
+    Column("leido", Boolean, nullable=False, default=False),
+    Column("pendiente", Boolean, nullable=False, default=False),   # espera a que se prenda la PC del usuario
+    Column("creado_en", Float, nullable=False),
+)
+
 ajustes = Table(
     "ajustes", meta,
     Column("clave", String(100), primary_key=True),
@@ -171,5 +200,5 @@ def ahora():
     return time.time()
 
 
-__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "crear_tablas", "ajuste",
+__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "func", "crear_tablas", "ajuste",
            "todos_los_ajustes", "guardar_ajuste", "ahora", "select", "insert", "update", "delete"]

@@ -45,6 +45,10 @@ const Voz = (() => {
 
   function paraVoz(texto) {
     let t = (texto || "")
+      .replace(/```[\s\S]*?(```|$)/g, " Te dejé el código en la pantalla. ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/^#{1,6}\s+|[*`|]|^[-:| ]+$/gm, "")
       .replace(/^PIEZA_EN_CAMA: |^FILAMENTO: /, "")
       .replace(/[«»"]/g, "")
       .replace(/(\d+)\s*°C?/g, "$1 grados")

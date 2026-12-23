@@ -731,19 +731,22 @@ def ecosistema():
 # ---------------------------------------------------------------- Timai Desktop
 def desktop():
     cuerpo = portada_producto(
-        "Timai Desktop", "Timai, arriba de tu pantalla.",
-        "Una paleta de vidrio con la carita de Timai que flota sobre tus ventanas. Pasale el mouse y se abre; "
-        "escribile o hablale y te contesta. Es la misma app que usás con Timai Print, y el centro que conecta a todos tus Timai.",
+        "Timai Desktop", "Chat, código, diseño y tareas. Todo en Timai.",
+        "Charlá con la IA que elijas, armá programas viendo cada cambio, diseñá afiches y logos, y dejá tareas que se hacen "
+        "solas aunque la PC esté apagada. Y con la paleta flotante lo tenés arriba de cualquier ventana.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
         f'<div class="acciones"><a class="boton principal" href="/cuenta">Crear mi cuenta</a><a class="boton" href="/print">Usalo con tu impresora →</a></div>')
     cuerpo += f"""
   <section class="seccion">
     <h2 class="titulo">Lo que hace</h2>
     {funciones([
-        ("Siempre a mano", "Vive arriba de todo, chiquita, y se abre sola cuando le pasás el mouse. Ctrl + Alt + T la abre desde cualquier lado."),
-        ("Se adapta a tu fondo", "El vidrio toma los tonos de lo que hay detrás, así no molesta sobre ninguna ventana."),
-        ("Le hablás", "Con un micrófono o auriculares le pedís cosas en voz alta y te contesta hablando."),
-        ("Cerebro intercambiable", "Funciona con órdenes fijas, con el modelo propio de Timai en tu PC o con un servicio de IA externo que vos activás."),
+        ("Chat", "Preguntale lo que quieras, sumá fotos o archivos y probá ahí mismo las páginas y juegos que te arma. Se acuerda de lo que le pedís que recuerde."),
+        ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás."),
+        ("Diseño", "Pedí un afiche, un logo o una portada, o empezá de una plantilla. Después movés y cambiás todo a mano y lo bajás en PNG o SVG."),
+        ("Tareas programadas", "El clima cada mañana, avisarte si se cae tu página, noticias o un recordatorio. Corren en nuestro servidor y te avisan al celular."),
+        ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
+        ("Elegís la IA", "Google Gemini o Groq con una clave gratis, un modelo en tu propia PC, o solo órdenes fijas sin IA."),
+        ("Siempre a mano", "La paleta de vidrio vive arriba de tus ventanas. Ctrl + Alt + T la abre desde cualquier programa, y también le podés hablar."),
         ("Centro de tus Timai", "Desde acá se conectan Timai Print, Timai Tech, Timai Glasses y los complementos."),
         ("Tu cuenta en todos lados", "Entrás una vez con tu email y queda guardado. La misma cuenta sirve en el celular."),
     ])}
@@ -772,9 +775,10 @@ def desktop():
   </section>
 
 {bloque_privacidad("desktop", [
-    "Las conversaciones quedan guardadas en tu PC, no en nuestros servidores.",
+    "Las charlas, los proyectos y los diseños quedan guardados en tu PC, no en nuestros servidores.",
     "Las claves y códigos que cargás se guardan cifrados con la protección de Windows.",
-    "Si activás la IA externa, solo se manda el texto o el audio de lo que le pedís, en ese momento.",
+    "Si conectás una IA externa, recibe lo que le escribís y los archivos o fotos que le sumás, en ese momento.",
+    "Las tareas programadas sí se guardan en nuestro servidor, porque corren ahí. Las borrás cuando quieras.",
     "Con el modelo propio, todo se procesa en tu PC.",
 ])}
 
@@ -782,11 +786,11 @@ def desktop():
     <h2 class="titulo">Preguntas</h2>
     {preguntas([
         ("¿Está disponible?", "Sí, en beta. Por ahora la instalamos junto con vos mientras terminamos la firma digital del instalador para Windows."),
-        ("¿Funciona sin internet?", "Con el modelo propio de Timai sí. La cuenta, el celular y la IA externa necesitan internet."),
+        ("¿Funciona sin internet?", "Las órdenes fijas, tus proyectos y Diseño sí. La cuenta, las tareas y la IA externa necesitan internet."),
         ("¿Me cambia algo en la PC?", "No. Se instala en tu usuario, sin permisos de administrador, y se desinstala desde la configuración de Windows."),
     ])}
   </section>"""
-    pagina("desktop", "Timai Desktop — Timai arriba de tu pantalla", "Timai Desktop: asistente flotante para Windows, con voz y la carita de Timai.", cuerpo, "desktop", "img/desktop.webp")
+    pagina("desktop", "Timai Desktop — chat, código, diseño y tareas", "Timai Desktop: chat con IA, código, diseño y tareas programadas en una app para Windows.", cuerpo, "desktop", "img/desktop.webp")
 
 
 # ---------------------------------------------------------------- Timai Print
@@ -887,7 +891,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 1 de diciembre de 2026 (versión 3)</p>
+    <p class="nota">Última actualización: 23 de diciembre de 2026 (versión 4)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -910,6 +914,8 @@ def privacidad():
       nos visitan), el tipo de equipo y navegador, el tamaño de pantalla, la campaña que te trajo y la fecha y hora. No guardamos tu
       dirección IP ni tu nombre, y no cruzamos estos datos con tu cuenta.</li>
       <li><b>Lista de espera:</b> los productos en desarrollo que marcaste con «Avisame cuando salga».</li>
+      <li><b>Tareas programadas:</b> si las usás, qué tiene que hacer cada una (por ejemplo, la ciudad, la página o el pedido), cuándo, tu zona horaria y sus últimos resultados. Se guardan en nuestro servidor porque corren ahí, y se borran cuando borrás la tarea.</li>
+      <li><b>Respuestas que reportás:</b> si marcás que una respuesta de la IA está mal, el motivo que elegís y ese texto.</li>
       <li><b>Ideas que nos mandás</b> desde el buzón de ideas: el tema, el texto, y tu nombre y email solo si los ponés.</li>
     </ul>
     <p>No vendemos tus datos ni los usamos para publicidad. La analítica de la web es propia: no se comparte con Google, Meta ni otras redes.</p>
@@ -931,10 +937,11 @@ def privacidad():
     <p>Usamos estos proveedores, que tratan datos solo para prestarnos el servicio:</p>
     <ul>
       <li><b>Render</b> (Estados Unidos): aloja este sitio web.</li>
-      <li><b>Hostinger</b> (Estados Unidos): aloja el servidor que conecta tu PC con tu celular.</li>
+      <li><b>Hostinger</b>: aloja el servidor que conecta tu PC con tu celular y corre tus tareas programadas.</li>
       <li><b>Neon</b> (Estados Unidos): guarda la base de datos de cuentas.</li>
       <li><b>Google, Apple y Mozilla</b>: entregan las notificaciones a tu celular o navegador.</li>
-      <li><b>Groq</b> (Estados Unidos), solo si activás la voz o la IA externa: recibe el audio o el texto de tu pedido para contestarlo.</li>
+      <li><b>La IA que conectes vos</b> en Timai Desktop, con tu propia clave: <b>Google Gemini</b> o <b>Groq</b> (Estados Unidos), u otro servicio que elijas. Recibe directo desde tu PC lo que le escribís o decís y los archivos o fotos que sumás, para contestarte. Se rige por las condiciones de ese servicio; en los planes gratis, algunos usan lo que les mandás para mejorar sus modelos, así que no le pases datos delicados.</li>
+      <li><b>Open-Meteo</b>: recibe el nombre de la ciudad cuando pedís el clima.</li>
       <li><b>Google Fonts y Google Hosted Libraries</b>: sirven las tipografías y el visor de modelos 3D de este sitio, y reciben tu dirección IP al cargarlos.</li>
     </ul>
     <p>Algunos de estos proveedores están fuera de Uruguay. Los elegimos porque ofrecen garantías adecuadas de protección de datos.</p>
@@ -980,11 +987,14 @@ def privacidad():
 
     <h2 id="desktop">4. Timai Desktop</h2>
     <ul>
-      <li>Funciona en tu PC. Las conversaciones, la configuración y el historial quedan en tu PC.</li>
+      <li>Funciona en tu PC. Las charlas, los proyectos, los diseños, la memoria y la configuración quedan en tu PC.</li>
       <li>Las claves que cargás (por ejemplo, la del servicio de voz) se guardan cifradas con la protección de Windows y no se mandan a nuestros servidores.</li>
-      <li>Si activás la voz o la IA externa, se manda a Groq el audio o el texto de cada pedido, en el momento.</li>
+      <li>Si conectás una IA externa (Google Gemini, Groq u otra), tu PC le manda en el momento lo que le pedís, la parte de la charla que hace falta para entenderlo, lo que guardaste en Memoria y los archivos o fotos que sumaste. En Proyectos y Código, también los archivos de la carpeta que elegiste. No pasa por nuestros servidores.</li>
+      <li>Las respuestas las escribe una inteligencia artificial y pueden tener errores. Podés reportar cualquiera con la banderita que aparece debajo.</li>
+      <li>Ningún archivo tuyo cambia sin que aceptes el cambio. Si sumaste archivos a la charla, Timai también te pide permiso antes de abrir programas o páginas.</li>
+      <li>Las tareas programadas se guardan y corren en nuestro servidor. Para vigilar una página o leer noticias, el servidor entra a la dirección que pusiste.</li>
       <li>Con el modelo propio de Timai, todo se procesa en tu PC.</li>
-      <li>Se conecta a nuestro servidor solo para tu cuenta y para hablar con tu celular y tus otros Timai.</li>
+      <li>Se conecta a nuestro servidor solo para tu cuenta, tus tareas programadas y para hablar con tu celular y tus otros Timai.</li>
     </ul>
 
     <h2 id="print">5. Timai Print</h2>

@@ -16,6 +16,7 @@ from . import VERSION, groq
 from .impresora import descubrir
 from .impresora.bambu import serie_desde_certificado
 from .relay_cliente import ErrorRelay
+from .rutas import crear_rutas
 
 log = logging.getLogger("timai.servidor")
 WEB = Path(__file__).parent / "web"
@@ -33,9 +34,20 @@ def crear_app(nucleo):
 
     @app.middleware("http")
     async def _solo_local(req: Request, seguir):
-        if not _es_local(req.headers):
+        ruta = req.url.path
+        if ruta.startswith("/vista/"):   # vista previa aislada: sus pedidos llegan con origen «null» (ver rutas.py)
+            if req.headers.get("host", "").split(":")[0] not in ("127.0.0.1", "localhost") or req.method != "GET":
+                return JSONResponse({"error": "Pedido no permitido."}, 403)
+            return await seguir(req)
+        ajeno = req.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
+        abre_ventana = ruta == "/" and req.headers.get("sec-fetch-mode") == "navigate"
+        if not _es_local(req.headers) or (ajeno and not abre_ventana):
             return JSONResponse({"error": "Pedido no permitido."}, 403)
-        return await seguir(req)
+        resp = await seguir(req)
+        resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        if not ruta.startswith("/api/"):
+            resp.headers.setdefault("Cache-Control", "no-cache")   # al actualizar la app no queda la ventana vieja
+        return resp
     estado_loop = {"loop": None}
 
     # ------------------------------------------------------------- eventos → websockets
@@ -70,7 +82,13 @@ def crear_app(nucleo):
             "bloqueo": nucleo.bloqueo(),
             "recordatorios": nucleo.asistente.publica(),
             "hay_impresora": nucleo.hay_impresora(),
+            "ia": estado_ia(),
+            "funciones": nucleo.relay.funciones(),
         }
+
+    def estado_ia():
+        p, elegida = nucleo.proveedor(), nucleo.config.get("cerebro").get("tipo", "comandos")
+        return {"lista": bool(p), "nombre": p.etiqueta if p else "Sin IA", "tipo": elegida, "imagenes": bool(p and p.imagenes)}
 
     @app.websocket("/ws")
     async def ws(w: WebSocket):
@@ -113,10 +131,14 @@ def crear_app(nucleo):
         g = cambios.get("groq")
         if g is not None and not g.get("clave"):
             g.pop("clave", None)  # vacío = no cambiar
+        otra = cambios.get("ia")
+        for clave in ("gemini_clave", "otra_clave"):
+            if otra is not None and not otra.get(clave):
+                otra.pop(clave, None)
         nucleo.config.actualizar(cambios)
         if imp is not None:
             nucleo.aplicar_impresora()
-        if "cerebro" in cambios or g:
+        if "cerebro" in cambios or g or otra:
             nucleo.aplicar_cerebro()
         if "plugins" in cambios:
             await run_in_threadpool(nucleo.aplicar_plugins)
@@ -236,5 +258,6 @@ def crear_app(nucleo):
         threading.Thread(target=cerrar, daemon=True).start()
         return {"ok": True}
 
+    app.include_router(crear_rutas(nucleo))
     app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
     return app

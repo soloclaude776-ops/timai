@@ -22,7 +22,7 @@ RELAY_OFICIAL = "https://timai.187-4-210-106.sslip.io"
 RELAY_VIEJOS = {"https://timai-print.onrender.com"}
 
 # Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
-SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token")]
+SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token"), ("ia", "gemini_clave"), ("ia", "otra_clave")]
 
 POR_DEFECTO = {
     "puerto_local": 8765,
@@ -36,7 +36,8 @@ POR_DEFECTO = {
     },
     "cerebro": {
         # "comandos": órdenes fijas, sin IA.  "timai": tu modelo propio (servidor tipo Ollama).
-        # "groq": IA en la nube de Groq (necesita clave en groq.clave).
+        # "groq" y "gemini": IA en la nube con clave gratis del usuario. "otra": servidor compatible (Ollama…).
+        # "nube": la IA de Timai incluida con la cuenta (cuando el servidor la tenga conectada). Ver ia.py.
         "tipo": "comandos",
         "url": "http://127.0.0.1:11435",
         "modelo": "timai",
@@ -46,6 +47,13 @@ POR_DEFECTO = {
         "clave": "",  # en disco va cifrada
         "modelo_chat": "openai/gpt-oss-120b",
         "modelo_voz": "whisper-large-v3-turbo",
+    },
+    "ia": {
+        "gemini_clave": "",   # en disco va cifrada
+        "gemini_modelo": "",  # vacío = el Flash más nuevo que haya
+        "otra_url": "",
+        "otra_clave": "",     # en disco va cifrada
+        "otra_modelo": "",
     },
     "voz": {
         # "navegador": reconocimiento de voz de Edge (gratis, sin clave). "groq": Whisper de Groq.
@@ -165,4 +173,6 @@ class Config:
         d["impresora"]["tiene_codigo"] = bool(d["impresora"].pop("codigo_acceso", ""))
         d["relay"]["tiene_token"] = bool(d["relay"].pop("token", ""))
         d["groq"]["tiene_clave"] = bool(d["groq"].pop("clave", ""))
+        d["ia"]["tiene_gemini"] = bool(d["ia"].pop("gemini_clave", ""))
+        d["ia"]["tiene_otra"] = bool(d["ia"].pop("otra_clave", ""))
         return d

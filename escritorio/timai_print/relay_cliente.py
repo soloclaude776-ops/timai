@@ -59,6 +59,7 @@ class ClienteRelay:
         self._activo = False
         self._ultimo_estado = 0
         self._estado_pendiente = False
+        self._funciones = ({}, 0.0)
         nucleo.eventos.suscribir(self._al_evento, ["estado", "impresion_fin", "pregunta_retiro", "aviso",
                                                    "firmware_nuevo", "impresion_inicio"])
 
@@ -86,6 +87,53 @@ class ClienteRelay:
         cfg = self.nucleo.config.get("relay")
         return {"url": self.url or cfg.get("url", ""), "email": cfg.get("email", ""), "vinculado": bool(cfg.get("token")),
                 "conectado": self.conectado, "detalle": self.detalle, "cuenta": self.cuenta}
+
+    # ------------------------------------------------------------------ pedidos al servidor con la cuenta de esta PC
+    def abrir(self, ruta, cuerpo=None, metodo=None, timeout=90):
+        base = servidor_vigente() if self.url in ("", RELAY_OFICIAL) else self.url
+        datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        req = urllib.request.Request(base + ruta, data=datos, method=metodo or ("POST" if datos is not None else "GET"),
+                                     headers={"Authorization": f"Bearer {self.token}", "User-Agent": "TimaiPrint",
+                                              "Content-Type": "application/json"})
+        return urllib.request.urlopen(req, timeout=timeout)
+
+    def pedir(self, ruta, cuerpo=None, metodo=None):
+        """Como abrir(), pero devuelve el JSON y convierte los errores en ErrorRelay."""
+        if not self.token:
+            raise ErrorRelay("Iniciá sesión con tu cuenta de Timai para usar esto.")
+        try:
+            with self.abrir(ruta, cuerpo, metodo, 45) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                detalle = json.loads(e.read()).get("detail")
+            except Exception:
+                detalle = None
+            raise ErrorRelay(detalle if isinstance(detalle, str) else f"El servidor respondió {e.code}.")
+        except (OSError, ValueError) as e:
+            raise ErrorRelay(f"No llego al servidor de Timai ({getattr(e, 'reason', e)}). ¿Hay internet?")
+
+    def funciones(self, refrescar=False):
+        """Qué partes del laboratorio ya están conectadas en el servidor. Se guarda 5 minutos y, salvo que se pida
+        `refrescar`, se actualiza de fondo: nunca frena a la ventana esperando internet."""
+        if self.token and (refrescar or time.time() > self._funciones[1]):
+            self._funciones = (self._funciones[0], time.time() + 300)
+            if refrescar:
+                self._leer_funciones()
+            else:
+                threading.Thread(target=self._leer_funciones, daemon=True, name="funciones").start()
+        return self._funciones[0]
+
+    def _leer_funciones(self):
+        try:
+            nuevas = self.pedir("/api/funciones")
+        except ErrorRelay as e:
+            log.info("Sin lista de funciones: %s", e)
+            return
+        cambio = nuevas != self._funciones[0]
+        self._funciones = (nuevas, time.time() + 300)
+        if cambio:
+            self.nucleo.eventos.publicar("funciones", nuevas)
 
     def _publicar(self):
         self.nucleo.eventos.publicar("cuenta", self.resumen())
@@ -181,7 +229,7 @@ class ClienteRelay:
                                               open_timeout=60) as ws:
                     self._ws = ws
                     self.conectado = True
-                    self.detalle = "Conectado: tu celular puede ver la impresora"
+                    self.detalle = "Conectado con tu celular"
                     espera = 2
                     self._publicar()
                     await self._mandar_estado()
@@ -219,6 +267,12 @@ class ClienteRelay:
             asyncio.ensure_future(self._comando(m))
         elif t == "archivo":
             asyncio.ensure_future(self._archivo(m))
+        elif t == "tarea":           # una tarea programada terminó en el servidor
+            r = m.get("resultado") or {}
+            self.nucleo.eventos.publicar("tarea", r)
+            if r.get("avisar", True):
+                self.nucleo.eventos.aviso(f"{r.get('nombre', 'Tarea')}: {r.get('texto', '')}"[:400],
+                                          "ok" if r.get("ok", True) else "alerta")
         elif t == "camara":
             self.camara_activa = bool(m.get("activa"))
         elif t == "error":

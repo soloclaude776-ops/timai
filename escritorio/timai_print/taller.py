@@ -1,0 +1,286 @@
+"""Taller de código: leer y cambiar los archivos de la carpeta de un proyecto.
+
+Reglas: nunca se sale de la carpeta del proyecto, la IA solo PROPONE cambios (los acepta el usuario), antes de
+pisar un archivo se guarda la versión anterior y lo que se borra va a la Papelera. No ejecuta programas.
+"""
+
+import ctypes
+import ctypes.wintypes
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from .asistente import Asistente
+
+IGNORAR = {"node_modules", "__pycache__", ".git", ".venv", "venv", ".idea", ".vscode", "dist", "build", ".next",
+           "$RECYCLE.BIN", "System Volume Information"}
+MAX_TEXTO = 400_000
+MAX_ARCHIVOS = 600
+RESERVADOS = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.I)
+
+
+class ErrorTaller(Exception):
+    pass
+
+
+def carpeta_base():
+    """Donde se crean los proyectos nuevos: Documentos\\Timai."""
+    return Asistente._carpeta("Documents") / "Timai"
+
+
+def crear_carpeta(nombre):
+    limpio = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", nombre)
+    limpio = re.sub(r"\s+", " ", limpio).strip(" .")[:60] or "Proyecto"
+    if RESERVADOS.match(limpio):
+        limpio += " 1"
+    base, destino, n = carpeta_base(), None, 1
+    while destino is None or destino.exists():
+        destino = base / (limpio if n == 1 else f"{limpio} {n}")
+        n += 1
+    destino.mkdir(parents=True)
+    return str(destino)
+
+
+def validar_carpeta(ruta):
+    """Una carpeta elegida por el usuario: que exista y que no sea medio disco."""
+    p = Path(ruta)
+    if not p.is_absolute() or not p.is_dir():
+        raise ErrorTaller("Esa carpeta no existe.")
+    p = p.resolve()
+    prohibidas = {Path.home().resolve(), Path(p.anchor)}
+    for v in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA"):
+        if os.environ.get(v):
+            prohibidas.add(Path(os.environ[v]).resolve())
+    sistema = Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()
+    if p in prohibidas or p == sistema or sistema in p.parents:
+        raise ErrorTaller("Elegí una carpeta más chica: esa tiene cosas del sistema o de toda tu PC.")
+    return str(p)
+
+
+class Taller:
+    def __init__(self, almacen):
+        self.almacen = almacen
+
+    def _base(self, pid):
+        p = self.almacen.proyecto(pid)
+        if not p:
+            raise ErrorTaller("Ese proyecto no existe.")
+        if not p["carpeta"] or not Path(p["carpeta"]).is_dir():
+            raise ErrorTaller("La carpeta de este proyecto no está. Elegí otra en los ajustes del proyecto.")
+        return Path(p["carpeta"]).resolve()
+
+    def ruta(self, pid, ruta, escribir=False):
+        base = self._base(pid)
+        partes = [x for x in str(ruta or "").replace("\\", "/").split("/") if x not in ("", ".")]
+        if not partes or any(x == ".." or ":" in x or RESERVADOS.match(x) or re.search(r'[<>"|?*\x00-\x1f]', x)
+                             or x != x.rstrip(" .") for x in partes):
+            raise ErrorTaller("Ese nombre de archivo no se puede usar.")
+        if escribir and partes[0].lower() == ".git":
+            raise ErrorTaller("La carpeta .git no se toca desde acá.")
+        p = (base / "/".join(partes)).resolve()
+        if base not in p.parents:  # accesos directos o enlaces que apuntan afuera
+            raise ErrorTaller("Ese archivo está fuera de la carpeta del proyecto.")
+        return p
+
+    # ---------------------------------------------------------------- leer
+    def arbol(self, pid):
+        base, salida = self._base(pid), []
+        for raiz, dirs, archivos in os.walk(base):
+            dirs[:] = sorted((d for d in dirs if d not in IGNORAR), key=str.lower)
+            rel = Path(raiz).relative_to(base).as_posix()
+            prefijo = "" if rel == "." else rel + "/"
+            salida += [{"ruta": prefijo + d, "carpeta": True} for d in dirs]
+            for a in sorted(archivos, key=str.lower):
+                try:
+                    tam = os.path.getsize(os.path.join(raiz, a))
+                except OSError:
+                    continue
+                salida.append({"ruta": prefijo + a, "carpeta": False, "tam": tam})
+            if len(salida) >= MAX_ARCHIVOS:
+                return salida[:MAX_ARCHIVOS], True
+        return salida, False
+
+    def leer(self, pid, ruta):
+        p = self.ruta(pid, ruta)
+        if not p.is_file():
+            raise ErrorTaller(f"«{ruta}» no existe.")
+        if p.stat().st_size > MAX_TEXTO:
+            raise ErrorTaller("Ese archivo es muy grande para abrirlo acá.")
+        datos = p.read_bytes()
+        if b"\0" in datos[:4000]:
+            raise ErrorTaller("Ese archivo no es de texto.")
+        try:
+            return datos.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return datos.decode("cp1252", "replace")
+
+    def _leer_o_nada(self, pid, ruta):
+        return self.leer(pid, ruta) if self.ruta(pid, ruta).is_file() else None
+
+    # ---------------------------------------------------------------- escribir
+    def guardar(self, pid, ruta, contenido, esperado=None, nuevo=False):
+        """`esperado`: lo que había cuando se propuso el cambio. Si el archivo cambió desde entonces, no lo pisa."""
+        p = self.ruta(pid, ruta, escribir=True)
+        if len(contenido) > MAX_TEXTO:
+            raise ErrorTaller("El archivo es demasiado grande.")
+        if nuevo and p.exists():
+            raise ErrorTaller(f"Ya existe «{ruta}».")
+        anterior = self._leer_o_nada(pid, ruta)
+        if esperado is not None and _saltos(anterior or "") != _saltos(esperado):
+            raise ErrorTaller(f"«{ruta}» cambió desde que se propuso esto. Pedilo de nuevo para no pisar tus cambios.")
+        if anterior is not None and _saltos(anterior) == _saltos(contenido):
+            return
+        crlf = anterior is not None and b"\r\n" in p.read_bytes()
+        self.almacen.guardar_version(pid, self._rel(pid, p), anterior)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        texto = _saltos(contenido)
+        temporal = p.with_name(p.name + ".timai-tmp")
+        temporal.write_bytes((texto.replace("\n", "\r\n") if crlf else texto).encode("utf-8"))
+        os.replace(temporal, p)
+        self.almacen.tocar_proyecto(pid)
+
+    def _rel(self, pid, p):
+        return p.relative_to(self._base(pid)).as_posix()
+
+    def deshacer(self, pid, ruta):
+        p = self.ruta(pid, ruta, escribir=True)
+        v = self.almacen.sacar_version(pid, self._rel(pid, p))
+        if not v:
+            raise ErrorTaller("No hay una versión anterior guardada de ese archivo.")
+        if v["contenido"] is None:
+            if p.exists():
+                a_la_papelera(p)
+            return None
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(v["contenido"].encode("utf-8"))
+        return v["contenido"]
+
+    def crear_carpeta(self, pid, ruta):
+        self.ruta(pid, ruta, escribir=True).mkdir(parents=True, exist_ok=True)
+
+    def renombrar(self, pid, ruta, nueva):
+        a, b = self.ruta(pid, ruta, escribir=True), self.ruta(pid, nueva, escribir=True)
+        if not a.exists():
+            raise ErrorTaller(f"«{ruta}» no existe.")
+        if b.exists():
+            raise ErrorTaller(f"Ya existe «{nueva}».")
+        b.parent.mkdir(parents=True, exist_ok=True)
+        a.rename(b)
+
+    def borrar(self, pid, ruta):
+        p = self.ruta(pid, ruta, escribir=True)
+        if not p.exists():
+            raise ErrorTaller(f"«{ruta}» no existe.")
+        a_la_papelera(p)
+
+    def mostrar(self, pid):
+        subprocess.Popen(["explorer.exe", str(self._base(pid))])
+
+    # ---------------------------------------------------------------- contexto para la IA
+    def contexto(self, pid, abierto="", pedido="", tope=8000):
+        """Lista de archivos + contenido de los más útiles, sin pasarse de `tope` letras."""
+        arbol, cortado = self.arbol(pid)
+        archivos = [a for a in arbol if not a["carpeta"]]
+        lista = "\n".join(a["ruta"] for a in archivos[:150]) or "(la carpeta está vacía)"
+        if cortado or len(archivos) > 150:
+            lista += "\n(hay más archivos)"
+        texto, usados = f"Archivos del proyecto:\n{lista[:tope // 4]}\n", []
+
+        def puntaje(a):
+            nombre = a["ruta"].rsplit("/", 1)[-1].lower()
+            return (a["ruta"] != abierto, nombre not in pedido.lower(),
+                    nombre not in ("index.html", "app.js", "main.py", "readme.md", "style.css", "estilo.css"), a["tam"])
+        for a in sorted(archivos, key=puntaje):
+            if a["tam"] > MAX_TEXTO:
+                continue
+            libre = tope - len(texto)
+            if a["tam"] + 80 > libre and a["ruta"] != abierto:
+                continue
+            try:
+                c = _saltos(self.leer(pid, a["ruta"]))
+            except (ErrorTaller, OSError):
+                continue
+            if len(c) + 80 > libre:
+                if a["ruta"] != abierto or libre < 500:
+                    continue
+                c = c[:libre - 200] + "\n(…el archivo sigue; no lo ves completo: usá <cambio> para tocar solo una parte…)"
+            texto += f'\n<archivo ruta="{a["ruta"]}">\n{c}\n</archivo>\n'
+            usados.append(a["ruta"])
+        return texto, usados
+
+    def proponer(self, pid, respuesta):
+        """Convierte la respuesta de la IA en cambios para revisar: [{ruta, antes, despues, nuevo}], y el texto suelto."""
+        texto, archivos, parches = separar(respuesta)
+        cambios, problemas = {}, []
+        for ruta, contenido in archivos:
+            try:
+                antes = self._leer_o_nada(pid, ruta)
+                rel = self._rel(pid, self.ruta(pid, ruta, escribir=True))
+                cambios[rel] = {"ruta": rel, "antes": _saltos(antes or ""), "despues": contenido, "nuevo": antes is None}
+            except ErrorTaller as e:
+                problemas.append(f"{ruta}: {e}")
+        for ruta, busca, pone in parches:
+            try:
+                rel = self._rel(pid, self.ruta(pid, ruta, escribir=True))
+                if rel not in cambios:
+                    antes = _saltos(self.leer(pid, rel))
+                    cambios[rel] = {"ruta": rel, "antes": antes, "despues": antes, "nuevo": False}
+                actual = cambios[rel]["despues"]
+                if not busca or actual.count(busca) != 1:
+                    raise ErrorTaller("no encontré la parte exacta para cambiar; pedíselo de nuevo.")
+                cambios[rel]["despues"] = actual.replace(busca, pone)
+            except ErrorTaller as e:
+                problemas.append(f"{ruta}: {e}")
+        return texto, [c for c in cambios.values() if c["antes"] != c["despues"] or c["nuevo"]], problemas
+
+
+def _saltos(t):
+    return t.replace("\r\n", "\n").replace("\r", "\n")
+
+
+_ARCHIVO = re.compile(r'<archivo\s+ruta="([^"\n]+)"\s*>\n?(.*?)\n?</archivo>', re.S)
+_CAMBIO = re.compile(r'<cambio\s+ruta="([^"\n]+)"\s*>\s*<buscar>\n?(.*?)\n?</buscar>\s*<poner>\n?(.*?)\n?</poner>\s*</cambio>', re.S)
+
+
+def _sin_cercas(c):
+    """Algunos modelos envuelven el contenido en ```html … ```."""
+    m = re.fullmatch(r"\s*```[\w+-]*\n(.*?)\n?```\s*", c, re.S)
+    return m.group(1) if m else c
+
+
+def separar(respuesta):
+    r = _saltos(respuesta)
+    parches = [(a.strip(), b, c) for a, b, c in _CAMBIO.findall(r)]
+    sin = _CAMBIO.sub("", r)
+    archivos = [(a.strip(), _sin_cercas(b).rstrip("\n") + "\n") for a, b in _ARCHIVO.findall(sin)]
+    texto = _ARCHIVO.sub("", sin)
+    if re.search(r"<(archivo|cambio)\s+ruta=", texto):  # se cortó por largo: no proponer un archivo a medias
+        texto = re.split(r"<(?:archivo|cambio)\s+ruta=", texto)[0] + "\n\n(La respuesta se cortó por larga. Pedime que siga con lo que falta.)"
+    texto = re.sub(r"```[\w+-]*\s*```", "", texto)
+    return re.sub(r"\n{3,}", "\n\n", texto).strip(), archivos, parches
+
+
+# ---------------------------------------------------------------- Windows
+class _SHFILEOPSTRUCTW(ctypes.Structure):
+    _fields_ = [("hwnd", ctypes.wintypes.HWND), ("wFunc", ctypes.wintypes.UINT), ("pFrom", ctypes.wintypes.LPCWSTR),
+                ("pTo", ctypes.wintypes.LPCWSTR), ("fFlags", ctypes.wintypes.WORD), ("fAnyOperationsAborted", ctypes.wintypes.BOOL),
+                ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.wintypes.LPCWSTR)]
+
+
+def a_la_papelera(p: Path):
+    # FO_DELETE con ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI | WANTNUKEWARNING: si no entra en la Papelera, no borra.
+    op = _SHFILEOPSTRUCTW(None, 3, str(p) + "\0", None, 0x40 | 0x10 | 0x4 | 0x400 | 0x4000, False, None, None)
+    if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) or op.fAnyOperationsAborted or p.exists():
+        raise ErrorTaller("Windows no me dejó mandarlo a la Papelera. ¿Está abierto en otro programa?")
+
+
+def elegir_carpeta():
+    """Ventana de Windows para elegir una carpeta. Devuelve la ruta o «» si se canceló."""
+    ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; "
+          "$f=New-Object Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false;Opacity=0;StartPosition='CenterScreen'}; $f.Show(); $f.Activate(); "
+          "$d=New-Object Windows.Forms.FolderBrowserDialog; $d.Description='Elegí la carpeta del proyecto'; "
+          "if($d.ShowDialog($f) -eq 'OK'){[Console]::Write($d.SelectedPath)}; $f.Close()")
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", ps], capture_output=True,
+                       timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return r.stdout.decode("utf-8", "replace").lstrip("\ufeff").strip()

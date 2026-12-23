@@ -36,6 +36,24 @@ SISTEMA = (
 )
 
 
+def resumen_impresora(contexto):
+    """El estado de la impresora en una frase, para que la IA no invente."""
+    e = contexto.get("estado") or {}
+    if not contexto.get("hay_impresora", True):
+        return " El usuario no tiene ninguna impresora configurada."
+    if not e.get("conectada"):
+        resumen = " La impresora no está conectada ahora."
+    elif e.get("estado") in ("RUNNING", "PREPARE", "PAUSE"):
+        resumen = (f" Estado actual: {e.get('estado_texto')}, {e.get('progreso')}%, archivo «{e.get('archivo')}», "
+                   f"capa {e.get('capa')}/{e.get('capas_total')}, faltan {e.get('minutos_restantes')} min, "
+                   f"boquilla {round(e.get('boquilla') or 0)}°, cama {round(e.get('cama') or 0)}°.")
+    else:
+        resumen = (f" Estado actual: {e.get('estado_texto')} (no está imprimiendo), boquilla "
+                   f"{round(e.get('boquilla') or 0)}°, cama {round(e.get('cama') or 0)}°.")
+    cargados = [f"{b['tipo']} {b['color'] or ''} en {b['nombre']}" for b in e.get("ams") or [] if not b.get("vacia")]
+    return resumen + (" Filamentos cargados: " + "; ".join(cargados) + "." if cargados else "")
+
+
 class CerebroLLM(Cerebro):
     nombre = "llm"
 
@@ -50,21 +68,7 @@ class CerebroLLM(Cerebro):
         if directa.accion and directa.accion != "ayuda":
             return directa
 
-        e = contexto.get("estado") or {}
-        if not contexto.get("hay_impresora", True):
-            resumen = " El usuario no tiene ninguna impresora configurada."
-        elif not e.get("conectada"):
-            resumen = " La impresora no está conectada ahora."
-        elif e.get("estado") in ("RUNNING", "PREPARE", "PAUSE"):
-            resumen = (f" Estado actual: {e.get('estado_texto')}, {e.get('progreso')}%, archivo «{e.get('archivo')}», "
-                       f"capa {e.get('capa')}/{e.get('capas_total')}, faltan {e.get('minutos_restantes')} min, "
-                       f"boquilla {round(e.get('boquilla') or 0)}°, cama {round(e.get('cama') or 0)}°.")
-        else:
-            resumen = (f" Estado actual: {e.get('estado_texto')} (no está imprimiendo), boquilla "
-                       f"{round(e.get('boquilla') or 0)}°, cama {round(e.get('cama') or 0)}°.")
-        cargados = [f"{b['tipo']} {b['color'] or ''} en {b['nombre']}" for b in e.get("ams") or [] if not b.get("vacia")]
-        if cargados:
-            resumen += " Filamentos cargados: " + "; ".join(cargados) + "."
+        resumen = resumen_impresora(contexto)
         mensajes = [{"role": "system", "content": SISTEMA + resumen},
                     *contexto.get("historial", [])[-6:],
                     {"role": "user", "content": texto}]
@@ -86,6 +90,21 @@ class CerebroLLM(Cerebro):
                 args = {CON_TEXTO[accion]: m.group(2).strip() or ("" if accion == "clima" else texto)}
         limpio = re.sub(r"\[accion:[^\]]*\]", "", salida).strip()
         return Respuesta(limpio, accion=accion, args=args, confirmar=(accion == "cancelar"))
+
+
+class CerebroIA(CerebroLLM):
+    """Cualquier proveedor de ia.py (Gemini, servidor propio, IA de Timai) para la voz, la paleta y el celular."""
+
+    def __init__(self, proveedor):
+        super().__init__()
+        self.proveedor = proveedor
+        self.nombre = proveedor.tipo
+
+    def disponible(self):
+        return self.proveedor.probar()
+
+    def _completar(self, mensajes):
+        return self.proveedor.completar(mensajes, max_tokens=1200)
 
 
 class CerebroTimai(CerebroLLM):

@@ -40,7 +40,7 @@ MANIFIESTO = """<?xml version="1.0" encoding="utf-8"?>
   <Resources><Resource Language="es"/></Resources>
   <Applications>
     <Application Id="TimaiDesktop" Executable="TimaiPrint.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Timai Desktop" Description="Asistente para tu PC y tu impresora 3D"
+      <uap:VisualElements DisplayName="Timai Desktop" Description="Chat con IA, código, diseño y tareas programadas para tu PC"
         BackgroundColor="transparent" Square150x150Logo="Assets\\Square150x150Logo.png"
         Square44x44Logo="Assets\\Square44x44Logo.png"/>
       <Extensions>
