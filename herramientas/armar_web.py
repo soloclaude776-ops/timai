@@ -8,9 +8,9 @@ Cada página se escribe completa en web/<nombre>.html. Editar acá, no en los .h
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-APP = "https://timai-print.onrender.com"
+APP = "https://timai.187-4-210-106.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
-V = "9"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "10"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -930,7 +930,8 @@ def privacidad():
     <h3>Con quién se comparten</h3>
     <p>Usamos estos proveedores, que tratan datos solo para prestarnos el servicio:</p>
     <ul>
-      <li><b>Render</b> (Estados Unidos): aloja este sitio y el servidor de la app.</li>
+      <li><b>Render</b> (Estados Unidos): aloja este sitio web.</li>
+      <li><b>Hostinger</b> (Estados Unidos): aloja el servidor que conecta tu PC con tu celular.</li>
       <li><b>Neon</b> (Estados Unidos): guarda la base de datos de cuentas.</li>
       <li><b>Google, Apple y Mozilla</b>: entregan las notificaciones a tu celular o navegador.</li>
       <li><b>Groq</b> (Estados Unidos), solo si activás la voz o la IA externa: recibe el audio o el texto de tu pedido para contestarlo.</li>

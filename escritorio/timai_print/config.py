@@ -16,6 +16,11 @@ from pathlib import Path
 CARPETA = Path(os.environ.get("APPDATA", Path.home())) / "TimaiPrint"
 ARCHIVO = CARPETA / "config.json"
 
+# Servidor que comunica la PC con el celular. La dirección vigente se lee de timaitec.com/servidor.json;
+# esta es la que se usa si esa página no responde.
+RELAY_OFICIAL = "https://timai.187-4-210-106.sslip.io"
+RELAY_VIEJOS = {"https://timai-print.onrender.com"}
+
 # Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
 SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token")]
 
@@ -64,7 +69,7 @@ POR_DEFECTO = {
         "opciones": {},
     },
     "relay": {
-        "url": "https://timai-print.onrender.com",  # servidor relay (Render)
+        "url": RELAY_OFICIAL,  # servidor relay
         "token": "",        # token de esta PC (cifrado en disco)
         "email": "",
         "equipo_id": None,
@@ -130,6 +135,8 @@ class Config:
                 _mezclar(self.datos, json.loads(archivo.read_text(encoding="utf-8")))
             except (OSError, json.JSONDecodeError):
                 pass
+        if self.datos["relay"].get("url", "").rstrip("/") in RELAY_VIEJOS:
+            self.datos["relay"]["url"] = RELAY_OFICIAL
         for seccion, clave in SECRETOS:
             self.datos[seccion][clave] = _descifrar(self.datos[seccion].get(clave, ""))
 

@@ -10,7 +10,7 @@ ningún certificado y la app se instala sin ese bloqueo.
 2. En Partner Center crear una app nueva y reservar el nombre **Timai Desktop**.
 3. En «Identidad del producto» copiar tres datos a `tienda.json`: `Package/Identity/Name` → `nombre`,
    `Package/Identity/Publisher` → `editor`, `PublisherDisplayName` → `editor_visible`.
-4. Instalar el **Windows SDK** (gratis, de Microsoft), que trae `makeappx.exe`.
+4. (Ya no hace falta el Windows SDK: `empacar_msix.ps1` usa el empaquetador de Windows.)
 5. `..\.venv\Scripts\python.exe tienda.py` → sale `dist\TimaiDesktop.msix`.
 6. Subir el .msix, poner capturas, descripción y la política de privacidad (https://timaitec.com/privacidad),
    y explicar el permiso `runFullTrust`: «es una app de escritorio que abre programas a pedido del usuario».

@@ -9,7 +9,7 @@
 // Cookies de timaitec.com: pide consentimiento y, solo si lo aceptan, cuenta la visita.
 // timai_consent = "si" | "no" (necesaria, recuerda la elección)   timai_vid = id al azar del visitante (analítica)
 (function () {
-  var RELAY = "https://timai-print.onrender.com/api/visita";
+  var RELAY = "https://timai.187-4-210-106.sslip.io/api/visita";
   var ANIO = 60 * 60 * 24 * 395;
 
   function leer(n) {
@@ -84,7 +84,7 @@
     if (idea.length < 5) { estado.className = "estado error"; estado.textContent = "Escribí tu idea (al menos unas palabras)."; f.idea.focus(); return; }
     if (f.email.value && !f.email.checkValidity()) { estado.className = "estado error"; estado.textContent = "Revisá el email, o dejalo vacío."; f.email.focus(); return; }
     boton.disabled = true; estado.textContent = "Mandando…";
-    fetch("https://timai-print.onrender.com/api/idea", {
+    fetch("https://timai.187-4-210-106.sslip.io/api/idea", {
       method: "POST", headers: { "Content-Type": "text/plain" },
       body: JSON.stringify({ tema: f.tema.value, idea: idea, nombre: f.nombre.value.trim(), email: f.email.value.trim(),
         web: f.web.value, pagina: document.referrer && new URL(document.referrer).host === location.host ? new URL(document.referrer).pathname : "" })

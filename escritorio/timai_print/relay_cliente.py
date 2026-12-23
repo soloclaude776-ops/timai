@@ -17,7 +17,28 @@ import urllib.request
 
 import websockets
 
+from .config import RELAY_OFICIAL
+
 log = logging.getLogger("timai.relay")
+
+
+DIRECCION = "https://timaitec.com/servidor.json"
+_vigente = {"url": RELAY_OFICIAL, "hasta": 0.0}
+
+
+def servidor_vigente():
+    """Dirección actual del servidor de Timai (se guarda 10 minutos). Así se puede mudar sin actualizar la app."""
+    if time.time() > _vigente["hasta"]:
+        _vigente["hasta"] = time.time() + 600
+        try:
+            req = urllib.request.Request(DIRECCION, headers={"User-Agent": "TimaiPrint"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                url = str(json.loads(r.read(5000)).get("relay", "")).rstrip("/")
+            if url.startswith("https://"):
+                _vigente["url"] = url
+        except Exception as e:
+            log.info("Sin servidor.json (%s); uso %s", e, _vigente["url"])
+    return _vigente["url"]
 
 
 class ErrorRelay(Exception):
@@ -63,7 +84,7 @@ class ClienteRelay:
 
     def resumen(self):
         cfg = self.nucleo.config.get("relay")
-        return {"url": cfg.get("url", ""), "email": cfg.get("email", ""), "vinculado": bool(cfg.get("token")),
+        return {"url": self.url or cfg.get("url", ""), "email": cfg.get("email", ""), "vinculado": bool(cfg.get("token")),
                 "conectado": self.conectado, "detalle": self.detalle, "cuenta": self.cuenta}
 
     def _publicar(self):
@@ -74,11 +95,14 @@ class ClienteRelay:
         url = (url or "").strip().rstrip("/")
         if not url.startswith("http"):
             raise ErrorRelay("Poné la dirección del servidor (https://…).")
+        guardar = url
+        if url in (RELAY_OFICIAL, _vigente["url"]):
+            guardar, url = RELAY_OFICIAL, servidor_vigente()
         cuerpo = json.dumps({"email": email, "clave": clave, "crear": crear, "nombre": nombre}).encode()
         req = urllib.request.Request(f"{url}/api/equipos/vincular", data=cuerpo,
                                      headers={"Content-Type": "application/json", "User-Agent": "TimaiPrint"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:  # Render gratis tarda en despertar
+            with urllib.request.urlopen(req, timeout=60) as r:
                 datos = json.loads(r.read())
         except urllib.error.HTTPError as e:
             try:
@@ -88,7 +112,7 @@ class ClienteRelay:
             raise ErrorRelay(detalle or f"El servidor respondió {e.code}.")
         except urllib.error.URLError as e:
             raise ErrorRelay(f"No llego al servidor ({e.reason}).")
-        self.nucleo.config.actualizar({"relay": {"url": url, "token": datos["token"], "email": email.strip().lower(),
+        self.nucleo.config.actualizar({"relay": {"url": guardar, "token": datos["token"], "email": email.strip().lower(),
                                                  "equipo_id": datos["equipo_id"]}})
         self.cuenta = datos.get("cuenta")
         self.aplicar_config()
@@ -145,12 +169,14 @@ class ClienteRelay:
     async def _bucle(self):
         self._loop = asyncio.get_running_loop()
         espera = 2
-        ws_url = self.url.replace("https://", "wss://").replace("http://", "ws://") + "/ws/equipo?token=" + self.token
-        asyncio.ensure_future(self._mantener_despierto())
+        oficial = self.url == RELAY_OFICIAL
         while self._activo:
             try:
                 self.detalle = "Conectando con el servidor…"
                 self._publicar()
+                if oficial:
+                    self.url = await asyncio.to_thread(servidor_vigente)
+                ws_url = self.url.replace("https://", "wss://").replace("http://", "ws://") + "/ws/equipo?token=" + self.token
                 async with websockets.connect(ws_url, ping_interval=20, ping_timeout=20, max_size=20_000_000,
                                               open_timeout=60) as ws:
                     self._ws = ws
@@ -183,15 +209,6 @@ class ClienteRelay:
             if self._activo:
                 await asyncio.sleep(espera)
                 espera = min(espera * 2, 60)
-
-    async def _mantener_despierto(self):
-        """Render gratis duerme el servicio si no recibe pedidos HTTP: lo tocamos cada 10 minutos."""
-        while self._activo:
-            await asyncio.sleep(600)
-            try:
-                await asyncio.to_thread(lambda: urllib.request.urlopen(f"{self.url}/api/salud", timeout=30).read())
-            except Exception:
-                pass
 
     async def _recibir(self, m):
         t = m.get("tipo")

@@ -3,13 +3,12 @@
 La Store firma el paquete con la firma de Microsoft: es la forma gratis de que Windows no lo bloquee.
 1. Empaqueta la app con PyInstaller en build\\tienda\\
 2. Le agrega los íconos y el AppxManifest.xml con los datos de tienda.json
-3. Si encuentra makeappx.exe (Windows SDK), crea dist\\TimaiDesktop.msix para subir a Partner Center
+3. Con empacar_msix.ps1 (usa el empaquetador de Windows) crea dist\\TimaiDesktop.msix para subir a Partner Center
 
 Pasos para publicar: TIENDA.md
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -61,12 +60,6 @@ MANIFIESTO = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def makeappx():
-    kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "bin"
-    return os.environ.get("MAKEAPPX") or shutil.which("makeappx") or \
-        next((str(p) for p in sorted(kits.glob("*/x64/makeappx.exe"), reverse=True)), None)
-
-
 def main():
     datos = json.loads((AQUI / "tienda.json").read_text(encoding="utf-8"))
     subprocess.run([sys.executable, "-m", "PyInstaller", "TimaiPrint.spec", "--noconfirm", "--log-level", "WARN",
@@ -79,13 +72,11 @@ def main():
     (PAQUETE / "AppxManifest.xml").write_text(
         MANIFIESTO.format(**{k: escape(v, {'"': "&quot;"}) for k, v in datos.items()}), encoding="utf-8")
     print("carpeta lista:", PAQUETE)
-    herramienta = makeappx()
-    if not herramienta:
-        print("Falta makeappx.exe (Windows SDK, gratis) para crear el .msix — ver TIENDA.md")
-        return
     msix = AQUI / "dist" / "TimaiDesktop.msix"
     msix.parent.mkdir(exist_ok=True)
-    subprocess.run([herramienta, "pack", "/d", str(PAQUETE), "/p", str(msix), "/o"], check=True)
+    msix.unlink(missing_ok=True)
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(AQUI / "empacar_msix.ps1"),
+                    "-Carpeta", str(PAQUETE), "-Salida", str(msix)], check=True)
     print(f"listo: {msix} ({msix.stat().st_size / 1e6:.1f} MB)")
     if datos["nombre"].startswith("PENDIENTE"):
         print("OJO: falta poner en tienda.json los datos que da Partner Center; así la Store lo rechaza.")

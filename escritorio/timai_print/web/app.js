@@ -162,7 +162,7 @@ $("#bl-config").onclick = () => abrirConfig();
 async function vincularCuenta(crear) {
   const datos = { url: $("#cu-url").value.trim(), email: $("#cu-email").value.trim(), clave: $("#cu-clave").value,
                   nombre: $("#cu-nombre").value.trim() || "Mi impresora", crear };
-  $("#cu-estado").textContent = "Conectando con el servidor (si estaba dormido puede tardar ~1 minuto)…";
+  $("#cu-estado").textContent = "Conectando con el servidor…";
   try {
     const r = await post("/api/cuenta/vincular", datos);
     $("#cu-clave").value = "";

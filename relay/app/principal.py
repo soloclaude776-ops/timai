@@ -8,6 +8,7 @@
 import asyncio
 import json
 import logging
+import os
 import secrets
 import time
 from datetime import date
@@ -16,7 +17,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import cuentas, db, push
@@ -25,6 +26,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("relay")
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
 VERSION = "0.1.0"
+SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
 
@@ -82,6 +84,14 @@ app = FastAPI(title="Timai Print relay", version=VERSION, docs_url=None, redoc_u
 WEB_ORIGENES = ["https://timaitec.com", "https://www.timaitec.com", "http://127.0.0.1:8790", "http://localhost:8790"]
 app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGENES, allow_methods=["GET", "POST"],
                    allow_headers=["Authorization", "Content-Type"], max_age=86400)
+
+
+@app.middleware("http")
+async def _mudanza(req: Request, call_next):
+    """El servidor viejo (Render) manda a los navegadores a la dirección nueva; la API sigue respondiendo."""
+    if os.environ.get("RENDER") and req.method == "GET" and req.url.path in ("/", "/admin"):
+        return RedirectResponse(SERVIDOR_NUEVO + req.url.path, status_code=307, headers={"Cache-Control": "no-store"})
+    return await call_next(req)
 
 
 # ====================================================================== utilidades

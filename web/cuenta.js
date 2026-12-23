@@ -1,7 +1,7 @@
 // «Mi cuenta» de timaitec.com: entra con la cuenta de Timai (relay) y maneja la lista de espera.
 (function () {
   var LOCAL = location.hostname === "127.0.0.1";  // prueba local con el relay en el puerto 8799
-  var API = LOCAL ? "http://127.0.0.1:8799" : "https://timai-print.onrender.com";
+  var API = LOCAL ? "http://127.0.0.1:8799" : "https://timai.187-4-210-106.sslip.io";
   var APP = API + "/";
   var NOMBRES = { tech: "Timai Tech", glasses: "Timai Glasses", module: "Timai Module", cam: "Timai Cam",
                   plug: "Timai Plug", sense: "Timai Sense", dry: "Timai Dry", button: "Timai Button" };
