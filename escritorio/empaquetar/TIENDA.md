@@ -3,17 +3,30 @@
 Windows bloquea los programas sin firma. En la Store, Microsoft firma el paquete MSIX: no hay que comprar
 ningún certificado y la app se instala sin ese bloqueo.
 
-1. **La cuenta la abre un adulto de la familia**: piden un documento y una selfie. Entrar por
-   https://storedeveloper.microsoft.com y elegir **Individual developer** (gratis). Entrando por otro lado puede
-   aparecer el registro viejo, que cobra: si pide pagar, no seguir.
-   Falta confirmar en esa página que Uruguay esté incluido y cuál es la edad mínima.
-2. En Partner Center crear una app nueva y reservar el nombre **Timai Desktop**.
-3. En «Identidad del producto» copiar tres datos a `tienda.json`: `Package/Identity/Name` → `nombre`,
-   `Package/Identity/Publisher` → `editor`, `PublisherDisplayName` → `editor_visible`.
-4. (Ya no hace falta el Windows SDK: `empacar_msix.ps1` usa el empaquetador de Windows.)
-5. `..\.venv\Scripts\python.exe tienda.py` → sale `dist\TimaiDesktop.msix`.
-6. Subir el .msix, poner capturas, descripción y la política de privacidad (https://timaitec.com/privacidad),
-   y explicar el permiso `runFullTrust`: «es una app de escritorio que abre programas a pedido del usuario».
-7. Microsoft la revisa. Cuando la apruebe, cambiar el botón de descarga de timaitec.com por el de la Store.
+Producto: `9P9FJLK5NHVQ` · https://partner.microsoft.com/es-ES/dashboard/products/9P9FJLK5NHVQ/overview
 
-En cada versión nueva hay que subir el número de `version` (el último siempre queda en 0).
+## Cómo está el envío 1 (23/12/2026)
+
+Listo y guardado en el borrador: precio (gratis), propiedades (Productividad, privacidad, usa IA generativa,
+tiene pagos fuera de la Store), descripción en español con 6 capturas y opciones de envío.
+
+## Lo que falta (lo hace el titular de la cuenta)
+
+1. **Paquetes** → arrastrar `dist\TimaiDesktop.msix`, dejar marcado solo *Windows 10/11 Desktop* y guardar.
+   Si pide explicar `runFullTrust`:
+   > Es una app de escritorio de Windows. Necesita runFullTrust para mostrar la paleta flotante, abrir programas y
+   > carpetas cuando el usuario lo pide, usar el atajo Ctrl + Alt + T y hablar con la impresora 3D en la red local.
+2. **Clasificación por edades** → «Todos los demás tipos de aplicaciones» y contestar lo que pregunte.
+   Comparte el nombre y el email del editor con IARC. Tener en cuenta: la IA genera texto, el usuario crea una cuenta
+   con email, no hay chat entre usuarios, ni violencia, ni apuestas, ni ubicación compartida.
+3. **Información adicional sobre pruebas** → crear en la app una cuenta solo para los revisores, escribirla ahí y agregar:
+   > La app pide cuenta: usar la de prueba de arriba. Para probar el chat con IA hace falta una clave gratis de Google
+   > Gemini o Groq en Ajustes → IA. Sin clave se pueden probar Proyectos, Tareas, el editor de Diseño y las
+   > órdenes fijas (por ejemplo «cuánto es 5 por 5»). La sección Impresora 3D necesita una Bambu Lab A1 en la red.
+4. **Enviar para certificación.** Cuando la aprueben, cambiar el botón de descarga de timaitec.com por el de la Store.
+
+## Versiones nuevas
+
+Subir el número en `tienda.json` (el último siempre queda en 0), `version.txt`, `instalador.py` y
+`timai_print/__init__.py`, y correr `..\.venv\Scripts\python.exe tienda.py` → sale `dist\TimaiDesktop.msix`.
+Las capturas de la ficha están en `capturas\`.
