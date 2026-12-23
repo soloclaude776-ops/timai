@@ -40,7 +40,7 @@ const TRAZOS = {
   adelante: "M9 5l7 7-7 7", tablet: "M5 3h14v18H5zM11 18h2", agrandar: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", senalar: "M4 4l6.500 16 2.300-6.700L19.500 11z", tabla: "M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14", menos: "M6 12h12",
   paleta: "M12 21a9 9 0 1 1 9-9c0 2.500-2 3.500-4 3.500h-1.500a1.800 1.800 0 0 0-1 3.300c.8.700.3 2.200-2.500 2.200ZM7.500 12h.01M10 7.500h.01M15 8h.01", juego: "M7 8h10a4 4 0 0 1 4 4.500l-.6 3.500a2.300 2.300 0 0 1-4 1L15 15H9l-1.400 2a2.300 2.300 0 0 1-4-1L3 12.500A4 4 0 0 1 7 8ZM8 10.500v3M6.500 12h3M16 12h.01", musica: "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Z", libro: "M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2ZM12 6v14", idea: "M9 18h6M10 21h4M8 14.500a6 6 0 1 1 8 0c-.7.700-1 1.500-1 2.500H9c0-1-.3-1.800-1-2.500Z",
   corazon: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10Z", emoji: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.500 14.500c2 2.200 5 2.200 7 0M9 9.500h.01M15 9.500h.01",
-  grafico: "M4 20h16M7 20v-7M12 20V5M17 20v-10",
+  foco: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c1 1 1 1.500 1 2.500h6c0-1 0-1.500 1-2.500A6 6 0 0 0 12 3Z", grafico: "M4 20h16M7 20v-7M12 20V5M17 20v-10",
   candado: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3", volver: "M15 5l-7 7 7 7", persona: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
 };
 function icono(nombre, tam = 18) {
@@ -106,12 +106,18 @@ function dialogo({ titulo, texto, campos = [], aceptar = "Aceptar", cancelar = "
 }
 const confirmar = (titulo, texto, aceptar = "Sí", peligro = false) => dialogo({ titulo, texto, aceptar, cancelar: "No", peligro });
 
+// El logo de un servicio, siempre sobre blanco: así se ven también los que son negros.
+const logoDe = (src, lado = 24) => el("span", { className: "logo-de", "aria-hidden": "true", style: { width: `${lado}px`, height: `${lado}px` } }, el("img", { src, alt: "" }));
 function menu(ancla, opciones) {
   $$(".menu").forEach((m) => m.remove());
   const m = el("div", { className: "menu", role: "menu" });
   const cerrar = (ev) => { if (!ev || !m.contains(ev.target)) { m.remove(); removeEventListener("pointerdown", cerrar, true); removeEventListener("keydown", tecla, true); } };
   const tecla = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); cerrar(); ancla.focus(); } };
-  for (const o of opciones) if (o) m.append(el("button", { type: "button", role: "menuitem", className: o.peligro ? "peligro" : "", onclick: () => { cerrar(); o.hacer(); } }, icono(o.ico || "puntos", 16), el("span", { textContent: o.texto })));
+  for (const o of opciones) if (o) m.append(el("button", { type: "button", role: "menuitem", className: o.peligro ? "peligro" : "", onclick: () => { cerrar(); o.hacer(); } }, o.logo ? logoDe(o.logo, 18) : icono(o.ico || "puntos", 16), el("span", { textContent: o.texto }), o.elegido ? icono("tilde", 15) : null));
+  m.onkeydown = (ev) => {
+    const paso = { ArrowDown: 1, ArrowUp: -1 }[ev.key], f = $$("button", m);
+    if (paso) { ev.preventDefault(); f[(f.indexOf(document.activeElement) + paso + f.length) % f.length].focus(); }
+  };
   document.body.append(m);
   const c = ancla.getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(c.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
@@ -167,7 +173,7 @@ function pintarCodigo(destino, codigo, lengua = "") {
 // ------------------------------------------------------------------ Markdown → elementos (nunca HTML crudo)
 function enLinea(texto) {
   const f = document.createDocumentFragment();
-  const re = /(`+)([\s\S]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^\s*](?:.*?[^\s*])?)\*|(?<![\w])_([^\s_](?:.*?[^\s_])?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/g;
+  const re = /(`+)([\s\S]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|(?<![\w*])\*([^\s*](?:.*?[^\s*])?)\*(?![\w*])|(?<![\w])_([^\s_](?:.*?[^\s_])?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/g;
   let i = 0;
   for (const m of texto.matchAll(re)) {
     if (m.index > i) f.append(texto.slice(i, m.index));
@@ -233,7 +239,7 @@ function markdown(texto, op = {}) {
       const b = el("tbody");
       i += 2;
       while (i < L.length && /\|/.test(L[i]) && L[i].trim()) b.append(el("tr", {}, celdas(L[i++]).map((c) => el("td", {}, enLinea(c)))));
-      t.append(b); raiz.append(el("div", { className: "tabla" }, t));
+      t.append(b); raiz.append(el("div", { className: "tabla" }, t), op.vivo ? "" : el("div", { className: "tabla-pie" }, boton("Bajar para Excel", () => bajarExcel(t), { ico: "bajar", clase: "btn chico" })));
     } else {
       const p = [x]; i++;
       while (i < L.length && L[i].trim() && !esBloque(L[i])) p.push(L[i++]);
@@ -248,7 +254,7 @@ function bloque(codigo, lengua, cerrado, op) {
   const l = lengua.toLowerCase();
   if (l === "visual") return cerrado ? Visual.pintar(codigo) || bloqueCodigo(codigo, "json", true) : op.vivo ? Visual.haciendo() : bloqueCodigo(codigo, "json", true);
   if (l === "cambios" && op.vivo) return el("div", { className: "ficha-haciendo", role: "status" }, icono("lapiz", 18), el("div", {}, el("b", { textContent: "Cambiando la página" }), el("small", { textContent: "Solo toco lo que pediste…" })), el("i", {}));
-  if (op.fichas && (l === "html" || l === "svg")) return op.vivo && !cerrado ? fichaHaciendo(codigo, l) : fichaPagina(codigo, l, { alVer: op.alVer, corre: op.corre });
+  if (op.fichas && (l === "html" || l === "svg") && esPagina(codigo)) return op.vivo && !cerrado ? fichaHaciendo(codigo, l) : fichaPagina(codigo, l, { alVer: op.alVer, corre: op.corre });
   return bloqueCodigo(codigo, lengua, cerrado, op.alVer);
 }
 function bloqueCodigo(codigo, lengua, cerrado, alVer) {

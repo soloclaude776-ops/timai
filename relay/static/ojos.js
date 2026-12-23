@@ -60,6 +60,7 @@
   addEventListener("pointermove", (ev) => { puntero = { x: ev.clientX, y: ev.clientY }; ultimoMovimiento = performance.now(); }, { passive: true });
 
   function cuadro(t) {
+    for (let i = logos.length - 1; i >= 0; i--) if (!logos[i].svg.isConnected) logos.splice(i, 1);
     for (const e of logos) {
       const caja = e.svg.getBoundingClientRect();
       if (caja.bottom < 0 || caja.top > innerHeight) continue;       // fuera de pantalla: no gasta
@@ -115,7 +116,7 @@
 
   function iniciar() {
     document.querySelectorAll("img[data-vivo]").forEach(crear);
-    if (logos.length) requestAnimationFrame(cuadro);
+    requestAnimationFrame(cuadro);
   }
   window.TimaiOjos = { iniciar, agregar: crear };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);

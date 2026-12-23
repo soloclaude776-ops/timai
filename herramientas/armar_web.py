@@ -10,7 +10,7 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.187-4-210-106.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
-V = "11"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "13"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -750,6 +750,8 @@ def desktop():
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
         ("Tareas programadas", "El clima cada mañana, avisarte si se cae tu página, noticias o un recordatorio. Corren en nuestro servidor y te avisan al celular."),
+        ("Navegador", "Un navegador adentro de Timai, con búsqueda segura. Pedile que te resuma la página, te la explique o saque sus colores para tu diseño."),
+        ("Conectores", "Sumá los servicios que ya usás, como Notion o Canva. Ves qué puede hacer cada uno y te pregunta antes de cambiar algo."),
         ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
         ("Siempre a mano", "La paleta de vidrio vive arriba de tus ventanas. Ctrl + Alt + T la abre desde cualquier programa, y también le podés hablar."),
@@ -785,6 +787,7 @@ def desktop():
     "Las claves y códigos que cargás se guardan cifrados con la protección de Windows.",
     "Con la IA incluida, lo que escribís pasa por nuestro servidor hacia Groq para contestarte. No guardamos el texto, solo cuántos mensajes usaste.",
     "Si conectás una IA con tu propia clave, recibe lo que le escribís y los archivos o fotos que le sumás, directo desde tu PC.",
+    "El navegador viene apagado. Tu historial queda en tu PC y Timai lee una página solo si se lo pedís.",
     "Las tareas programadas sí se guardan en nuestro servidor, porque corren ahí. Las borrás cuando quieras.",
     "Con el modelo propio, todo se procesa en tu PC.",
 ])}
@@ -898,7 +901,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 23 de diciembre de 2026 (versión 5)</p>
+    <p class="nota">Última actualización: 23 de diciembre de 2026 (versión 6)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -950,6 +953,10 @@ def privacidad():
       <li><b>Google, Apple y Mozilla</b>: entregan las notificaciones a tu celular o navegador.</li>
       <li><b>Groq</b> (Estados Unidos): hace funcionar la IA incluida de Timai Desktop. Recibe, a través de nuestro servidor, lo que le escribís, la parte de la charla que hace falta, lo que guardaste en Memoria y el texto de los archivos que sumás. No le mandamos tu nombre, tu email ni tu cuenta. No le pases datos delicados.</li>
       <li><b>La IA que conectes vos</b> en Timai Desktop, con tu propia clave: <b>Google Gemini</b> o <b>Groq</b> (Estados Unidos), u otro servicio que elijas. Recibe directo desde tu PC lo que le escribís o decís y los archivos o fotos que sumás, para contestarte. Se rige por las condiciones de ese servicio; en los planes gratis, algunos usan lo que les mandás para mejorar sus modelos, así que no le pases datos delicados.</li>
+      <li><b>Exa y Wikipedia</b>: cuando Timai busca en la web, reciben solo lo que hay que buscar. No les mandamos tu cuenta, tu email ni la charla.</li>
+      <li><b>Iconify, Wikimedia Commons, Openverse y Fontsource</b>: de ahí salen los íconos, las fotos y las letras de las páginas que hace Timai. Reciben solo la palabra que se busca.</li>
+      <li><b>Google</b>, si entrás con «Continuar con Google»: nos pasa tu email y un número que identifica tu cuenta de Google. No vemos tu contraseña ni tus correos.</li>
+      <li><b>Los servicios que conectes vos</b> en Conectores de Timai Desktop (por ejemplo, Notion o Canva): reciben lo que hace falta para lo que pediste, y lo que devuelven pasa por la IA para contestarte. Los permisos quedan cifrados en tu PC y podés desconectarlos cuando quieras.</li>
       <li><b>Open-Meteo</b>: recibe el nombre de la ciudad cuando pedís el clima.</li>
       <li><b>Google Fonts y Google Hosted Libraries</b>: sirven las tipografías y el visor de modelos 3D de este sitio, y reciben tu dirección IP al cargarlos.</li>
     </ul>
@@ -1002,6 +1009,8 @@ def privacidad():
       <li>Si conectás una IA externa con tu propia clave (Google Gemini, Groq u otra), tu PC le manda en el momento lo que le pedís, la parte de la charla que hace falta para entenderlo, lo que guardaste en Memoria y los archivos o fotos que sumaste. En Proyectos y Código, también los archivos de la carpeta que elegiste. No pasa por nuestros servidores.</li>
       <li>Las respuestas las escribe una inteligencia artificial y pueden tener errores. Podés reportar cualquiera con la banderita que aparece debajo.</li>
       <li>Ningún archivo tuyo cambia sin que aceptes el cambio. Si sumaste archivos a la charla, Timai también te pide permiso antes de abrir programas o páginas.</li>
+      <li>El navegador viene apagado y lo activás vos. Tu historial y las cookies de las páginas quedan en tu PC. La búsqueda es DuckDuckGo en modo seguro. Timai lee una página solo cuando se lo pedís, y ahí su texto va a la IA para contestarte.</li>
+      <li>En Ajustes → Memoria podés apagar la memoria, bajar una copia de tus charlas o borrarlas todas.</li>
       <li>Las tareas programadas se guardan y corren en nuestro servidor. Para vigilar una página o leer noticias, el servidor entra a la dirección que pusiste.</li>
       <li>Con el modelo propio de Timai, todo se procesa en tu PC.</li>
       <li>Se conecta a nuestro servidor solo para tu cuenta, tus tareas programadas y para hablar con tu celular y tus otros Timai.</li>
@@ -1107,17 +1116,44 @@ def cuenta():
       <div>
         <span class="etiqueta acento">Tu cuenta de Timai</span>
         <h1 class="titulo-grande">Una cuenta para todo Timai.</h1>
-        <p class="bajada">Con la misma cuenta usás Timai Desktop y Timai Print, y te anotás para enterarte primero
+        <p class="bajada" id="c-para">Con la misma cuenta usás Timai en la PC y en el celular, y te enterás primero
         cuando salgan Tech, Glasses y los demás.</p>
       </div>
       <form id="f-entrar" class="form-idea" novalidate>
-        <label>Email <input name="email" type="email" autocomplete="email" required></label>
-        <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required minlength="6"></label>
+        <div id="c-con-google" hidden>
+          <button type="button" class="boton c-google" id="c-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continuar con Google</span></button>
+          <p class="c-o">o con tu email</p>
+        </div>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required></label>
+        <label class="c-ver"><input type="checkbox" id="c-ver"> Mostrar la contraseña</label>
         <button class="boton principal" type="submit">Entrar</button>
+        <div id="c-nueva" class="c-nueva" hidden>
+          <p>Todavía no hay una cuenta con <b id="c-nueva-email"></b>. ¿Está bien escrito?</p>
+          <div class="acciones"><button type="button" class="boton principal" id="c-crear">Sí, crear mi cuenta</button>
+          <button type="button" class="boton" id="c-corregir">Corregir</button></div>
+        </div>
         <p class="estado" role="status" aria-live="polite"></p>
-        <p class="nota">Si todavía no tenés cuenta, se crea sola con ese email y contraseña. Al entrar aceptás la
-        <a href="/privacidad">política de privacidad</a>.</p>
+        <button type="button" class="c-enlace" id="c-olvide">¿Te olvidaste la contraseña?</button>
+        <p class="nota" id="c-ayuda" hidden><span id="c-ayuda-google">Si tu email es de Gmail, tocá «Continuar con Google» y entrás a la misma cuenta. Si no, escribinos</span>
+        a <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a> desde el email de tu cuenta y te ayudamos.</p>
+        <p class="nota">Es gratis. Al entrar aceptás la <a href="/privacidad">política de privacidad</a>.</p>
       </form>
+    </div>
+
+    <div id="c-seguir" class="c-seguir" hidden>
+      <img data-vivo src="icono.svg?v=5" alt="Timai" width="84" height="84">
+      <h1 class="titulo">Entrar en Timai Desktop</h1>
+      <p class="bajada">Vas a entrar en esta PC como <b id="c-quien"></b>.</p>
+      <button type="button" class="boton principal" id="c-si">Sí, entrar</button>
+      <p class="estado" role="status" aria-live="polite"></p>
+      <div id="c-vuelta" hidden>
+        <p>¿No volvió solo? Escribí este código en la ventana de Timai:</p>
+        <p class="c-num" id="c-codigo"></p>
+        <p class="nota">Sirve una sola vez, por 5 minutos. No se lo pases a nadie.</p>
+      </div>
+      <button type="button" class="c-enlace" id="c-otra">Usar otra cuenta</button>
+      <p class="nota">Si no tocaste «Entrar» en Timai Desktop hace un momento, cerrá esta página.</p>
     </div>
 
     <div id="c-panel" class="c-panel" hidden>
@@ -1131,13 +1167,45 @@ def cuenta():
       <div class="c-disponible">
         <img src="img/desktop.webp" alt="" loading="lazy">
         <div>
-          <b>Timai Desktop + Timai Print</b>
-          <p>La app para tu PC con Windows: Timai en tu escritorio y tu impresora 3D desde el celular.</p>
+          <b>Timai Desktop</b>
+          <p>Tu IA creativa: páginas web, juegos, diseños y código, con vista previa al instante. En la PC y en el celular.</p>
           <div class="acciones">
             <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download="TimaiDesktop-Instalador.exe">Descargar para Windows</a>
-            <a class="boton" id="c-abrir" href="{APP}">Abrir el panel de Print</a>
+            <a class="boton" id="c-abrir" href="{APP}">Abrir en el celular</a>
           </div>
           <p class="c-equipos" id="c-equipos"></p>
+        </div>
+      </div>
+
+      <h2 class="c-sub">Tu cuenta</h2>
+      <div class="c-gestion" id="c-gestion">
+        <div class="c-caja">
+          <b>Cómo entrás</b>
+          <p id="c-con"></p>
+          <button type="button" class="boton" id="c-unir" hidden>Unir mi cuenta de Google</button>
+          <form id="f-clave" class="form-idea c-chico" novalidate>
+            <label>Contraseña de ahora <input name="vieja" type="password" autocomplete="current-password"></label>
+            <label>Contraseña nueva <input name="nueva" type="password" autocomplete="new-password" minlength="8"></label>
+            <button class="boton">Cambiar la contraseña</button>
+            <span class="nota" id="c-clave-google" hidden>Te vamos a pedir que confirmes con Google.</span>
+            <p class="estado" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+        <div class="c-caja">
+          <b>Tus datos</b>
+          <p>Bajate una copia de todo lo que guardamos, cerrá la sesión en los otros equipos o borrá la cuenta.</p>
+          <div class="acciones">
+            <button type="button" class="boton" id="c-datos">Bajar mis datos</button>
+            <button type="button" class="boton" id="c-cerrar">Cerrar las otras sesiones</button>
+            <button type="button" class="boton c-mal" id="c-borrar">Borrar mi cuenta</button>
+          </div>
+          <form id="f-borrar" class="form-idea c-chico" novalidate hidden>
+            <p class="nota">Se borran la cuenta, las tareas y los avisos. No se puede recuperar. Lo que está en tu PC sigue en tu PC.</p>
+            <label>Tu contraseña <input name="clave" type="password" autocomplete="current-password"></label>
+            <button class="boton c-mal">Borrar para siempre</button>
+            <p class="estado" role="status" aria-live="polite"></p>
+          </form>
+          <p class="estado" role="status" aria-live="polite"></p>
         </div>
       </div>
 
@@ -1148,7 +1216,7 @@ def cuenta():
     </div>
   </section>
 """
-    pagina("cuenta", "Mi cuenta — Timai Tec", "Entrá a tu cuenta de Timai: Desktop, Print y lista de espera de los nuevos productos.", cuerpo)
+    pagina("cuenta", "Mi cuenta — Timai Tec", "Entrá a tu cuenta de Timai en la PC, el celular y la web.", cuerpo)
 
 
 def ideas():
@@ -1198,6 +1266,21 @@ def admin():
 """, encoding="utf-8")
 
 
+def conector():
+    """La tarjeta con la que Timai Desktop se presenta ante los servicios que conecta el usuario (permisos.py)."""
+    import json
+    import shutil
+    sitio = "https://timaitec.com"
+    vuelta = "8765/conectores/vuelta"
+    (WEB / "conector.json").write_text(json.dumps({
+        "client_id": f"{sitio}/conector.json", "client_name": "Timai", "client_uri": sitio, "logo_uri": f"{sitio}/img/conector.png",
+        "policy_uri": f"{sitio}/privacidad.html", "application_type": "native",
+        "redirect_uris": [f"http://127.0.0.1:{vuelta}", f"http://localhost:{vuelta}"],
+        "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"}, indent=2) + "\n", encoding="utf-8")
+    shutil.copyfile(WEB.parent / "relay" / "static" / "icono-192.png", WEB / "img" / "conector.png")
+
+
 if __name__ == "__main__":
     admin()
+    conector()
     inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); ideas(); cuenta(); privacidad(); cookies()

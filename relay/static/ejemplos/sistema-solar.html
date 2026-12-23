@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sistema solar</title>
+<style>
+*{box-sizing:border-box;margin:0}body{height:100vh;overflow:hidden;background:#05060f;color:#f3efe6;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+.ficha{position:fixed;left:clamp(16px,4vw,48px);bottom:clamp(16px,5vh,48px);width:min(340px,calc(100% - 32px));pointer-events:none}
+.ficha h1{font:700 clamp(38px,7vw,64px)/1 Georgia,serif;letter-spacing:-.02em}.ficha p{opacity:.78;margin:12px 0 18px}
+dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 26px}dt{font-size:13px;opacity:.55;grid-row:1}dd{margin:0;font-weight:650;grid-row:2}
+.mandos{position:fixed;right:clamp(16px,4vw,48px);bottom:clamp(16px,5vh,48px);display:grid;gap:6px;font-size:14px;width:180px}input{width:100%;accent-color:#ffc46b}
+@media(max-width:640px){.mandos{top:16px;bottom:auto}}
+</style></head><body><canvas id="c"></canvas>
+<section class="ficha" aria-live="polite"><h1 id="n"></h1><p id="t"></p><dl id="d"></dl></section>
+<label class="mandos">Velocidad del tiempo<input id="v" type="range" min="0" max="4" step=".1" value="1"></label>
+<script>
+const P=[["El Sol",26,0,0,"#ffc46b","Una estrella mediana. Adentro entrarían un millón de Tierras.",["Edad","4.600 M de años"],["Superficie","5.500 °C"]],
+["Mercurio",4,.13,4.1,"#b9a99a","El más chico y el más rápido: su año dura menos que una estación.",["Año","88 días"],["Lunas","0"]],
+["Venus",7,.19,1.6,"#e8c38b","El más caliente. Gira al revés que casi todos.",["Año","225 días"],["Lunas","0"]],
+["Tierra",7.5,.26,1,"#5aa9ff","El único lugar donde sabemos que hay vida.",["Año","365 días"],["Lunas","1"]],
+["Marte",5.5,.33,.53,"#e0704a","Tiene el volcán más alto del sistema solar: 22 km.",["Año","687 días"],["Lunas","2"]],
+["Júpiter",17,.47,.2,"#d9a877","El gigante. Su mancha roja es una tormenta más grande que la Tierra.",["Año","12 años"],["Lunas","95 o más"]],
+["Saturno",14,.61,.12,"#ecd6a0","Sus anillos son de hielo y roca, y son finísimos.",["Año","29 años"],["Lunas","más de 140"]],
+["Urano",10,.74,.07,"#9fe3e6","Gira acostado, como una pelota que rueda.",["Año","84 años"],["Lunas","28"]],
+["Neptuno",10,.87,.045,"#5b7cff","El más lejano, con los vientos más fuertes.",["Año","165 años"],["Lunas","16"]]];
+const x=c.getContext("2d");let W,H,E,el=3,t=2.2,estrellas=[],lugar=[];
+function medir(){const k=devicePixelRatio||1;W=innerWidth;H=innerHeight;c.width=W*k;c.height=H*k;x.setTransform(k,0,0,k,0,0);E=Math.min(W*.62,H*1.05);estrellas=Array.from({length:240},()=>[Math.random()*W,Math.random()*H,Math.random()*1.4+.2,Math.random()*7])}
+function elegir(i){el=i;const p=P[i];n.textContent=p[0];d.replaceChildren();document.getElementById("t").textContent=p[5];for(const[a,b]of[p[6],p[7]]){const q=document.createElement("dt"),w=document.createElement("dd");q.textContent=a;w.textContent=b;d.append(q,w)}}
+function cuadro(q){t+=.006*v.value;x.fillStyle="#05060f";x.fillRect(0,0,W,H);for(const[a,b,r,f]of estrellas){x.globalAlpha=.35+.35*Math.sin(q/900+f);x.fillStyle="#fff";x.beginPath();x.arc(a,b,r,0,7);x.fill()}x.globalAlpha=1;
+ const X=W>760?W*.6:W/2,Y=W>760?H*.46:H*.36,m=Math.min(1.25,E/620);const s=x.createRadialGradient(X,Y,0,X,Y,E*.24);s.addColorStop(0,"rgba(255,190,90,.55)");s.addColorStop(1,"rgba(255,150,60,0)");x.fillStyle=s;x.fillRect(0,0,W,H);
+ lugar=P.map((p,i)=>{const R=p[2]*E*.72,a=t*p[3]+i*2.1;return{i,x:X+Math.cos(a)*R,y:Y+Math.sin(a)*R*.42,R,z:i?Math.sin(a):0}});
+ for(const l of lugar)if(l.R){x.strokeStyle=l.i==el?"rgba(255,220,170,.55)":"rgba(255,255,255,.1)";x.beginPath();x.ellipse(X,Y,l.R,l.R*.42,0,0,7);x.stroke()}
+ for(const l of[...lugar].sort((a,b)=>a.z-b.z)){const p=P[l.i],r=p[1]*m*(1+l.z*.18);if(l.i==6){x.strokeStyle="rgba(236,214,160,.75)";x.lineWidth=r*.38;x.beginPath();x.ellipse(l.x,l.y,r*1.9,r*.6,-.3,0,7);x.stroke();x.lineWidth=1}
+  const g=x.createRadialGradient(l.x-(l.i?Math.sign(l.x-X)*r*.4:0),l.y-r*.2,r*.1,l.x,l.y,r);g.addColorStop(0,"#fff6e2");g.addColorStop(.3,p[4]);g.addColorStop(1,l.i?"#0b0d1c":p[4]);x.fillStyle=g;x.beginPath();x.arc(l.x,l.y,r,0,7);x.fill();
+  if(l.i==el){x.strokeStyle="#ffc46b";x.lineWidth=2;x.beginPath();x.arc(l.x,l.y,r+8+Math.sin(q/300)*2,0,7);x.stroke();x.lineWidth=1}}
+ requestAnimationFrame(cuadro)}
+c.onclick=e=>{const l=[...lugar].map(l=>[Math.hypot(l.x-e.clientX,l.y-e.clientY),l.i]).sort((a,b)=>a[0]-b[0])[0];if(l[0]<60)elegir(l[1])};
+addEventListener("keydown",e=>{if(e.key=="ArrowRight")elegir((el+1)%9);if(e.key=="ArrowLeft")elegir((el+8)%9)});
+addEventListener("resize",medir);medir();elegir(6);requestAnimationFrame(cuadro);
+</script></body></html>

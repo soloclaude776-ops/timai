@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Timai Desktop</title>
+  <title>Timai</title>
   <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
-  <link rel="stylesheet" href="estilo.css?v=21">
-  <link rel="stylesheet" href="visual.css?v=1">
-  <script src="tema.js?v=1"></script>
+  <link rel="stylesheet" href="estilo.css?v=db87db78">
+  <link rel="stylesheet" href="visual.css?v=db87db78">
+  <script src="tema.js?v=db87db78"></script>
 </head>
 <body>
 <div class="app" id="app">
@@ -25,7 +25,7 @@
   </aside>
   <div class="centro">
     <div class="banner" id="banner-cuenta" hidden></div>
-    <div class="banner alerta" id="banner-conexion" hidden>Se cortó la conexión con Timai Desktop. Reintentando…</div>
+    <div class="banner alerta" id="banner-conexion" hidden>Se cortó la conexión con Timai. Reintentando…</div>
     <div class="retiro" id="retiro" hidden>
       <div><strong id="retiro-texto">Terminó la pieza. ¿La saco?</strong><small id="retiro-sub"></small></div>
       <div class="retiro-botones">
@@ -42,36 +42,46 @@
 <div id="bloqueo" class="bloqueo" hidden>
   <div class="bloqueo-caja">
     <img data-vivo src="icono.svg?v=5" alt="Timai" width="72" height="72">
-    <h2 id="bl-titulo">Timai Desktop</h2>
+    <h2 id="bl-titulo">Timai</h2>
     <p id="bl-texto" class="tenue"></p>
+    <div id="bl-google" hidden></div>
     <form id="bl-entrar" hidden>
       <label class="campo"><span>Email</span><input id="bl-email" type="email" autocomplete="username" required></label>
       <label class="campo"><span>Contraseña</span><input id="bl-clave" type="password" autocomplete="current-password" required></label>
       <p class="error-form" id="bl-error" role="alert" hidden></p>
       <button class="btn primario ancho" id="bl-boton">Entrar</button>
-      <small class="tenue">Si todavía no tenés cuenta, se crea sola con ese email y contraseña.</small>
+      <button type="button" class="enlace" id="bl-olvide">¿Te olvidaste la contraseña?</button>
+      <small class="tenue">Si todavía no tenés cuenta, se crea con estos datos. Es gratis.</small>
+      <button type="button" class="btn ancho" id="bl-sin">Seguir sin cuenta</button>
     </form>
+    <div id="bl-codigo" hidden></div>
     <pre id="bl-datos" class="datos-pago" hidden></pre>
     <a id="bl-whatsapp" class="btn primario ancho" target="_blank" rel="noopener" hidden>Enviar comprobante por WhatsApp</a>
   </div>
 </div>
 
 <div id="avisos" class="avisos" aria-live="polite"></div>
-<script src="ojos.js?v=2"></script>
-<script src="voz.js?v=9"></script>
-<script src="base.js?v=2"></script>
-<script src="visual.js?v=1"></script>
-<script src="panel.js?v=1"></script>
-<script src="charla.js?v=2"></script>
-<script src="inicio.js?v=1"></script>
-<script src="proyectos.js?v=2"></script>
-<script src="codigo.js?v=2"></script>
-<script src="generador.js?v=1"></script>
-<script src="diseno.js?v=2"></script>
-<script src="tareas.js?v=1"></script>
-<script src="impresora.js?v=1"></script>
-<script src="lab.js?v=2"></script>
-<script src="ajustes.js?v=2"></script>
-<script src="app.js?v=21"></script>
+<script src="ojos.js?v=db87db78"></script>
+<script src="voz.js?v=db87db78"></script>
+<script src="base.js?v=db87db78"></script>
+<script src="entrada.js?v=db87db78"></script>
+<script src="exportar.js?v=db87db78"></script>
+<script src="visual.js?v=db87db78"></script>
+<script src="revisar.js?v=db87db78"></script>
+<script src="botones.js?v=db87db78"></script>
+<script src="panel.js?v=db87db78"></script>
+<script src="charla.js?v=db87db78"></script>
+<script src="inicio.js?v=db87db78"></script>
+<script src="proyectos.js?v=db87db78"></script>
+<script src="codigo.js?v=db87db78"></script>
+<script src="generador.js?v=db87db78"></script>
+<script src="diseno.js?v=db87db78"></script>
+<script src="tareas.js?v=db87db78"></script>
+<script src="navegador.js?v=db87db78"></script>
+<script src="conectores.js?v=db87db78"></script>
+<script src="impresora.js?v=db87db78"></script>
+<script src="lab.js?v=db87db78"></script>
+<script src="ajustes.js?v=db87db78"></script>
+<script src="app.js?v=db87db78"></script>
 </body>
 </html>

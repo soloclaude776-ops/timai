@@ -11,22 +11,26 @@ FIGURAS = {"arco", "medio", "cuarto", "hoja", "rombo", "hexagono", "flor", "estr
            "globo", "flecha", "rayos", "anillos", "puntos", "rayas", "ola", "zigzag", "boleto", "boletov"}
 FUENTES = {"Segoe UI", "Georgia", "Impact", "Consolas", "Arial Black", "Trebuchet MS", "Verdana", "Comic Sans MS", "Bahnschrift",
            "Palatino Linotype", "Constantia", "Candara", "Segoe Print", "Ink Free", "Segoe UI Emoji"}
+ESTILOS = ("retro", "minimal", "grito", "editorial", "fiesta")
 ANIMOS = ("alegre", "serio", "elegante", "divertido", "natural", "tecnologico", "tierno", "urgente")
 COLOR = re.compile(r"#[0-9a-fA-F]{6}$")
 LIMITES = {"x": (-4000, 8000, 0), "y": (-4000, 8000, 0), "w": (1, 8000, 200), "h": (1, 8000, 100), "rot": (-360, 360, 0),
            "op": (0, 1, 1), "radio": (0, 2000, 0), "borde": (0, 200, 0), "tam": (6, 1200, 48), "peso": (100, 900, 600),
            "alto_linea": (0.7, 3, 1.15), "espacio": (-60, 100, 0), "angulo": (-360, 360, 0)}
 
-CONTENIDO = """Escribís el contenido de un diseño gráfico; otro programa lo dibuja. Respondé SOLO con un JSON válido, sin explicación:
-{"arriba":"","titulo":"","bajada":"","detalles":[],"boton":"","dibujo":"","animo":""}
-- titulo: lo que se lee desde lejos, de 1 a 6 palabras, con gancho y sin punto final. Para un logo, solo el nombre.
-- arriba: 1 a 4 palabras que van chiquitas antes del título ("Escuela abierta"), o vacío.
-- bajada: una frase corta y concreta de hasta 14 palabras, o vacía. Para un logo, a qué se dedica en 2 o 3 palabras.
-- detalles: hasta 3 renglones cortos con día, hora, lugar, precio o contacto. Si el pedido no los dice, dejá un ejemplo entre corchetes
-  como "[día y hora]" o "[lugar]"; nunca inventes datos. Lista vacía si no hacen falta.
+CONTENIDO = """Pensás el contenido de un diseño gráfico; otro programa lo dibuja. Respondé SOLO con un JSON válido, sin explicación:
+{"idea":"","arriba":"","titulo":"","titulos":["","",""],"bajada":"","detalles":[],"boton":"","dibujo":"","animo":"","estilo":"","colores":[]}
+- idea: en una frase corta, qué se le queda en la cabeza a quien lo ve. Pensala primero, a partir de un detalle propio del tema.
+- titulos: tres ganchos de 1 a 6 palabras por caminos distintos: uno directo, uno que juegue con una palabra y uno que haga una pregunta o una promesa. Sin punto final. Un logo: solo el nombre.
+- titulo: el mejor de los tres. Se lee desde lejos y no le sirve a cualquier otro.
+- arriba: 1 a 4 palabras chiquitas antes del título, o vacío. No repite el título.
+- bajada: una frase concreta de hasta 14 palabras que agregue algo nuevo, o vacía. En un logo, a qué se dedica en 2 o 3 palabras.
+- detalles: hasta 3 renglones cortos con día, hora, lugar, precio o contacto. Lo que no te dijeron va entre corchetes, como "[día y hora]"; nunca inventes datos.
 - boton: 1 a 3 palabras que inviten a hacer algo, o vacío.
-- dibujo: un solo emoji que represente bien el tema.
-- animo: uno de alegre, serio, elegante, divertido, natural, tecnologico, tierno, urgente.
+- dibujo: un solo emoji; mejor un detalle del tema que el símbolo obvio.
+- animo: alegre, serio, elegante, divertido, natural, tecnologico, tierno o urgente.
+- estilo: retro, minimal, grito, editorial o fiesta.
+- colores: hasta 4 en hexadecimal, solo si la persona los nombra; si no, lista vacía.
 Español rioplatense, natural y sin exagerar, salvo que pidan otro idioma."""
 
 INSTRUCCIONES = """Sos un diseñador gráfico excelente. Respondé SOLO con un JSON válido, sin explicación, con esta forma:
@@ -77,7 +81,15 @@ def limpiar_contenido(d):
     animo = str(d.get("animo") or "").lower().replace("ó", "o")
     return {"arriba": texto("arriba", 60), "titulo": texto("titulo", 90).rstrip("."), "bajada": texto("bajada", 160), "boton": texto("boton", 30),
             "detalles": [str(x).strip()[:70] for x in detalles if x and str(x).strip()][:5],
-            "dibujo": (texto("dibujo", 12).split() or ["✨"])[0], "animo": animo if animo in ANIMOS else "alegre"}
+            "dibujo": (texto("dibujo", 12).split() or ["✨"])[0], "animo": animo if animo in ANIMOS else "alegre", **_ganas(d)}
+
+
+def _ganas(d):
+    """Lo que ayuda a variar: otros títulos, el estilo y los colores que haya nombrado la persona."""
+    lista = lambda k: [str(x).strip() for x in d.get(k) if str(x).strip()] if isinstance(d.get(k), list) else []
+    r = {"titulos": [x[:90].rstrip(".") for x in lista("titulos")][:3], "colores": [x.lower() for x in lista("colores") if COLOR.match(x)][:4],
+         "estilo": str(d.get("estilo") or "").lower() if str(d.get("estilo") or "").lower() in ESTILOS else ""}
+    return {k: v for k, v in r.items() if v}
 
 
 def leer(crudo, anterior=None):
@@ -146,6 +158,8 @@ def limpiar(d):
         if n["tipo"] == "imagen":
             src = str(e.get("src") or "")
             n["src"] = src if re.match(r"data:image/(png|jpeg|webp|gif);base64,", src) and len(src) < 8_000_000 else ""
+        if e.get("grupo"):
+            n["grupo"] = re.sub(r"\W", "", str(e["grupo"]))[:20]
         if e.get("fijo"):
             n["fijo"] = True
         elementos.append(n)

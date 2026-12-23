@@ -2,17 +2,31 @@
 // Vista previa: la página que hace Timai se ve funcionando al costado mientras la escribe, con versiones, tamaños y «señalar».
 
 // La página corre aislada y sin internet: lo que haga la IA adentro no sale de ahí.
-const AISLAR = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">`;
+const AISLAR = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">`;
 let VIGIA = "";
-const vigiaLista = fetch("vigia.js?v=1").then((r) => r.text()).then((t) => { VIGIA = `<script>${t.replace(/\r?\n\s*/g, " ")}</` + "script>"; }).catch(() => {});
+const vigiaLista = fetch("vigia.js?v=2").then((r) => r.text()).then((t) => { VIGIA = `<script>${t.replace(/\r?\n\s*/g, " ")}</` + "script>"; }).catch(() => {});
 const esSVG = (codigo, lengua) => /^svg$/i.test(lengua || "") || /^\s*(<\?xml[^>]*>\s*)?<svg/i.test(codigo);
 function paraVer(codigo, lengua, vigilar = true) {
   const html = esSVG(codigo, lengua) ? `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff"><style>svg{max-width:90vw;max-height:90vh}</style>${codigo}</body>` : codigo;
   return "<!doctype html>" + AISLAR + (vigilar ? VIGIA : "") + html.replace(/^\s*<!doctype[^>]*>/i, "");
 }
+// Un renglón de muestra dentro de una explicación no es una página para abrir.
+const esPagina = (codigo) => codigo.length > 400 || /<(!doctype|html|body|style|script|svg)\b/i.test(codigo);
+
+// Las páginas se guardan con marcas cortas (data-foto, data-icono). Para mostrarlas o bajarlas se les ponen las fotos, los íconos y las letras.
+const VESTIDAS = new Map();
+function vestida(codigo) {
+  if (!/\bdata-(foto|icono)="|--titulo\s*:/.test(codigo)) return Promise.resolve(codigo);
+  if (!VESTIDAS.has(codigo)) {
+    if (VESTIDAS.size > 30) VESTIDAS.delete(VESTIDAS.keys().next().value);
+    const p = post("/api/vestir", { codigo }).then((r) => r.codigo).catch(() => { VESTIDAS.delete(codigo); return codigo; });
+    VESTIDAS.set(codigo, p);
+  }
+  return Promise.race([VESTIDAS.get(codigo), new Promise((ok) => setTimeout(() => ok(codigo), 12000))]);
+}
 const PAGINA = /```(html|svg)[^\n]*\n([\s\S]*?)(\n```|$)/gi;
 function ultimaPagina(texto) {
-  const m = [...(texto || "").matchAll(PAGINA)].pop();
+  const m = [...(texto || "").matchAll(PAGINA)].filter((x) => esPagina(x[2])).pop();
   return m ? { codigo: m[2], lengua: m[1].toLowerCase(), cerrada: !!m[3] } : null;
 }
 function tituloPagina(codigo, lengua) {
@@ -30,7 +44,7 @@ function miniatura(codigo, lengua, { corre = false, ancho = 1180, alto = 740 } =
   Object.assign(f.style, { width: `${ancho}px`, height: `${alto}px` });
   new ResizeObserver(([e]) => { f.style.transform = `scale(${e.contentRect.width / ancho})`; }).observe(caja);
   const ver = new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && !f.isConnected) { f.srcdoc = paraVer(codigo, lengua, false); caja.append(f); }
+    if (e.isIntersecting && !f.isConnected) { caja.append(f); vestida(codigo).then((c) => { f.srcdoc = paraVer(c, lengua, false); }); }
     else if (!e.isIntersecting && corre && f.isConnected) f.remove();
   }, { rootMargin: "120px" });
   ver.observe(caja);
@@ -49,31 +63,37 @@ function fichaHaciendo(codigo, lengua) {
   return el("div", { className: "ficha-haciendo", role: "status" }, icono(lengua === "svg" ? "imagen" : "globo", 18), el("div", {}, el("b", { textContent: tituloPagina(codigo, lengua) }), el("small", { textContent: `${etapa}… ${codigo.split("\n").length} renglones` })), el("i", {}));
 }
 
-const PANTALLAS = [["pc", "monitor", "Compu", ""], ["tablet", "tablet", "Tablet", "820px"], ["celular", "celular", "Celular", "390px"]];
+const PANTALLAS = [["pc", "monitor", "Cómo se ve en una compu", 1280], ["tablet", "tablet", "Cómo se ve en una tablet", 820], ["celular", "celular", "Cómo se ve en un celular", 390]];
+const REVISADAS = {};   // código → lo que se vio al revisarla
+let LOOKS = null;
 class PanelVista {
-  // opciones: alArreglar(error), alSenalar({html, nombre} | null), versiones() → [{codigo, lengua}]
+  // opciones: alArreglar(error), alSenalar({html, nombre} | null), alPedir(texto), alCambiar(codigo, dije), versiones() → [{codigo, lengua}]
   constructor(o = {}) {
     this.o = o;
-    this.modo = "vista"; this.tam = "pc"; this.codigo = ""; this.lengua = "html"; this.enVivo = false;
+    this.modo = "vista"; this.tam = ""; this.codigo = ""; this.lengua = "html"; this.enVivo = false;
     const modo = (id, texto) => el("button", { type: "button", textContent: texto, data: { modo: id }, onclick: () => this.poner(id) });
     this.modos = el("div", { className: "opciones", role: "group", "aria-label": "Qué mostrar" }, modo("vista", "Vista"), modo("codigo", "Código"));
     this.titulo = el("b", { className: "panel-titulo" });
-    this.tams = el("div", { className: "opciones iconos", role: "group", "aria-label": "Tamaño" }, PANTALLAS.map(([id, ico, t]) => el("button", { type: "button", title: t, "aria-label": t, data: { tam: id }, onclick: () => { this.tam = id; this.acomodar(); } }, icono(ico, 17))));
+    this.tams = el("div", { className: "opciones iconos", role: "group", "aria-label": "Tamaño" }, PANTALLAS.map(([id, ico, t]) => el("button", { type: "button", title: t, "aria-label": t, data: { tam: id }, onclick: () => { this.tam = this.tam === id ? "" : id; this.acomodar(); } }, icono(ico, 17))));
     this.antes = botonIcono("volver", "Versión anterior", () => this.version(-1)); this.despues = botonIcono("adelante", "Versión siguiente", () => this.version(1));
     this.cual = el("small"); this.versiones = el("div", { className: "panel-versiones", hidden: true }, this.antes, this.cual, this.despues);
     this.bSenalar = el("button", { type: "button", className: "btn chico", title: "Tocá una parte de la página y decime qué cambiar", "aria-pressed": "false", onclick: () => this.senalar(this.bSenalar.getAttribute("aria-pressed") !== "true") }, icono("senalar", 16), el("span", { textContent: "Señalar" }));
+    this.bVariar = el("button", { type: "button", className: "btn chico", title: "Llevar la idea para otro lado", onclick: () => this.variar() }, icono("chispa", 16), el("span", { textContent: "Variar" }));
     const mas = botonIcono("puntos", "Más opciones", () => menu(mas, [
-      { ico: "copiar", texto: "Copiar el código", hacer: () => copiar(this.codigo) },
-      { ico: "bajar", texto: "Guardar en la PC", hacer: () => this.bajar() },
-      esSVG(this.codigo, this.lengua) ? null : { ico: "codigo", texto: "Seguirla en Código", hacer: () => this.aProyecto() },
+      { ico: "copiar", texto: "Copiar el código", hacer: async () => copiar(await vestida(this.codigo)) },
+      typeof verEnNavegador === "function" ? { ico: "globo", texto: "Verla en el navegador", hacer: async () => verEnNavegador(await vestida(this.codigo)) } : null,
+      this.lengua === "svg" ? null : { ico: "nube", texto: "Publicarla en internet", hacer: () => this.publicar() },
+      { ico: "bajar", texto: app.celular ? "Guardar en el celular" : "Guardar en la PC", hacer: () => this.bajar() },
+      app.celular || esSVG(this.codigo, this.lengua) ? null : { ico: "codigo", texto: "Seguirla en Código", hacer: () => this.aProyecto() },
     ]));
-    this.error = el("div", { className: "panel-error", hidden: true });
+    this.error = el("div", { className: "panel-error", hidden: true }); this.nota = el("div", { className: "panel-nota", hidden: true });
     this.marco = el("div", { className: "panel-marco" });
-    this.espera = el("div", { className: "panel-espera", hidden: true }, el("img", { src: "icono.svg?v=5", alt: "" }), el("p", { textContent: "La estoy haciendo…" }));
+    this.espera = el("div", { className: "panel-espera", hidden: true }, el("img", { src: "icono.svg?v=5", alt: "" }), (this.esperaTexto = el("p", { textContent: "La estoy haciendo…" })));
     this.cuerpo = el("div", { className: "panel-cuerpo" }, this.marco, this.espera);
     this.nodo = el("aside", { className: "panel", hidden: true, "aria-label": "Vista previa" },
       el("header", {}, this.titulo, el("span", { className: "espacio" }), this.versiones, botonIcono("rehacer", "Volver a empezar la página", () => this.cargar()), botonIcono("agrandar", "Pantalla completa", () => this.marco.requestFullscreen?.()), mas, botonIcono("cerrar", "Cerrar", () => { this.cerradoPorVos = true; this.cerrar(); })),
-      el("div", { className: "panel-barra" }, this.modos, this.tams, el("span", { className: "espacio" }), this.bSenalar), this.error, this.cuerpo);
+      el("div", { className: "panel-barra" }, this.modos, this.tams, el("span", { className: "espacio" }), this.bVariar, this.bSenalar), this.error, this.nota, this.cuerpo);
+    this.medida = new ResizeObserver(() => this.acomodar()); this.medida.observe(this.cuerpo);
     this.oir = (ev) => {
       const f = $("iframe", this.marco), x = ev.data;
       if (!f || ev.source !== f.contentWindow || !x) return;
@@ -82,6 +102,7 @@ class PanelVista {
       else if (x.timai === "elegido") { this.bSenalar.setAttribute("aria-pressed", "false"); this.marco.classList.remove("senalando"); if (x.html) this.o.alSenalar?.({ html: String(x.html).slice(0, 700), nombre: String(x.nombre).slice(0, 40) }); }
       else if (x.timai === "error" && !this.enVivo) {
         const t = String(x.texto).slice(0, 300);
+        if (!this.error.hidden) return;   // con el primero alcanza: si se repite sin parar, el botón tiene que quedarse quieto
         this.error.replaceChildren(icono("bandera", 16), el("span", { textContent: `La página tiene un error: ${t}` }), boton("Que Timai lo arregle", () => { this.error.hidden = true; this.o.alArreglar?.(t); }, { clase: "btn chico" }));
         this.error.hidden = false;
       }
@@ -92,6 +113,7 @@ class PanelVista {
 
   // Página terminada: corre de verdad.
   abrir(codigo, lengua = "html") {
+    $(".panel-looks", this.nodo)?.remove();
     const cambio = this.codigo !== codigo || this.enVivo;
     Object.assign(this, { codigo, lengua, enVivo: false, cerradoPorVos: false });
     this.nodo.hidden = false; this.nodo.classList.remove("en-vivo");
@@ -103,7 +125,7 @@ class PanelVista {
     if (this.cerradoPorVos) return;
     Object.assign(this, { codigo, lengua });
     if (!this.enVivo) {
-      this.enVivo = true; this.listo = false; this.nodo.hidden = false; this.nodo.classList.add("en-vivo");
+      this.enVivo = true; this.listo = false; this.nota.hidden = true; this.esperaTexto.textContent = "La estoy haciendo…"; this.nodo.hidden = false; this.nodo.classList.add("en-vivo");
       this.error.hidden = true; this.espera.hidden = this.modo !== "vista";
       if (this.modo === "vista") this.poner("vista");
     }
@@ -117,16 +139,27 @@ class PanelVista {
   async cargar() {
     this.modo = "vista"; this.error.hidden = true; this.espera.hidden = !this.enVivo;
     this.senalar(false); this.pintarCabecera();
+    const turno = (this.turno = (this.turno || 0) + 1), codigo = this.codigo;
     await vigiaLista;
+    let lista = "";
+    if (!this.enVivo) {
+      const tarda = setTimeout(() => { if (turno === this.turno) { this.esperaTexto.textContent = "Poniéndole fotos y letras…"; this.espera.hidden = false; } }, 350);
+      lista = await vestida(codigo);
+      clearTimeout(tarda);
+      if (turno !== this.turno || this.nodo.hidden) return;
+      this.espera.hidden = true;
+    }
     this.listo = false;
-    this.marco.replaceChildren(marco({ srcdoc: this.enVivo ? paraVer("<body></body>", "html") : paraVer(this.codigo, this.lengua) }));
+    this.marco.replaceChildren(marco({ srcdoc: this.enVivo ? paraVer("<body></body>", "html") : paraVer(lista, this.lengua) }));
     this.acomodar();
+    if (!this.enVivo) this.revisar(codigo, lista, turno);
   }
   poner(modo) { this.modo = modo; if (modo === "vista") this.cargar(); else { this.error.hidden = true; this.espera.hidden = true; this.pintarCodigo(this.enVivo); } this.pintarCabecera(); }
   pintarCodigo(abajo) {
     const c = el("code"), pre = el("pre", {}, c);
     pintarCodigo(c, this.codigo, this.lengua);
-    this.marco.replaceChildren(pre); this.marco.style.maxWidth = "";
+    this.turno = (this.turno || 0) + 1; this.nota.hidden = true;
+    this.marco.replaceChildren(pre); this.acomodar();
     if (abajo) this.cuerpo.scrollTop = this.cuerpo.scrollHeight;
   }
   pintarCabecera() {
@@ -137,13 +170,17 @@ class PanelVista {
     this.cual.textContent = `${i + 1} de ${v.length}`;
     this.antes.disabled = i <= 0; this.despues.disabled = i >= v.length - 1;
     this.bSenalar.hidden = this.modo !== "vista" || this.enVivo || !this.o.alSenalar;
+    this.bVariar.hidden = this.enVivo || !this.o.alPedir;
     this.tams.hidden = this.modo !== "vista";
     this.acomodar();
   }
   acomodar() {
     $$("button", this.tams).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tam === this.tam)));
-    this.marco.style.maxWidth = this.modo === "vista" ? PANTALLAS.find(([id]) => id === this.tam)[3] : "";
-    this.cuerpo.classList.toggle("chico", this.modo === "vista" && this.tam !== "pc");
+    const f = $("iframe", this.marco), ancho = (this.modo === "vista" && PANTALLAS.find(([id]) => id === this.tam)?.[3]) || 0, hay = this.cuerpo.clientWidth, k = ancho > hay && hay ? hay / ancho : 1;
+    this.marco.style.maxWidth = ancho && k === 1 ? `${ancho}px` : "";
+    this.cuerpo.classList.toggle("chico", !!ancho && k === 1);
+    // Más grande que el lugar que hay: se ve entera, achicada.
+    if (f) Object.assign(f.style, k < 1 ? { width: `${ancho}px`, height: `${this.cuerpo.clientHeight / k}px`, flex: "none", transform: `scale(${k})`, transformOrigin: "0 0" } : { width: "", height: "", flex: "", transform: "", transformOrigin: "" });
   }
   version(paso) {
     const v = this.o.versiones?.() || [], i = v.findLastIndex((x) => x.codigo === this.codigo), n = v[i + paso];
@@ -153,19 +190,66 @@ class PanelVista {
     this.bSenalar.setAttribute("aria-pressed", String(si)); this.marco.classList.toggle("senalando", si);
     $("iframe", this.marco)?.contentWindow?.postMessage({ timai: "senalar", si }, "*");
   }
-  bajar() {
+  // Mira la página terminada como si fuera un celular, sin gastar IA, y ofrece arreglar lo que esté mal o completar tus datos.
+  async revisar(codigo, lista, turno) {
+    this.nota.hidden = true;
+    if (esSVG(codigo, this.lengua) || !this.o.alPedir) return;
+    REVISADAS[codigo] ||= await revisarPagina(lista);
+    if (turno !== this.turno || this.nodo.hidden || this.enVivo) return;
+    const { fallas, faltan } = REVISADAS[codigo], v = this.o.versiones?.() || [];
+    if (v.length && v.at(-1).codigo !== codigo) return;
+    const ver = (ico, texto, ...b) => { this.nota.replaceChildren(icono(ico, 16), el("span", { textContent: texto }), ...b, botonIcono("cerrar", "Cerrar", () => { this.nota.hidden = true; REVISADAS[codigo] = { fallas: [], faltan: [] }; })); this.nota.hidden = false; };
+    if (faltan.length) ver("lapiz", `Faltan tus datos: ${faltan.slice(0, 3).join(", ")}${faltan.length > 3 ? "…" : ""}`, boton("Completar", () => this.completar(faltan), { clase: "btn chico" }));
+    else if (fallas.length && this.error.hidden) ver("ojo", `Vi ${fallas.length === 1 ? "un detalle" : `${fallas.length} detalles`} para mejorar.`, boton("Ver", () => dialogo({ titulo: "Lo que vi", cancelar: "", aceptar: "Cerrar", cuerpo: el("ul", { className: "detalles" }, fallas.map((f) => el("li", { textContent: f }))) }), { clase: "btn chico" }), boton("Arreglar", () => { this.nota.hidden = true; this.o.alPedir(pedirArreglo(fallas)); }, { clase: "btn chico" }));
+  }
+  async completar(faltan) {
+    const r = await dialogo({ titulo: "Completá tus datos", texto: "Dejá vacío lo que no quieras cambiar.", aceptar: "Ponerlos", campos: faltan.map((f, i) => ({ id: `d${i}`, etiqueta: f.slice(1, -1).replace(/^./, (x) => x.toUpperCase()) })) });
+    if (!r) return;
+    const nuevo = completarDatos(this.codigo, Object.fromEntries(faltan.map((f, i) => [f, r[`d${i}`]])));
+    if (nuevo !== this.codigo) this.o.alCambiar(nuevo, "Completé mis datos en la página.");
+  }
+  variar() {
+    const pedir = (b) => ({ ico: b.ico, texto: b.texto, hacer: () => this.o.alPedir(b.pide) });
+    menu(this.bVariar, [this.lengua === "html" && vestir(this.codigo, { "--fondo": "", "--panel": "", "--tinta": "", "--acento": "", "--sobre-acento": "", "--apoyo": "", "--titulo": "", "--letra": "" }) ? { ico: "paleta", texto: "Cambiar colores y letras", hacer: () => this.looks() } : null, ...Object.values(BOTONES).map(pedir)]);
+  }
+  // Otros colores y letras al instante, sin gastar un mensaje de IA.
+  looks() {
+    intentar(async () => {
+      LOOKS ||= (await api("/api/looks")).looks;
+      const original = this.codigo;
+      let elegido = null;
+      const probar = async (l, b) => {
+        elegido = l; $$("button", grilla).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        const turno = ++this.turno, lista = await vestida(vestir(original, l.v));
+        if (turno === this.turno && !this.nodo.hidden) { this.nota.hidden = true; this.marco.replaceChildren(marco({ srcdoc: paraVer(lista, "html") })); this.acomodar(); }
+      };
+      const grilla = el("div", { className: "looks" }, LOOKS.map((l) => { const b = el("button", { type: "button", "aria-pressed": "false", title: l.nombre, style: { background: l.v["--fondo"], color: l.v["--tinta"], fontFamily: l.v["--titulo"] }, onclick: () => probar(l, b) }, el("b", { textContent: "Aa" }), el("i", { style: { background: l.v["--acento"] } }), el("i", { style: { background: l.v["--apoyo"] } }), el("small", { textContent: l.nombre })); return b; }));
+      const tira = el("div", { className: "panel-looks" }, grilla, el("div", { className: "fila final" }, boton("Cancelar", () => { tira.remove(); this.cargar(); }, { clase: "btn chico" }), boton("Usar este", () => { tira.remove(); if (elegido) this.o.alCambiar(vestir(original, elegido.v), `Le cambié los colores y las letras: ${elegido.nombre}.`); }, { clase: "btn chico primario" })));
+      $(".panel-looks", this.nodo)?.remove();
+      this.cuerpo.before(tira);
+    });
+  }
+  // La página lista para llevar: con sus fotos adentro y los detalles que se arreglan solos.
+  async terminada() { return arreglarGratis(await vestida(this.codigo)); }
+  async publicar() {
+    const r = await dialogo({ titulo: "Publicarla en internet", aceptar: "Bajarla y abrir la página", cuerpo: el("ol", { className: "detalles" }, ["Se baja el archivo de tu página.", "Se abre Netlify Drop, un servicio gratis para publicar.", "Arrastrá el archivo ahí y te da un enlace para compartir."].map((t) => el("li", { textContent: t }))), texto: "Lo que publiques lo puede ver cualquiera: no pongas tu dirección, tu teléfono ni datos de otras personas. Si sos menor, mostrásela antes a un adulto." });
+    if (!r) return;
+    descargar("index.html", await this.terminada(), "text/html");
+    open("https://app.netlify.com/drop", "_blank", "noopener");
+  }
+  async bajar() {
     const svg = esSVG(this.codigo, this.lengua), nombre = tituloPagina(this.codigo, this.lengua).replace(/[\\/:*?"<>|]+/g, "").trim() || "timai";
-    descargar(`${nombre}.${svg ? "svg" : "html"}`, this.codigo, svg ? "image/svg+xml" : "text/html");
+    descargar(`${nombre}.${svg ? "svg" : "html"}`, svg ? this.codigo : await this.terminada(), svg ? "image/svg+xml" : "text/html");
   }
   aProyecto() {
     intentar(async () => {
       const r = await dialogo({ titulo: "Seguirla en Código", texto: "Se guarda en una carpeta de tu PC y la podés editar, con archivos y todo.", aceptar: "Crear proyecto", campos: [{ id: "nombre", etiqueta: "Nombre", valor: tituloPagina(this.codigo, this.lengua) }] });
       if (!r?.nombre) return;
       const { proyecto } = await post("/api/proyectos", { nombre: r.nombre });
-      await post(`/api/codigo/${proyecto.id}/guardar`, { ruta: "index.html", contenido: this.codigo, nuevo: true });
+      await post(`/api/codigo/${proyecto.id}/guardar`, { ruta: "index.html", contenido: await this.terminada(), nuevo: true });
       ir(`#/codigo/${proyecto.id}`);
     });
   }
-  cerrar() { this.enVivo = false; this.nodo.hidden = true; this.marco.replaceChildren(); }
-  soltar() { removeEventListener("message", this.oir); clearTimeout(this.relojVivo); }
+  cerrar() { this.turno = (this.turno || 0) + 1; $(".panel-looks", this.nodo)?.remove(); this.enVivo = false; this.nodo.hidden = true; this.marco.replaceChildren(); }
+  soltar() { this.turno = -1; this.medida.disconnect(); removeEventListener("message", this.oir); clearTimeout(this.relojVivo); }
 }

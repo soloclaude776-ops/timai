@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 
 from . import groq
+from .creativo import PARAMETROS
 
 log = logging.getLogger("timai.ia")
 AGENTE = "TimaiDesktop"
@@ -103,21 +104,25 @@ class Proveedor:
             self.al_cambiar(nuevo)
 
     # ---------------------------------------------------------------- pedir
-    def _cuerpo(self, mensajes, max_tokens, pensar):
-        c = {"model": self.modelo, "messages": mensajes, "stream": True, "temperature": 0.6}
+    no_acepta = frozenset()   # parámetros que este modelo rechazó
+
+    def _cuerpo(self, mensajes, max_tokens, pensar, tarea=""):
+        _, calor, normal, fuerte, _ = PARAMETROS.get(tarea) or PARAMETROS["charla"]
+        c = {"model": self.modelo, "messages": mensajes, "stream": True, "temperature": calor}
         tope = min(max_tokens or self.max_tokens, self.max_tokens)
         if self.tipo == "groq":
             entrada = sum(len(m["content"]) // 3 + 8 for m in mensajes if isinstance(m["content"], str))
             c["max_completion_tokens"] = max(400, min(tope, 7600 - entrada))   # el plan gratis cuenta entrada + salida
             if "gpt-oss" in self.modelo:
-                c["reasoning_effort"] = "high" if pensar else "low"
+                c["reasoning_effort"] = fuerte if pensar else normal
         else:
             c["max_tokens"] = tope
             if self.tipo == "gemini":
-                c["reasoning_effort"] = "high" if pensar else "low"
-        return c
+                c["reasoning_effort"] = fuerte if pensar else normal
+                c.pop("temperature")   # Google pide dejarla como viene
+        return {k: v for k, v in c.items() if k not in self.no_acepta}
 
-    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar: threading.Event | None = None):
+    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar: threading.Event | None = None, tarea=""):
         if self.falta():
             raise ErrorIA(self.falta())
         self.fin = None
@@ -126,7 +131,7 @@ class Proveedor:
                 self._elegir()
             for intento in range(3):
                 try:
-                    yield from self._transmitir(mensajes, max_tokens, pensar, parar)
+                    yield from self._transmitir(mensajes, max_tokens, pensar, parar, tarea)
                     return
                 except _Cambiar:
                     if intento:
@@ -151,9 +156,9 @@ class Proveedor:
                            "o usá Gemini, que acepta textos más largos.")
         return ErrorIA(f"{self.etiqueta} respondió {e.code}. {detalle}".strip()[:300])
 
-    def _transmitir(self, mensajes, max_tokens, pensar, parar):
+    def _transmitir(self, mensajes, max_tokens, pensar, parar, tarea=""):
         try:
-            r = _abrir(self.url + "/chat/completions", self._cuerpo(mensajes, max_tokens, pensar), self.clave, 120)
+            r = _abrir(self.url + "/chat/completions", self._cuerpo(mensajes, max_tokens, pensar, tarea), self.clave, 120)
         except urllib.error.HTTPError as e:
             if e.code == 429:
                 try:
@@ -169,6 +174,11 @@ class Proveedor:
                 detalle = _detalle(e)
                 if re.search(r"decommissioned|does not exist|not found", detalle):
                     raise _Cambiar()
+                malo = next((k for k in ("temperature", "reasoning_effort") if k in detalle and k not in self.no_acepta), None)
+                if malo:
+                    self.no_acepta = self.no_acepta | {malo}
+                    yield from self._transmitir(mensajes, max_tokens, pensar, parar, tarea)
+                    return
                 raise ErrorIA(self._error_400(detalle))
             raise
         with r:
@@ -202,8 +212,8 @@ class Proveedor:
             return f"La clave de {self.etiqueta} no es válida."
         return f"{self.etiqueta} no aceptó el pedido. {detalle}"[:300]
 
-    def completar(self, mensajes, max_tokens=None, pensar=False, parar=None):
-        return "".join(self.transmitir(mensajes, max_tokens, pensar, parar)).strip()
+    def completar(self, mensajes, max_tokens=None, pensar=False, parar=None, tarea=""):
+        return "".join(self.transmitir(mensajes, max_tokens, pensar, parar, tarea)).strip()
 
 
 class _Esperar(Exception):
@@ -225,12 +235,12 @@ class ProveedorNube(Proveedor):
             return "La IA de Timai todavía no está conectada."
         return None
 
-    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None):
+    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None, tarea=""):
         if self.falta():
             raise ErrorIA(self.falta())
         self.fin = None
         try:
-            with self.relay.abrir("/api/ia/chat", {"mensajes": mensajes, "max_tokens": max_tokens, "pensar": pensar, "formato": 2}, timeout=120) as r:
+            with self.relay.abrir("/api/ia/chat", {"mensajes": mensajes, "max_tokens": max_tokens, "pensar": pensar, "formato": 2, "tarea": tarea}, timeout=120) as r:
                 for linea in r:
                     if parar and parar.is_set():
                         return
@@ -272,12 +282,12 @@ class ProveedorAuto(Proveedor):
     fin = property(lambda self: self._actual().fin, lambda self, v: None)
     restan = property(lambda self: self._actual().restan, lambda self, v: None)
 
-    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None):
+    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None, tarea=""):
         con_fotos, error = any(isinstance(m["content"], list) for m in mensajes), None
         for p in self._listas(con_fotos):
             self._usada, empezo = p, False
             try:
-                for trozo in p.transmitir(mensajes, max_tokens, pensar, parar):
+                for trozo in p.transmitir(mensajes, max_tokens, pensar, parar, tarea):
                     empezo = True
                     yield trozo
                 return
@@ -292,7 +302,7 @@ class ProveedorAuto(Proveedor):
 class ProveedorOllama(Proveedor):
     """El modelo propio de Timai (formato Ollama, sin transmitir)."""
 
-    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None):
+    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None, tarea=""):
         try:
             with _abrir(f"{self.url}/api/chat", {"model": self.modelo, "stream": False, "messages": mensajes,
                                                  "options": {"num_predict": min(max_tokens or 400, 400), "temperature": 0.6}},

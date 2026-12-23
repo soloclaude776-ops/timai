@@ -1,4 +1,4 @@
-# Empaqueta la app de escritorio de Timai Print con PyInstaller (carpeta con TimaiPrint.exe).
+# Empaqueta Timai Desktop con PyInstaller (carpeta con TimaiPrint.exe).
 #   ..\.venv\Scripts\python.exe -m PyInstaller TimaiPrint.spec --noconfirm
 from pathlib import Path
 
@@ -9,10 +9,14 @@ paquete = raiz / "timai_print"
 
 datas = [
     (str(paquete / "web"), "timai_print/web"),
+    (str(paquete / "webview"), "timai_print/webview"),   # el navegador: DLL firmada por Microsoft y su licencia
+    (str(paquete / "direcciones.json"), "timai_print"),
+    (str(paquete / "conectores.json"), "timai_print"),
     # los plugins se cargan desde archivos .py sueltos
     (str(paquete / "plugins" / "incluidos"), "timai_print/plugins/incluidos"),
 ]
 ocultos = (collect_submodules("uvicorn") + collect_submodules("timai_print") + collect_submodules("websockets")
+           + collect_submodules("pypdf")
            + ["sounddevice", "PIL.ImageTk", "PIL.ImageGrab"])
 
 a = Analysis(

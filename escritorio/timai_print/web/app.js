@@ -1,7 +1,7 @@
 "use strict";
 // Armazón de la ventana: menú, secciones, conexión en vivo, cuenta, voz y búsqueda rápida.
 
-const MENU = [["chat", "Chat nuevo", "mas"], ["proyectos", "Proyectos", "proyectos"], ["codigo", "Código", "codigo"], ["diseno", "Diseño", "diseno"], ["tareas", "Tareas", "reloj"], ["impresora", "Impresora 3D", "impresora"], ["dispositivos", "Dispositivos", "dispositivos"], ["lab", "Laboratorio", "lab"]];
+const MENU = [["chat", "Chat nuevo", "mas"], ["proyectos", "Proyectos", "proyectos"], ["codigo", "Código", "codigo"], ["diseno", "Diseño", "diseno"], ["navegador", "Navegador", "globo"], ["tareas", "Tareas", "reloj"], ["conectores", "Conectores", "enchufe"], ["impresora", "Impresora 3D", "impresora"], ["dispositivos", "Dispositivos", "dispositivos"], ["lab", "Laboratorio", "lab"]];
 
 function cabecera(titulo, bajada, ...acciones) {
   return el("header", { className: "vista-titulo" }, el("div", {}, el("h1", { textContent: titulo }), bajada ? el("p", { className: "tenue", textContent: bajada }) : null), acciones.length ? el("div", { className: "fila" }, acciones) : null);
@@ -19,7 +19,7 @@ function enrutar() {
   $("#vista").replaceChildren(raiz);
   vistaActual = Vistas[nombre].montar(raiz, resto) || {};
   plegar();
-  document.title = `${MENU.find(([id]) => id === nombre)?.[1].replace(" nuevo", "") || "Ajustes"} · Timai Desktop`;
+  document.title = `${MENU.find(([id]) => id === nombre)?.[1].replace(" nuevo", "") || "Ajustes"} · Timai`;
   marcarNav();
 }
 addEventListener("hashchange", enrutar);
@@ -33,7 +33,7 @@ function plegar() {
 function marcarNav() {
   const chat = location.hash.match(/^#\/chat\/(\w+)/)?.[1];
   $$("#nav a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.id === app.vista && !(app.vista === "chat" && chat))));
-  $$("#recientes a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.id === chat)));
+  $$("#recientes .reciente").forEach((r) => $("a", r).setAttribute("aria-current", String(r.dataset.id === chat)));
   $("#btn-cuenta").setAttribute("aria-current", String(app.vista === "ajustes"));
 }
 function marcarTareas(n) { const m = $("#nav a[data-id=tareas] .cuenta-n"); if (m) { m.hidden = !n; m.textContent = n; } }
@@ -45,6 +45,7 @@ function armarMenu() {
   const buscar = el("button", { type: "button", className: "lado-item", title: "Buscar (Ctrl+K)", onclick: abrirBusqueda }, icono("lupa"), el("span", { textContent: "Buscar" }), el("kbd", { textContent: "Ctrl K" }));
   $("#nav").append(link(MENU[0]), buscar, ...MENU.slice(1).map(link));
   $("#nav a[data-id=chat]").onclick = (e) => { if (app.vista === "chat" && (location.hash === "#/" || !location.hash)) { e.preventDefault(); vistaActual.hilo?.red.foco(); } };
+  $("#nav a[data-id=navegador]").addEventListener("click", () => { if (navActivo()) abrirNavegador(); });
   $("#btn-manos").append(icono("mic"), el("span", { textContent: "Manos libres" }));
   pintarPie();
 }
@@ -52,12 +53,24 @@ function pintarPie() {
   const r = app.cuenta;
   $("#btn-cuenta").replaceChildren(icono("ajustes"), el("span", {}, el("b", { textContent: "Ajustes" }), el("small", { textContent: r?.vinculado ? r.email : "Sin cuenta" })));
 }
+// Las charlas, juntas por fecha. Muestra 50 y las demás se piden.
+let cuantasCharlas = 50;
+function cuando(c) {
+  if (c.fijada) return "Fijadas";
+  const hoy = new Date().setHours(0, 0, 0, 0) / 1000;
+  return c.tocado >= hoy ? "Hoy" : c.tocado >= hoy - 86400 ? "Ayer" : c.tocado >= hoy - 7 * 86400 ? "Esta semana" : "Antes";
+}
 async function leerRecientes() {
-  const { charlas } = await api("/api/charlas").catch(() => ({ charlas: [] }));
-  $("#recientes").replaceChildren(...(charlas.length ? [el("h2", { textContent: "Charlas" })] : []), ...charlas.slice(0, 40).map((c) => {
-    const mas = botonIcono("puntos", `Opciones de ${c.titulo}`, (e) => { e.preventDefault(); e.stopPropagation(); menuCharla(mas, c); });
-    return el("a", { className: "lado-item reciente", href: `#/chat/${c.id}`, title: c.titulo, data: { id: c.id } }, c.fijada ? icono("pin", 14) : null, el("span", { textContent: c.titulo }), mas);
-  }));
+  const { charlas } = await api(`/api/charlas?limite=${cuantasCharlas + 1}`).catch(() => ({ charlas: [] }));
+  let grupo = "";
+  const filas = [];
+  for (const c of charlas.slice(0, cuantasCharlas)) {
+    if (cuando(c) !== grupo) filas.push(el("h2", { textContent: (grupo = cuando(c)) }));
+    const mas = botonIcono("puntos", `Opciones de ${c.titulo}`, () => menuCharla(mas, c));
+    filas.push(el("div", { className: "reciente", data: { id: c.id } }, el("a", { className: "lado-item", href: `#/chat/${c.id}`, title: c.titulo }, c.fijada ? icono("pin", 14) : null, el("span", { textContent: c.titulo })), mas));
+  }
+  if (charlas.length > cuantasCharlas) filas.push(el("button", { type: "button", className: "lado-item ver-mas", textContent: "Ver más charlas", onclick: () => { cuantasCharlas += 150; leerRecientes(); } }));
+  $("#recientes").replaceChildren(...filas);
   marcarNav();
 }
 let recientesLuego = null;
@@ -70,13 +83,13 @@ function abrirBusqueda() {
   const d = el("dialog", { className: "cuadro busqueda" }, el("div", { className: "busqueda-campo" }, icono("lupa"), campo), lista);
   const cerrar = () => { d.close(); d.remove(); };
   let turno = 0;
-  const fila = (ico, texto, hash) => el("button", { type: "button", onclick: () => { cerrar(); ir(hash); } }, icono(ico, 17), el("span", { textContent: texto }));
+  const fila = (ico, texto, hash, pedazo) => el("button", { type: "button", onclick: () => { cerrar(); ir(hash); } }, icono(ico, 17), el("span", {}, texto, pedazo ? el("small", { textContent: pedazo }) : null));
   const pintar = async () => {
     const t = campo.value.trim(), n = ++turno, limpio = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const secciones = [...MENU, ...SECCIONES_AJUSTES.map(([id, x, i]) => [`ajustes/${id}`, `Ajustes: ${x}`, i]), ["imagenes", "Imágenes con IA", "imagen"]].filter(([, x]) => !t || limpio(x).includes(limpio(t)));
     const r = t ? await api(`/api/buscar?q=${encodeURIComponent(t)}`).catch(() => ({ charlas: [], proyectos: [], disenos: [] })) : { charlas: [], proyectos: [], disenos: [] };
     if (n !== turno) return;
-    lista.replaceChildren(...r.charlas.map((c) => fila("chat", c.titulo, `#/chat/${c.id}`)), ...r.proyectos.map((p) => fila("proyectos", p.nombre, `#/proyectos/${p.id}`)), ...r.disenos.map((x) => fila("diseno", x.nombre, `#/diseno/${x.id}`)), ...secciones.slice(0, t ? 6 : 8).map(([id, x, i]) => fila(i, x, id === "chat" ? "#/" : `#/${id}`)));
+    lista.replaceChildren(...r.charlas.map((c) => fila("chat", c.titulo, `#/chat/${c.id}`, c.pedazo)), ...r.proyectos.map((p) => fila("proyectos", p.nombre, `#/proyectos/${p.id}`)), ...r.disenos.map((x) => fila("diseno", x.nombre, `#/diseno/${x.id}`)), ...secciones.slice(0, t ? 6 : 8).map(([id, x, i]) => fila(i, x, id === "chat" ? "#/" : `#/${id}`)));
     if (!lista.childElementCount) lista.append(el("p", { className: "tenue", textContent: "No encontré nada con eso." }));
     $("button", lista)?.classList.add("actual");
   };
@@ -93,13 +106,28 @@ function abrirBusqueda() {
 addEventListener("keydown", (e) => {
   if (!$("#bloqueo").hidden) return;
   if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirBusqueda(); }
+  else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); ir("#/"); }
   else if (e.ctrlKey && e.key === ",") { e.preventDefault(); ir("#/ajustes"); }
   else vistaActual?.tecla?.(e);
 });
 
+// Soltar un archivo en cualquier parte de la ventana lo suma a lo que tengas abierto (y nunca saca de Timai).
+const conArchivos = (e) => e.dataTransfer?.types.includes("Files");
+let arrastre = 0;
+addEventListener("dragenter", (e) => { if (conArchivos(e) && vistaActual?.soltar && $("#bloqueo").hidden && !arrastre++) document.body.classList.add("arrastrando"); });
+addEventListener("dragleave", (e) => { if (conArchivos(e) && arrastre && !--arrastre) document.body.classList.remove("arrastrando"); });
+addEventListener("dragover", (e) => { if (conArchivos(e)) e.preventDefault(); });
+addEventListener("drop", (e) => {
+  arrastre = 0; document.body.classList.remove("arrastrando");
+  if (!conArchivos(e) || e.defaultPrevented) return;
+  e.preventDefault();
+  if ($("#bloqueo").hidden && !$("dialog[open]")) vistaActual?.soltar?.([...e.dataTransfer.files]);
+});
+
 // ------------------------------------------------------------------ conexión en vivo
 function tomarFoto(d) {
-  Object.assign(app, { version: d.version, config: d.config, plugins: d.plugins, estado: d.estado, hayImpresora: d.hay_impresora, ia: d.ia, funciones: d.funciones, recordatorios: d.recordatorios });
+  Object.assign(app, { version: d.version, config: d.config, plugins: d.plugins, estado: d.estado, hayImpresora: d.hay_impresora, ia: d.ia, funciones: d.funciones, recordatorios: d.recordatorios, conectores: d.conectores });
+  if (d.roto && !app.roto) { app.roto = true; aviso(`Un archivo de Timai estaba dañado. Empecé uno nuevo y guardé el viejo como «${d.roto}», por si hay que rescatar algo.`, "alerta"); }
   Voz.config(d.config.voz);
 }
 function repartir(tipo, datos) { try { vistaActual?.alEvento?.(tipo, datos); } catch (e) { console.error(e); } }
@@ -118,6 +146,7 @@ function conectarWS() {
     else if (tipo === "cuenta") pintarCuenta(datos);
     else if (tipo === "recordatorios") app.recordatorios = datos;
     else if (tipo === "funciones") app.funciones = datos;
+    else if (tipo === "conectores" && datos.usables) app.conectores = datos.usables;
     else if (tipo === "tarea") { if (app.vista !== "tareas") mirarTareas(); }
     else if (tipo === "aviso") { aviso(datos.texto, datos.nivel, true); hablarAviso(datos.texto, datos.nivel); }
     repartir(tipo, datos);
@@ -127,18 +156,44 @@ function conectarWS() {
 const mirarTareas = () => api("/api/tareas").then((d) => marcarTareas(d.resultados.filter((r) => !r.leido && !r.pendiente).length)).catch(() => {});
 
 // ------------------------------------------------------------------ cuenta y bloqueo
+// Sin cuenta se puede usar todo lo que corre en la PC. La pantalla de entrar aparece la primera vez y cuando la pedís.
+const sinCuenta = (v) => { try { if (v === undefined) return !!localStorage.getItem("sin_cuenta"); v ? localStorage.setItem("sin_cuenta", "1") : localStorage.removeItem("sin_cuenta"); } catch (e) { return false; } };
+function entrarCuenta() { sinCuenta(false); pintarCuenta(app.cuenta); $("#bl-email").focus(); }
+$("#bl-sin").onclick = () => { sinCuenta(true); pintarCuenta(app.cuenta); vistaActual?.hilo?.red.foco(); };
+$("#bl-olvide").onclick = () => olvideClave(!$("#bl-google").hidden);
+let hayGoogle = null;
+function pintarEntrada(sin) {
+  $("#bl-entrar").hidden = !sin;
+  if (!sin) { $("#bl-google").hidden = $("#bl-codigo").hidden = true; hayGoogle = null; return; }
+  if (hayGoogle !== null) return;
+  hayGoogle = false;
+  api("/api/cuenta/opciones").then((o) => { hayGoogle = o.google; $("#bl-google").hidden = !o.google || $("#bl-entrar").hidden; $("#bl-google").replaceChildren(botonGoogle(conGoogle)); }).catch(() => {});
+}
+// Google se abre en el navegador de siempre. Si no vuelve solo, queda el código para escribirlo acá.
+function conGoogle() {
+  intentar(async () => {
+    const { enlace } = await post("/api/cuenta/navegador"), z = $("#bl-codigo"), codigo = el("input", { inputMode: "numeric", autocomplete: "one-time-code", maxLength: 7, placeholder: "123 456", "aria-label": "Código" });
+    z.hidden = false;
+    z.replaceChildren(el("p", { className: "tenue" }, "Seguí en el navegador. ¿No se abrió? ", el("button", { type: "button", className: "enlace", textContent: "Copiar el enlace", onclick: () => copiar(enlace) })),
+      el("form", { className: "fila clave", onsubmit: (e) => { e.preventDefault(); intentar(async () => { const r = await post("/api/cuenta/codigo", { codigo: codigo.value }); pintarCuenta(r.cuenta); }); } }, codigo, el("button", { className: "btn", textContent: "Usar código" })),
+      el("small", { className: "tenue", textContent: "Escribí el código solo acá. No se lo pases a nadie." }));
+  });
+}
+let teniaCuenta = null;
 function pintarCuenta(r) {
   if (!r) return;
   app.cuenta = r;
   pintarPie();
-  const c = r.cuenta, b = $("#banner-cuenta"), sin = r.url && !r.vinculado, vencido = c && !c.puede_usar, p = c?.pago || {};
+  const c = r.cuenta, b = $("#banner-cuenta"), sin = r.url && !r.vinculado && !sinCuenta(), vencido = c && !c.puede_usar, p = c?.pago || {};
   b.hidden = !c?.por_vencer;
   if (c?.por_vencer) b.replaceChildren(`Tu suscripción vence en ${c.dias_restantes} día${c.dias_restantes === 1 ? "" : "s"} (${c.pagado_hasta}). `, p.whatsapp_url ? el("a", { href: p.whatsapp_url, target: "_blank", rel: "noopener", textContent: "Renovar por WhatsApp" }) : "");
   $("#bloqueo").hidden = !(sin || vencido);
   $("#app").inert = !!(sin || vencido);
-  $("#bl-entrar").hidden = !sin;
+  pintarEntrada(sin);
+  if (teniaCuenta === false && r.vinculado) { sinCuenta(false); mirarTareas(); aviso("Listo, ya entraste. Timai también anda en tu celular con esta cuenta.", "ok"); }
+  teniaCuenta = !!r.vinculado;
   $("#bl-datos").hidden = !vencido || !p.datos_bancarios; $("#bl-whatsapp").hidden = !vencido || !p.whatsapp_url;
-  if (sin) { $("#bl-titulo").textContent = "Entrá a Timai"; $("#bl-texto").textContent = "Con tu cuenta de Timai Tec usás la app y la seguís desde el celular."; }
+  if (sin) { $("#bl-titulo").textContent = "Entrá a Timai"; $("#bl-texto").textContent = "Con una cuenta gratis tenés la IA incluida, las tareas programadas y Timai en el celular."; }
   else if (vencido) {
     $("#bl-titulo").textContent = "Renová tu suscripción";
     $("#bl-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. Transferí y mandá el comprobante; se activa sola cuando lo confirmemos.`;
@@ -150,10 +205,9 @@ $("#bl-entrar").onsubmit = async (e) => {
   const b = $("#bl-boton"), error = $("#bl-error");
   b.disabled = true; b.textContent = "Entrando…"; error.hidden = true;
   try {
-    const r = await post("/api/cuenta/vincular", { url: app.cuenta.url, email: $("#bl-email").value.trim(), clave: $("#bl-clave").value, nombre: "Mi PC", crear: "auto" });
-    $("#bl-clave").value = "";
-    pintarCuenta(r.cuenta); mirarTareas();
-    aviso("Listo, ya podés usar Timai acá y en el celular.", "ok");
+    const email = $("#bl-email").value.trim();
+    const r = await entrarOCrear(email, (crear) => post("/api/cuenta/vincular", { url: app.cuenta.url, email, clave: $("#bl-clave").value, crear: crear ? "auto" : "preguntar" }));
+    if (r) { $("#bl-clave").value = ""; pintarCuenta(r.cuenta); }
   } catch (x) { error.textContent = x.message; error.hidden = false; } finally { b.disabled = false; b.textContent = "Entrar"; }
 };
 
@@ -168,7 +222,7 @@ function pintarRetiro(p) {
 $$("[data-retiro]").forEach((b) => { b.onclick = () => accion("retiro", { respuesta: b.dataset.retiro, minutos: Number($("#retiro-min").value) || 10 }); });
 
 // ------------------------------------------------------------------ voz
-const ESTADOS_VOZ = { apagado: "Manos libres", esperando: "Decí «Timai…»", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
+const ESTADOS_VOZ = { apagado: "Manos libres", esperando: "Decí «Timai…»", siguiendo: "¿Algo más?", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
 Voz.alEstado((e) => { const b = $("#btn-manos"); $("span", b).textContent = ESTADOS_VOZ[e] || e; b.classList.toggle("activo", e !== "apagado"); });
 Voz.alError((t) => aviso(t, "error"));
 async function pedirPorVoz(texto) {
@@ -185,7 +239,8 @@ Voz.alOrden(async (resto) => {
   if (!orden) { await Voz.hablar("¿Sí?"); orden = await Voz.escuchar().catch((e) => { aviso(e.message, "error"); return ""; }); }
   if (orden) await pedirPorVoz(orden);
 });
-$("#btn-manos").onclick = () => {
+$("#btn-manos").onclick = async () => {
+  if (!Voz.activo) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); } catch (e) { return aviso(e.name === "NotAllowedError" ? "No tengo permiso para usar el micrófono. Permitilo en el candado de arriba." : "No encuentro un micrófono conectado.", "error"); }
   const on = Voz.manosLibres(!Voz.activo);
   if (on) Voz.hablar("Te escucho. Decime Timai y lo que necesites.");
   try { localStorage.setItem("manosLibres", on ? "1" : "0"); } catch (e) {}

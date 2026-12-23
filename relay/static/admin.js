@@ -106,7 +106,7 @@ async function cargar() {
     return;
   }
   $("#entrar").hidden = true; $("#panel").hidden = $("#salir").hidden = false; $("#error").textContent = "";
-  pintar(); cargarIA(); cargarVisitas(); cargarIdeas(); cargarEspera();
+  pintar(); cargarIA(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
 }
 
 
@@ -152,6 +152,15 @@ $("#f-tope").onsubmit = conBoton($("#f-tope .btn"), () => cambiarIA({ diario: $(
 $("#ia-probar").onclick = conBoton($("#ia-probar"), probarIA);
 $("#ia-pausa").onclick = conBoton($("#ia-pausa"), () => cambiarIA({ activa: !ia.activa }, ia.activa ? "IA en pausa." : "IA prendida."));
 $("#ia-borrar").onclick = conBoton($("#ia-borrar"), async () => { if (confirm("¿Quitar la clave? Todos se quedan sin la IA incluida hasta que pongas otra.")) { await cambiarIA({ borrar: true }, "Clave quitada."); $("#ia-respuesta").hidden = true; } });
+
+
+// ---------------------------------------------------------------- entrar con Google
+function pintarGoogle(d) {
+  $("#g-estado").className = "estado-ia " + (d.cliente ? "bien" : "mal"); $("#g-estado").textContent = d.cliente ? "Prendido" : "Sin conectar";
+  $("#g-cliente").value = d.cliente; $("#g-vuelta").textContent = d.vuelta; $("#g-pasos").open = !d.cliente;
+}
+async function cargarGoogle() { try { pintarGoogle(await api("/api/admin/google")); } catch (e) { $("#g-estado").textContent = "sin datos"; } }
+$("#f-google").onsubmit = conBoton($("#f-google .btn"), async () => { const d = await api("/api/admin/google", { method: "POST", body: JSON.stringify({ cliente: $("#g-cliente").value }) }); pintarGoogle(d); aviso(d.cliente ? "Listo, ya se puede entrar con Google." : "Se quitó la entrada con Google."); });
 
 
 // ---------------------------------------------------------------- visitas de la web

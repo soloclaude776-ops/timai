@@ -1,403 +1,272 @@
 "use strict";
-// App del celular de Timai Print (PWA). Habla con el relay por /api y /ws/app.
+// Timai en el celular (se instala desde el navegador). El chat, las tareas y la vista previa son los mismos archivos que usa la PC:
+// ver herramientas/compartir.py. Acá va lo propio del teléfono: entrar, moverse, avisos y conexión.
 
-const $ = (s) => document.querySelector(s);
-const el = (tag, props = {}, ...hijos) => {
-  const n = Object.assign(document.createElement(tag), props);
-  for (const h of hijos) if (h != null) n.append(h);
-  return n;
-};
-const guardado = {
-  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
-};
+app.celular = true;
+app.config = { asistente: { ciudad: recordado.get("ciudad") || "" }, voz: {} };
+const ABAJO = [["chat", "Chat", "chat"], ["creaciones", "Creaciones", "chispa"], ["tareas", "Tareas", "reloj"], ["mas", "Más", "puntos"]];
 
-// Viene de «Mi cuenta» en timaitec.com con la sesión ya abierta: #token=…
-(function () {
-  const m = location.hash.match(/(?:^#|&)token=([A-Za-z0-9_\-]+)/);
-  if (m) { guardado.set("token", m[1]); history.replaceState(null, "", location.pathname + location.search); }
-})();
-
-const st = { token: guardado.get("token"), cuenta: null, equipos: [], equipo: null, estados: {}, ws: null,
-             pendientes: {}, camara: false, pregunta: {}, vapid: null };
-
-// ------------------------------------------------------------------ API
-async function api(ruta, opciones = {}) {
-  const h = { ...(opciones.headers || {}) };
-  if (st.token) h.Authorization = `Bearer ${st.token}`;
-  const r = await fetch(ruta, { ...opciones, headers: h });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && st.token) { salir(); throw new Error("Tu sesión venció."); }
-  if (!r.ok) throw new Error(j.detail || j.texto || r.statusText);
-  return j;
+// Entrar por timaitec.com (con Google, o con la sesión que ya tengas ahí). Se va con la huella de un secreto y vuelve con un código de un
+// solo uso: la llave de la cuenta nunca viaja en un enlace.
+let opcionesEntrar = { google: "", web: "https://timaitec.com" };
+async function irALaWeb(google) {
+  const azar = (n) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const p = { secreto: azar(32), estado: azar(16), hasta: Date.now() + 600000 }, h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(p.secreto)));
+  recordado.set("entrando", JSON.stringify(p));
+  location.assign(`${opcionesEntrar.web}/cuenta#celular=1&reto=${btoa(String.fromCharCode(...h)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}&estado=${p.estado}${google ? "&google=1" : ""}`);
 }
-const post = (ruta, cuerpo) => api(ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo || {}) });
-
-function aviso(texto, nivel = "info") {
-  const n = el("div", { className: `aviso ${nivel}`, textContent: texto });
-  $("#avisos").append(n);
-  setTimeout(() => n.remove(), nivel === "error" ? 9000 : 5000);
+async function volverDeLaWeb() {
+  const q = new URLSearchParams(location.search), codigo = q.get("codigo"), estado = q.get("estado");
+  if (!codigo) return;
+  history.replaceState(null, "", "/");
+  const p = JSON.parse(recordado.get("entrando") || "null");
+  recordado.set("entrando", null);
+  if (!p || p.estado !== estado || Date.now() > p.hasta) { if (sesion.token) return; throw new Error("Esa entrada ya venció. Probá de nuevo."); }
+  const r = await post("/api/celular/canje", { secreto: p.secreto, codigo });
+  sesion.token = r.token; recordado.set("token", r.token);
 }
 
-function mostrar(vista) {
-  for (const v of ["login", "pago", "app"]) $(`#v-${v}`).hidden = v !== vista;
+// ------------------------------------------------------------------ moverse
+function cabecera(titulo, bajada, ...acciones) {
+  return el("header", { className: "vista-titulo" }, el("div", {}, el("h1", { textContent: titulo }), bajada ? el("p", { className: "tenue", textContent: bajada }) : null), acciones.length ? el("div", { className: "fila" }, acciones) : null);
 }
+function ir(hash) { if (location.hash === hash) enrutar(); else location.hash = hash; }
+function enrutar() {
+  if ($("#movil").hidden) return;
+  let [nombre, ...resto] = location.hash.replace(/^#\/?/, "").split("/").map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  if (nombre === "ajustes") { nombre = "mas"; if (resto[0] !== "memoria") resto = []; }
+  if (!Object.hasOwn(Vistas, nombre)) { nombre = "chat"; resto = []; }
+  $$(".menu").forEach((m) => m.remove());
+  try { vistaActual?.salir?.(); } catch (e) { console.error(e); }
+  app.vista = nombre;
+  const raiz = el("div", { className: `vista v-${nombre}` });
+  $("#vista").replaceChildren(raiz);
+  $("#vista").scrollTop = 0;
+  vistaActual = Vistas[nombre].montar(raiz, resto) || {};
+  marcarNav(); pintarTira();
+}
+addEventListener("hashchange", enrutar);
+function marcarNav() {
+  const en = ["impresora", "charlas"].includes(app.vista) ? { impresora: "mas", charlas: "chat" }[app.vista] : app.vista;
+  $$("#abajo a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.id === en)));
+}
+function marcarTareas(n) { const m = $("#abajo a[data-id=tareas] b"); if (m) { m.hidden = !n; m.textContent = n; } }
+const mirarTareas = () => api("/api/tareas").then((d) => marcarTareas(d.resultados.filter((r) => !r.leido && !r.pendiente).length)).catch(() => {});
+$("#abajo").append(...ABAJO.map(([id, t, i]) => el("a", { href: id === "chat" ? "#/" : `#/${id}`, data: { id } }, icono(i, 22), el("span", { textContent: t }), id === "tareas" ? el("b", { hidden: true }) : null)));
+$("#tope-botones").append(botonIcono("lupa", "Tus charlas", () => ir("#/charlas")), botonIcono("mas", "Charla nueva", () => ir("#/")));
+// La página abierta ocupa toda la pantalla: «atrás» la cierra en vez de salir de la charla.
+const alAbrirPanel = PanelVista.prototype.abrir, alCerrarPanel = PanelVista.prototype.cerrar;
+PanelVista.prototype.abrir = function (...a) { alAbrirPanel.apply(this, a); if (!history.state?.panel) history.pushState({ panel: true }, "", location.hash); };
+PanelVista.prototype.cerrar = function () { alCerrarPanel.call(this); if (history.state?.panel) history.back(); };
+addEventListener("popstate", () => { if (!history.state?.panel) vistaActual?.cerrarPanel?.(); });
 
-// ------------------------------------------------------------------ login
-$("#f-login").onsubmit = async (ev) => {
-  ev.preventDefault();
-  $("#l-error").textContent = "";
-  try {
-    const r = await post("/api/entrar", { email: $("#l-email").value, clave: $("#l-clave").value });
-    st.token = r.token; guardado.set("token", r.token);
-    $("#l-clave").value = "";
-    iniciar();
-  } catch (e) { $("#l-error").textContent = e.message; }
-};
-function salir() {
-  if (st.token) fetch("/api/logout", { method: "POST", headers: { Authorization: `Bearer ${st.token}` } }).catch(() => {});
-  st.token = null; guardado.set("token", null);
-  if (st.ws) { st.ws.onclose = null; st.ws.close(); }
-  mostrar("login");
-}
-document.querySelectorAll("[data-salir]").forEach((b) => (b.onclick = salir));
-
-// ------------------------------------------------------------------ cuenta / pago
-function pintarCuenta(c) {
-  st.cuenta = c;
-  $("#m-admin").hidden = !c.es_admin;
-  if (!c.puede_usar) {
-    const p = c.pago || {};
-    $("#p-precio").textContent = `${p.moneda || "USD"} ${p.precio || "20"}`;
-    $("#p-datos").textContent = p.datos_bancarios || "Pedile los datos de pago al administrador.";
-    $("#p-whatsapp").hidden = !p.whatsapp_url;
-    if (p.whatsapp_url) $("#p-whatsapp").href = p.whatsapp_url;
-    $("#p-cuenta").textContent = `Tu cuenta: ${c.email}.`;
-    mostrar("pago");
-    return false;
-  }
-  const b = $("#banner-vence");
-  b.hidden = !c.por_vencer;
-  if (c.por_vencer) {
-    b.replaceChildren(`Tu suscripción vence en ${c.dias_restantes} día${c.dias_restantes === 1 ? "" : "s"} (${c.pagado_hasta}). `);
-    if (c.pago?.whatsapp_url) b.append(el("a", { href: c.pago.whatsapp_url, target: "_blank", rel: "noopener", textContent: "Renovar por WhatsApp" }));
-  }
-  mostrar("app");
-  return true;
-}
-$("#p-actualizar").onclick = () => iniciar();
-
-// ------------------------------------------------------------------ websocket
-function conectar() {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws/app?token=${encodeURIComponent(st.token)}`);
-  st.ws = ws;
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.tipo === "hola") { pintarCuenta(m.cuenta); pintarEquipos(m.equipos); procesarUrl(); }
-    else if (m.tipo === "equipos") pintarEquipos(m.equipos);
-    else if (m.tipo === "cuenta") pintarCuenta(m.cuenta);
-    else if (m.tipo === "estado") { st.estados[m.equipo] = m.datos; if (m.equipo === st.equipo) pintarEstado(m.datos); }
-    else if (m.tipo === "cuadro" && m.equipo === st.equipo && st.camara) {
-      $("#cam").src = `data:image/jpeg;base64,${m.jpeg}`; $("#cam").hidden = false; $("#cam-vacia").hidden = true;
-    } else if (m.tipo === "respuesta") { st.pendientes[m.id]?.(m.resultado); delete st.pendientes[m.id]; }
-    else if (m.tipo === "evento") alEvento(m.equipo, m.evento, m.datos);
-    else if (m.tipo === "error") { aviso(m.texto, "error"); if (/Sesi/.test(m.texto)) salir(); }
-  };
-  ws.onclose = () => { pintarPildora(false, "Reconectando…"); setTimeout(() => st.token && conectar(), 2500); };
-}
-setInterval(() => st.ws?.readyState === 1 && st.ws.send(JSON.stringify({ tipo: "ping" })), 25000);
-
-function comando(accion, args = {}) {
-  return new Promise((ok) => {
-    if (!st.ws || st.ws.readyState !== 1 || !st.equipo) return ok({ ok: false, texto: "Sin conexión." });
-    const id = Math.random().toString(36).slice(2);
-    st.pendientes[id] = ok;
-    st.ws.send(JSON.stringify({ tipo: "comando", equipo: st.equipo, id, accion, args }));
-    setTimeout(() => { if (st.pendientes[id]) { delete st.pendientes[id]; ok({ ok: false, texto: "No hubo respuesta." }); } }, 130000);
-  });
-}
-
-// ------------------------------------------------------------------ equipos
-function pintarEquipos(lista) {
-  st.equipos = lista;
-  const sel = $("#sel-equipo");
-  sel.replaceChildren(...lista.map((e) => el("option", { value: e.id, textContent: e.nombre + (e.conectado ? "" : " (apagada)") })));
-  $("#sin-equipos").hidden = lista.length > 0;
-  if (!lista.find((e) => e.id === st.equipo)) st.equipo = lista.find((e) => e.conectado)?.id || lista[0]?.id || null;
-  if (st.equipo) sel.value = st.equipo;
-  for (const e of lista) if (e.estado) st.estados[e.id] = e.estado;
-  elegirEquipo(st.equipo);
-}
-$("#sel-equipo").onchange = (e) => elegirEquipo(Number(e.target.value));
-function elegirEquipo(id) {
-  if (st.camara) alternarCamara(false);
-  st.equipo = id;
-  const eq = st.equipos.find((e) => e.id === id);
-  if (!eq) { pintarPildora(false, "Sin impresora"); return; }
-  pintarEstado(st.estados[id] || null, eq.conectado);
-}
-
-// ------------------------------------------------------------------ estado
-function pintarPildora(ok, texto) {
-  $("#pildora").className = `pildora ${ok ? "ok" : ""}`;
-  $("#pildora span").textContent = texto;
-}
-const grados = (a, b) => (a == null ? "—" : `${Math.round(a)}°` + (b ? `/${Math.round(b)}°` : ""));
-function pintarEstado(e, pcConectada = true) {
-  const eq = st.equipos.find((x) => x.id === st.equipo);
-  const online = eq?.conectado && pcConectada;
-  if (!online) pintarPildora(false, "PC apagada");
-  else pintarPildora(!!e?.conectada, e?.conectada ? "En línea" : "Impresora desconectada");
-  if (!e) { $("#e-archivo").textContent = online ? "Esperando datos…" : "La PC con Timai Print está apagada"; return; }
-  const ocupada = ["RUNNING", "PAUSE", "PREPARE"].includes(e.estado);
-  $("#e-archivo").textContent = e.archivo && ocupada ? e.archivo.replace(/\.gcode(\.3mf)?$/, "") : (eq?.nombre || "Impresora");
-  $("#e-texto").textContent = e.estado_texto;
-  $("#e-etapa").textContent = e.etapa || "";
-  $("#e-barra").style.width = `${e.progreso}%`;
-  $("#e-pct").textContent = `${e.progreso}%`;
-  $("#e-capa").textContent = e.capas_total ? `Capa ${e.capa}/${e.capas_total}` : "";
-  const h = Math.floor(e.minutos_restantes / 60), m = e.minutos_restantes % 60;
-  $("#e-resta").textContent = ocupada && e.minutos_restantes ? `Faltan ${h ? h + " h " : ""}${m} min` : "";
-  $("#e-boq").textContent = grados(e.boquilla, e.boquilla_objetivo);
-  $("#e-cama").textContent = grados(e.cama, e.cama_objetivo);
-  $("#b-luz").textContent = e.luz === "on" ? "Apagar" : "Prender";
-  $("#b-pausar").disabled = !["RUNNING", "PREPARE"].includes(e.estado);
-  $("#b-reanudar").disabled = e.estado !== "PAUSE";
-  $("#b-cancelar").disabled = !ocupada;
-  pintarAMS(e.ams || []);
-  if ("pregunta_retiro" in e) pintarRetiro(e.pregunta_retiro);
-}
-function pintarAMS(bandejas) {
-  const c = $("#ams");
-  c.replaceChildren();
-  if (!bandejas.length) { c.append(el("p", { className: "tenue", textContent: "Sin datos del AMS." })); return; }
-  for (const b of bandejas) {
-    const mu = el("span", { className: "muestra" + (b.vacia ? " vacia" : "") });
-    if (b.color && !b.vacia) mu.style.background = b.color;
-    c.append(el("div", { className: "bandeja" + (b.en_uso ? " en-uso" : "") }, mu,
-      el("div", {}, el("b", { textContent: b.vacia ? "Vacía" : b.tipo }), el("small", { textContent: b.nombre }))));
-  }
-}
-
-// ------------------------------------------------------------------ controles
-async function hacer(accion, args) {
-  const r = await comando(accion, args);
-  aviso(r.texto || (r.ok ? "Listo." : "No se pudo."), r.ok ? "ok" : "error");
-  return r;
-}
-$("#b-pausar").onclick = () => hacer("pausar");
-$("#b-reanudar").onclick = () => hacer("reanudar");
-$("#b-cancelar").onclick = () => confirm("¿Cancelar la impresión? No se puede deshacer.") && hacer("cancelar");
-$("#b-luz").onclick = () => hacer("luz", { prender: st.estados[st.equipo]?.luz !== "on" });
-
-// ------------------------------------------------------------------ cámara
-function alternarCamara(activar = !st.camara) {
-  st.camara = activar;
-  st.ws?.readyState === 1 && st.equipo && st.ws.send(JSON.stringify({ tipo: "camara", equipo: st.equipo, activa: activar }));
-  $("#b-camara").textContent = activar ? "Apagar" : "Ver en vivo";
-  if (!activar) { $("#cam").hidden = true; $("#cam-vacia").hidden = false; $("#cam-vacia").textContent = "Tocá «Ver en vivo»."; }
-  else $("#cam-vacia").textContent = "Conectando con la cámara…";
-}
-$("#b-camara").onclick = () => alternarCamara();
-document.addEventListener("visibilitychange", () => { if (document.hidden && st.camara) alternarCamara(false); });
-
-// ------------------------------------------------------------------ ¿la saco?
-function pintarRetiro(p) {
-  st.pregunta[st.equipo] = p;
-  $("#retiro").hidden = !p;
-  if (!p) return;
-  $("#retiro-texto").textContent = p.texto || "Terminó la pieza. ¿La saco?";
-  $("#retiro-sub").textContent = p.programado_para
-    ? `Programado para las ${new Date(p.programado_para * 1000).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}` : "";
-}
-document.querySelectorAll("[data-retiro]").forEach((b) => b.addEventListener("click", (ev) => {
-  if (ev.target.tagName === "INPUT") return;
-  responderRetiro(b.dataset.retiro);
-}));
-async function responderRetiro(respuesta) {
-  const r = await hacer("retiro", { respuesta, minutos: Number($("#retiro-min").value) || 10 });
-  if (r.ok) pintarRetiro(null);
-}
-function alEvento(eid, evento, datos) {
-  if (evento === "pregunta_retiro" && eid === st.equipo) {
-    pintarRetiro(datos);
-    if (datos && Voz.activo) Voz.hablar(datos.texto);
-  } else if (evento === "aviso" && eid === st.equipo) aviso(datos.texto, datos.nivel);
-  else if (evento === "impresion_fin" && eid === st.equipo && Voz.activo) Voz.hablar(`Terminó ${datos.nombre}`);
-}
-
-// Al abrir desde una notificación: ?equipo=3&retiro=1&accion=si
-function procesarUrl() {
-  const q = new URLSearchParams(location.search);
-  const eid = Number(q.get("equipo"));
-  if (eid && st.equipos.find((e) => e.id === eid)) { st.equipo = eid; $("#sel-equipo").value = eid; elegirEquipo(eid); }
-  const accion = q.get("accion");
-  if (q.get("retiro") && ["si", "no", "luego"].includes(accion)) responderRetiro(accion);
-  if (q.toString()) history.replaceState(null, "", "/");
-}
-
-// ------------------------------------------------------------------ imprimir
-async function confirmarYReintentar(primera, reintentar) {
-  let r = await primera();
-  for (let i = 0; i < 2 && !r.ok; i++) {
-    if (r.texto?.startsWith("PIEZA_EN_CAMA")) {
-      if (!confirm("Parece que la pieza anterior sigue en la cama. ¿Ya la sacaste?")) return { ok: false, texto: "No imprimo." };
-      r = await reintentar({ forzar: true });
-    } else if (r.texto?.startsWith("FILAMENTO")) {
-      if (!confirm(r.texto.replace(/^FILAMENTO: /, "") + " ¿Imprimo igual?")) return { ok: false, texto: "No imprimo." };
-      r = await reintentar({ forzar_filamento: true });
-    } else break;
-  }
-  return r;
-}
-$("#archivo").onchange = async (ev) => {
-  const f = ev.target.files[0];
-  ev.target.value = "";
-  if (!f || !st.equipo) return;
-  if (!confirm(`¿Mandar a imprimir «${f.name}»?`)) return;
-  const datos = await f.arrayBuffer();
-  const subir = (extra = {}) => {
-    $("#subiendo").hidden = false; $("#subiendo").textContent = `Subiendo «${f.name}»…`;
-    const q = new URLSearchParams({ nombre: f.name, ...extra });
-    return api(`/api/equipos/${st.equipo}/archivo?${q}`, { method: "POST", body: datos }).catch((e) => ({ ok: false, texto: e.message }));
-  };
-  const r = await confirmarYReintentar(() => subir(), subir);
-  $("#subiendo").hidden = true;
-  aviso(r.texto, r.ok ? "ok" : "error");
-};
-$("#b-archivos").onclick = async () => {
-  const l = $("#lista-archivos");
-  if (!l.hidden) { l.hidden = true; return; }
-  l.hidden = false; l.replaceChildren(el("li", { className: "tenue", textContent: "Leyendo la tarjeta…" }));
-  const r = await comando("listar_archivos");
-  l.replaceChildren();
-  if (!r.ok) { l.append(el("li", { className: "tenue", textContent: r.texto })); return; }
-  for (const nombre of r.datos.archivos) {
-    const b = el("button", { className: "btn chico", textContent: "Imprimir" });
-    b.onclick = async () => {
-      if (!confirm(`¿Imprimir «${nombre}»?`)) return;
-      b.disabled = true;
-      const r2 = await confirmarYReintentar(() => comando("imprimir_archivo", { nombre }),
-                                            (extra) => comando("imprimir_archivo", { nombre, ...extra }));
-      b.disabled = false;
-      aviso(r2.texto, r2.ok ? "ok" : "error");
-    };
-    l.append(el("li", {}, el("span", { textContent: nombre.replace(/\.gcode\.3mf$/, "") }), b));
-  }
+// ------------------------------------------------------------------ tus charlas
+Vistas.charlas = {
+  montar(raiz) {
+    const campo = el("input", { type: "search", placeholder: "Buscar en tus charlas", "aria-label": "Buscar", oninput: () => { clearTimeout(luego); luego = setTimeout(pintar, 180); } }), lista = el("div", { className: "charlas" });
+    let luego, turno = 0;
+    raiz.append(cabecera("Tus charlas"), campo, lista);
+    async function pintar() {
+      const q = campo.value.trim(), n = ++turno, cs = q ? await Local.buscar(q) : await Local.charlas();
+      if (n !== turno) return;
+      lista.replaceChildren(...cs.map((c) => { const mas = botonIcono("puntos", `Opciones de ${c.titulo}`, () => menuCharla(mas, c, pintar)); return el("div", { className: "charla-fila" }, el("a", { href: `#/chat/${c.id}` }, c.fijada ? icono("pin", 15) : null, el("span", {}, el("b", { textContent: c.titulo }), el("small", { textContent: c.pedazo || hace(c.tocado) }))), mas); }));
+      if (!cs.length) lista.append(q ? el("p", { className: "tenue", textContent: "No encontré nada con eso." }) : vacio("chat", "Todavía no hay charlas", "Quedan guardadas acá, en este celular.", boton("Empezar una", () => ir("#/"), { clase: "btn primario" })));
+    }
+    pintar();
+  },
 };
 
-// ------------------------------------------------------------------ chat + voz
-function mensaje(quien, texto) {
-  const m = el("div", { className: `msj ${quien}`, textContent: texto });
-  $("#chat").append(m); $("#chat").scrollTop = $("#chat").scrollHeight;
-  return m;
-}
-async function enviarChat(texto, porVoz) {
-  mensaje("yo", texto);
-  const p = mensaje("timai", "…");
-  const r = await comando("chat", { texto });
-  p.textContent = r.texto || "Listo.";
-  if (r.confirmar) {
-    let si;
-    if (porVoz) {
-      await Voz.hablar(r.texto);
-      const t = await Voz.escuchar().catch(() => "");
-      if (t) mensaje("yo", t);
-      si = Voz.esSi(t);
-    } else si = confirm(r.texto);
-    const x = si ? await confirmarYReintentar(() => comando(r.confirmar.accion, r.confirmar.args),
-                                              (extra) => comando(r.confirmar.accion, { ...r.confirmar.args, ...extra }))
-                 : { texto: "Ok, no hago nada." };
-    mensaje("timai", x.texto);
-    if (porVoz) Voz.hablar(x.texto);
-    return;
-  }
-  if (porVoz) Voz.hablar(r.datos?.makerworld ? r.texto.split("\n").pop() : r.texto);
-  const mw = r.datos?.makerworld;
-  if (mw) {
-    const g = el("div", { className: "modelos" });
-    for (const mo of mw.modelos.slice(0, 8)) g.append(el("a", { className: "modelo", href: mo.enlace, target: "_blank", rel: "noopener" },
-      el("img", { src: mo.imagen, alt: "", loading: "lazy" }), el("span", { textContent: mo.titulo })));
-    if (mw.modelos.length) p.append(g);
-    p.append(el("div", { className: "fila" }, el("a", { href: mw.enlace, target: "_blank", rel: "noopener", textContent: "Ver en MakerWorld →" })));
-  }
-}
-$("#f-chat").onsubmit = (ev) => {
-  ev.preventDefault();
-  const t = $("#chat-texto").value.trim();
-  if (!t) return;
-  $("#chat-texto").value = "";
-  enviarChat(t, false);
+// ------------------------------------------------------------------ creaciones: las páginas, los juegos y los dibujos que hiciste
+Vistas.creaciones = {
+  montar(raiz) {
+    const lista = el("div", { className: "galeria" });
+    raiz.append(cabecera("Creaciones", "Lo que hiciste con Timai. Tocá una para abrirla o seguir cambiándola."), lista);
+    api("/api/paginas?limite=60").then(({ paginas }) => {
+      if (!paginas.length) return lista.replaceWith(vacio("chispa", "Acá va a aparecer lo que hagas", "Pedí una página, un juego o un dibujo. O abrí una ya hecha y cambiala.", boton("Crear algo", () => ir("#/"), { clase: "btn primario" })));
+      lista.append(...paginas.map((p) => el("a", { className: "obra", href: `#/chat/${p.charla}/ver` }, miniatura(p.codigo, p.lengua, esSVG(p.codigo, p.lengua) ? { ancho: 620, alto: 388 } : { ancho: 780, alto: 488 }), el("span", {}, el("b", { textContent: tituloPagina(p.codigo, p.lengua) }), el("small", { textContent: hace(p.creado) })))));
+    }).catch((e) => lista.replaceWith(vacio("chispa", "No pude leer tus creaciones", e.message)));
+  },
 };
-Voz.alEstado((e) => $("#b-mic").classList.toggle("escuchando", e === "escuchando"));
-$("#b-mic").onclick = async () => {
-  try {
-    Voz.activarHabla();
-    const t = await Voz.escuchar();
-    if (t) enviarChat(t, true); else aviso("No escuché nada.", "alerta");
-  } catch (e) { aviso(e.message, "error"); }
+
+// ------------------------------------------------------------------ más
+const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const instalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+let instalador = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); instalador = e; vistaActual?.alEvento?.("instalar"); });
+Vistas.mas = {
+  montar(raiz, [seccion]) {
+    if (seccion === "memoria") return masMemoria(raiz);
+    if (seccion === "sobre-vos") return masSobreVos(raiz);
+    const lista = el("div", { className: "opciones-mas" });
+    const fila = (ico, titulo, nota, hacer) => el(typeof hacer === "string" ? "a" : "button", typeof hacer === "string" ? { href: hacer, ...(/^http/.test(hacer) ? { target: "_blank", rel: "noopener" } : {}) } : { type: "button", onclick: hacer }, icono(ico, 21), el("span", {}, el("b", { textContent: titulo }), nota ? el("small", { textContent: nota }) : null), icono("adelante", 16));
+    const grupo = (titulo, ...filas) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "grupo-mas" }, filas));
+    function pintar() {
+      const c = app.cuenta?.cuenta || {}, avisos = "Notification" in window && Notification.permission === "granted" && recordado.get("avisos"), eq = equipoActual();
+      const temas = { auto: "Como el celular", claro: "Claro", oscuro: "Oscuro" };
+      lista.replaceChildren(...[
+        grupo("Timai", fila("persona", "Sobre vos", Local.sobreVos ? "Timai lo tiene en cuenta" : "Contale quién sos y cómo querés que te hable", "#/mas/sobre-vos"), fila("pin", "Lo que recuerda", Local.conMemoria ? "Mirá y borrá lo que anotó" : "Apagado", "#/mas/memoria"),
+          fila("paleta", "Colores de la app", temas[Tema.elegido], () => { const k = Object.keys(temas); Tema.elegir(k[(k.indexOf(Tema.elegido) + 1) % 3]); colorDeBarra(); pintar(); })),
+        grupo("Este celular", fila("bandera", avisos ? "Avisos prendidos" : "Prender los avisos", avisos ? "Tocá para mandarte uno de prueba" : "Para enterarte cuando termina una tarea", avisos ? probarAvisos : () => activarAvisos().then(pintar)),
+          instalada() ? null : fila("celular", "Instalar Timai", esIOS() ? "Compartir → «Agregar a inicio»" : "Queda con su ícono, como una app", instalar)),
+        grupo("Tu PC", fila("monitor", eq ? eq.nombre : "Timai Desktop", eq ? (eq.conectado ? "Conectada" : "Apagada") : "Más lugar para diseñar y programar", "https://timaitec.com"), fila("impresora", "Impresora 3D", tieneImpresora(estadoActual()) ? estadoActual().estado_texto || "" : "Timai Print: opcional", "#/impresora")),
+        grupo("Cuenta", fila("persona", c.email || "Mi cuenta", "Datos y contraseña", "https://timaitec.com/cuenta.html"), c.es_admin ? fila("candado", "Panel de administrador", "", `${location.origin}/admin`) : null, fila("archivo", "Privacidad", "", "https://timaitec.com/privacidad.html"), fila("volver", "Cerrar sesión", "", cerrarSesion)),
+      ]);
+      $$(".grupo-mas", lista).forEach((g) => g.childElementCount || g.parentElement.remove());
+    }
+    raiz.append(cabecera("Más"), lista);
+    pintar();
+    return { alEvento(t) { if (["instalar", "equipos", "cuenta", "estado"].includes(t)) pintar(); } };
+  },
 };
-mensaje("timai", "¡Hola! Tocá el micrófono y decime «¿cómo va?», «pausá» o «buscá un soporte para auriculares».");
-
-// ------------------------------------------------------------------ menú, notificaciones, instalar
-$("#b-menu").onclick = (e) => { e.stopPropagation(); $("#menu").hidden = !$("#menu").hidden; };
-document.addEventListener("click", (e) => { if (!$("#menu").contains(e.target)) $("#menu").hidden = true; });
-
-function b64aBytes(b64) {
-  const s = atob((b64 + "===".slice((b64.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+const volverAMas = () => el("a", { className: "volver", href: "#/mas" }, icono("volver", 17), "Más");
+function masSobreVos(raiz) {
+  const t = el("textarea", { rows: 6, maxLength: 600, value: Local.sobreVos, placeholder: "Por ejemplo: tengo un taller de motos, me gustan las respuestas directas." });
+  raiz.append(volverAMas(), cabecera("Sobre vos", "Timai lo lee en cada charla para contestarte mejor. Queda en este celular."), t, el("div", { className: "fila final" }, boton("Guardar", () => { Local.sobreVos = t.value.trim(); aviso("Guardado.", "ok"); ir("#/mas"); }, { clase: "btn primario" })));
 }
-async function activarNotificaciones(silencioso = false) {
+function masMemoria(raiz) {
+  const lista = el("ul", { className: "lista" }), llave = el("input", { type: "checkbox", checked: Local.conMemoria, onchange: () => { Local.conMemoria = llave.checked; } });
+  const pintar = ({ memoria }) => lista.replaceChildren(...(memoria.length ? memoria.map((m) => el("li", {}, icono("pin", 16), el("span", { textContent: m.texto }), botonIcono("tacho", "Olvidar", () => intentar(async () => pintar(await post("/api/memoria", { olvidar: m.id })))))) : [el("li", { className: "tenue", textContent: "Todavía no anotó nada." })]));
+  raiz.append(volverAMas(), cabecera("Lo que recuerda", "Cosas que le contaste y le sirven para otras charlas."), el("label", { className: "llave" }, el("span", {}, el("b", { textContent: "Recordar cosas de mis charlas" }), el("small", { className: "tenue", textContent: "Si la apagás, no anota ni usa nada." })), llave), lista);
+  api("/api/memoria").then(pintar);
+}
+async function instalar() {
+  if (instalador) { instalador.prompt(); await instalador.userChoice; instalador = null; vistaActual?.alEvento?.("instalar"); return; }
+  dialogo({ titulo: "Instalar Timai", texto: esIOS() ? "En Safari, tocá el botón Compartir (el cuadrado con la flecha) y elegí «Agregar a inicio»." : "Abrí el menú del navegador (los tres puntos) y elegí «Instalar app» o «Agregar a la pantalla de inicio».", aceptar: "Entendido", cancelar: "" });
+}
+const colorDeBarra = () => $("meta[name=theme-color]").setAttribute("content", getComputedStyle(document.body).getPropertyValue("--fondo").trim());
+
+// ------------------------------------------------------------------ avisos (notificaciones)
+const aBytes = (b64) => Uint8Array.from(atob((b64 + "===".slice((b64.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function activarAvisos(callado = false) {
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      if (!silencioso) aviso(esIOS() ? "En iPhone primero agregá Timai Print a la pantalla de inicio y abrilo desde ahí." : "Este navegador no soporta notificaciones.", "alerta");
-      return;
+      if (!callado) aviso(esIOS() ? "En iPhone, primero instalá Timai: Compartir → «Agregar a inicio». Después abrila desde ahí." : "Este navegador no puede mostrar avisos.", "alerta");
+      return false;
     }
-    const permiso = silencioso ? Notification.permission : await Notification.requestPermission();
-    if (permiso !== "granted") { if (!silencioso) aviso("No se activaron las notificaciones.", "alerta"); return; }
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(st.vapid) });
+    if ((callado ? Notification.permission : await Notification.requestPermission()) !== "granted") { if (!callado) aviso("No diste permiso. Se cambia en los ajustes del navegador.", "alerta"); return false; }
+    const reg = await navigator.serviceWorker.ready, sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aBytes(app.cuenta.vapid) }));
     await post("/api/push/suscribir", sub.toJSON());
-    if (!silencioso) aviso("Notificaciones activadas.", "ok");
-    $("#m-notif").textContent = "Notificaciones activadas ✓";
-  } catch (e) { if (!silencioso) aviso(`No pude activar las notificaciones: ${e.message}`, "error"); }
+    recordado.set("avisos", "1");
+    if (!callado) aviso("Listo, los avisos llegan a este celular.", "ok");
+    return true;
+  } catch (e) { if (!callado) aviso(`No pude prender los avisos: ${e.message}`, "error"); return false; }
 }
-$("#m-notif").onclick = () => activarNotificaciones(false);
-$("#m-probar").onclick = async () => { const r = await post("/api/push/probar"); aviso(r.ok ? "Notificación enviada." : "No hay celulares suscriptos: activá las notificaciones.", r.ok ? "ok" : "alerta"); };
+const probarAvisos = () => intentar(async () => { const r = await post("/api/push/probar"); aviso(r.ok ? "Mandado. Tiene que aparecer en unos segundos." : "No salió ninguno. Apagá y prendé los avisos.", r.ok ? "ok" : "alerta"); });
+async function soltarAvisos() {
+  const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+  recordado.set("avisos", null);
+  if (!sub) return;
+  await post("/api/push/desuscribir", { endpoint: sub.endpoint }).catch(() => {});
+  await sub.unsubscribe();
+}
 
-const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
-const instalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-let promptInstalar = null;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalar = e; mostrarBannerInstalar(); });
-function mostrarBannerInstalar() {
-  if (instalada()) return;
-  const b = $("#banner-instalar");
-  b.hidden = false;
-  b.textContent = esIOS()
-    ? "Para instalarla: tocá Compartir ⬆️ y después «Agregar a inicio». Así también te llegan las notificaciones."
-    : "Instalá Timai Print en tu celular: menú → «Instalar en el celular».";
+// ------------------------------------------------------------------ entrar y salir
+function mostrarEntrada(texto) {
+  maquina.ws && ((maquina.ws.onclose = null), maquina.ws.close(), (maquina.ws = null));
+  $("#movil").hidden = true; $("#entrada").hidden = false; $("#en-forma").hidden = false; $("#en-pago").hidden = true;
+  fetch("/api/entrar/opciones").then((r) => r.json()).then((o) => { opcionesEntrar = o; $("#en-google").hidden = !o.google || $("#en-forma").hidden; }).catch(() => {});
+  $("#en-titulo").textContent = "Timai"; $("#en-texto").textContent = texto || "Pedí una idea y miralo hecho.";
 }
-$("#m-instalar").onclick = async () => {
-  if (promptInstalar) { promptInstalar.prompt(); await promptInstalar.userChoice; promptInstalar = null; $("#banner-instalar").hidden = true; }
-  else mostrarBannerInstalar();
+function sesionVencida() { sesion.token = null; recordado.set("token", null); mostrarEntrada("Tu sesión venció. Entrá de nuevo: tus charlas siguen acá."); }
+async function cerrarSesion() {
+  if (!(await confirmar("¿Cerrar sesión?", "Las charlas y creaciones están guardadas solo en este celular, y se borran al salir.", "Salir y borrar", true))) return;
+  await soltarAvisos().catch(() => {});
+  await api("/api/logout", { method: "POST" }).catch(() => {});
+  sesion.token = null; recordado.set("token", null); recordado.set("email", null);
+  await Local.vaciar();
+  vistaActual?.salir?.(); vistaActual = null; $("#vista").replaceChildren();
+  Object.assign(maquina, { equipos: [], elegida: null, estados: {} });
+  history.replaceState(null, "", "/");
+  mostrarEntrada();
+}
+$("#en-google").append(botonGoogle(() => irALaWeb(true)));
+$("#en-olvide").onclick = () => olvideClave(!$("#en-google").hidden);
+$("#en-ver").onchange = (e) => { $("#en-clave").type = e.target.checked ? "text" : "password"; };
+$("#en-forma").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const b = $("#en-boton"), error = $("#en-error");
+  b.disabled = true; b.textContent = "Entrando…"; error.hidden = true;
+  try {
+    const email = $("#en-email").value.trim();
+    const r = await entrarOCrear(email, (crear) => post("/api/entrar", { email, clave: $("#en-clave").value, preguntar: !crear }));
+    if (!r) return;
+    sesion.token = r.token; recordado.set("token", r.token);
+    $("#en-clave").value = "";
+    await arrancar();
+  } catch (e) { error.textContent = e.message; error.hidden = false; } finally { b.disabled = false; b.textContent = "Entrar"; }
 };
+function pintarCuenta(r) {
+  app.cuenta = { ...app.cuenta, ...r };
+  const c = app.cuenta.cuenta, p = c.pago || {}, b = $("#por-vencer");
+  b.hidden = !c.por_vencer;
+  if (c.por_vencer) b.replaceChildren(`Tu suscripción vence en ${c.dias_restantes} día${c.dias_restantes === 1 ? "" : "s"}. `, p.whatsapp_url ? el("a", { href: p.whatsapp_url, target: "_blank", rel: "noopener", textContent: "Renovar" }) : "");
+  $("#entrada").hidden = c.puede_usar; $("#movil").hidden = !c.puede_usar;
+  if (!c.puede_usar) {
+    $("#en-forma").hidden = $("#en-google").hidden = true; $("#en-pago").hidden = false;
+    $("#en-titulo").textContent = "Renová tu suscripción"; $("#en-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. Transferí y mandá el comprobante; se activa cuando lo confirmemos.`;
+    $("#en-pago").replaceChildren(el("pre", { className: "datos-pago", textContent: p.datos_bancarios || "Pedile los datos de pago al administrador." }), p.whatsapp_url ? el("a", { className: "btn primario ancho", href: p.whatsapp_url, target: "_blank", rel: "noopener", textContent: "Enviar comprobante por WhatsApp" }) : "",
+      boton("Ya me lo activaron", () => intentar(arrancar), { clase: "btn ancho" }), boton("Cerrar sesión", cerrarSesion, { clase: "btn ancho" }));
+  }
+  return c.puede_usar;
+}
+
+// ------------------------------------------------------------------ conexión en vivo
+function repartir(tipo, datos) { try { vistaActual?.alEvento?.(tipo, datos); } catch (e) { console.error(e); } }
+function conectar() {
+  if (maquina.ws && maquina.ws.readyState < 2) return;
+  const ws = (maquina.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/app?token=${encodeURIComponent(sesion.token)}`));
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.tipo === "hola" || m.tipo === "equipos") { if (m.cuenta) pintarCuenta({ cuenta: m.cuenta }); elegirEquipos(m.equipos); repartir("equipos"); if (m.tipo === "hola") desdeAviso(); }
+    else if (m.tipo === "cuenta") { pintarCuenta({ cuenta: m.cuenta }); repartir("cuenta"); }
+    else if (m.tipo === "estado") { maquina.estados[m.equipo] = m.datos; if (m.equipo === maquina.elegida) { pintarTira(); pintarRetiro(); repartir("estado"); } }
+    else if (m.tipo === "cuadro") { if (m.equipo === maquina.elegida && maquina.camara) repartir("cuadro", m.jpeg); }
+    else if (m.tipo === "respuesta") maquina.pendientes.get(m.id)?.(m.resultado);
+    else if (m.tipo === "evento") { if (m.evento === "aviso") aviso(m.datos.texto, m.datos.nivel); else if (m.evento === "pregunta_retiro" && maquina.estados[m.equipo]) { maquina.estados[m.equipo].pregunta_retiro = m.datos; pintarRetiro(); } }
+    else if (m.tipo === "tarea") { if (app.vista !== "tareas") mirarTareas(); repartir("tarea", m.resultado); }
+    else if (m.tipo === "error") { if (/sesi/i.test(m.texto)) sesionVencida(); else aviso(m.texto, "error"); }
+  };
+  ws.onclose = () => { if (maquina.ws === ws) setTimeout(() => sesion.token && maquina.ws === ws && conectar(), document.hidden ? 15000 : 2500); };
+}
+setInterval(() => maquina.ws?.readyState === 1 && maquina.ws.send(JSON.stringify({ tipo: "ping" })), 25000);
+const red = () => { $("#sin-red").hidden = navigator.onLine; };
+addEventListener("online", red); addEventListener("offline", red); red();
+
+// Al abrir desde un aviso: /?equipo=3&retiro=1&accion=si
+function desdeAviso() {
+  const q = new URLSearchParams(location.search), eid = +q.get("equipo"), que = q.get("accion");
+  if (!q.toString()) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (maquina.equipos.some((e) => e.id === eid)) { maquina.elegida = eid; pintarTira(); pintarRetiro(); }
+  if (q.get("retiro")) { ir("#/impresora"); if (["si", "no", "luego"].includes(que)) responderRetiro(que); }
+}
 
 // ------------------------------------------------------------------ arranque
-async function iniciar() {
-  if (!st.token) { mostrar("login"); return; }
-  try {
-    const r = await api("/api/cuenta");
-    st.vapid = r.vapid;
-    if (!pintarCuenta(r.cuenta)) return;
-    pintarEquipos(r.equipos);
-    if (!st.ws || st.ws.readyState > 1) conectar();
-    if ("Notification" in window && Notification.permission === "granted") activarNotificaciones(true);
-    else if (!instalada() && esIOS()) mostrarBannerInstalar();
-  } catch (e) {
-    if (st.token) aviso(e.message, "error");
+async function leerFunciones() {
+  app.funciones = await api("/api/funciones");
+  app.ia = { lista: !!app.funciones.ia_nube, nombre: "IA de Timai", imagenes: !!app.funciones.mira_fotos, admin: !!app.funciones.admin, nube: true };
+  repartir("funciones");
+}
+async function arrancar() {
+  await volverDeLaWeb();
+  if (!sesion.token) {
+    if (location.hash === "#entrar=1") { history.replaceState(null, "", "/"); await fetch("/api/entrar/opciones").then((r) => r.json()).then((o) => { opcionesEntrar = o; }).catch(() => {}); return irALaWeb(false); }
+    return mostrarEntrada();
   }
+  let r;
+  try { r = await api("/api/cuenta"); recordado.set("email", r.cuenta.email); }
+  catch (e) {
+    if (!sesion.token) return;
+    if (e.codigo || !recordado.get("email")) throw e;
+    r = { cuenta: { email: recordado.get("email"), puede_usar: true }, equipos: [] };   // sin internet: se ven las charlas guardadas
+  }
+  app.cuenta = r;
+  await Local.abrir(r.cuenta.email);
+  if (!pintarCuenta(r)) return;
+  app.ia = { lista: true, nombre: "IA de Timai", imagenes: false, admin: false };
+  elegirEquipos(r.equipos); colorDeBarra(); enrutar(); conectar();
+  leerFunciones().catch(() => {}); mirarTareas();
+  if (recordado.get("avisos")) activarAvisos(true);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-iniciar();
+arrancar().catch((e) => { mostrarEntrada(e.message); });

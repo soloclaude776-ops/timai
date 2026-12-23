@@ -7,6 +7,7 @@ import json
 import sqlite3
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -20,25 +21,86 @@ CREATE TABLE IF NOT EXISTS mensajes(id INTEGER PRIMARY KEY AUTOINCREMENT, charla
 CREATE INDEX IF NOT EXISTS i_mensajes ON mensajes(charla_id, id);
 CREATE TABLE IF NOT EXISTS disenos(id TEXT PRIMARY KEY, nombre TEXT, proyecto_id TEXT, datos TEXT, miniatura TEXT,
   creado REAL, tocado REAL);
+CREATE TABLE IF NOT EXISTS inspiracion(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, datos TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS memoria(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS versiones(id INTEGER PRIMARY KEY AUTOINCREMENT, proyecto_id TEXT, ruta TEXT, contenido TEXT,
   creado REAL);
 """
 
 
+# De la última respuesta para atrás: cada mensaje sabe cuál fue el anterior (padre) y la charla, cuál es el último (hoja).
+# Así rehacer o editar abre otra rama y no se pierde nada.
+CAMINO = """WITH RECURSIVE camino(id, padre) AS (
+  SELECT id, padre FROM mensajes WHERE id=(SELECT hoja FROM charlas WHERE id=?)
+  UNION ALL SELECT m.id, m.padre FROM mensajes m JOIN camino c ON m.id=c.padre)
+SELECT m.*, (SELECT GROUP_CONCAT(h.id) FROM mensajes h WHERE h.charla_id=m.charla_id AND h.padre IS m.padre AND h.rol=m.rol) AS hermanos
+FROM camino c JOIN mensajes m ON m.id=c.id ORDER BY m.id DESC LIMIT ?"""
+
+
 def nuevo_id():
     return uuid.uuid4().hex[:12]
 
 
+def limpio(texto):
+    """Minúsculas y sin tildes, para que «cronometro» encuentre «cronómetro»."""
+    return "".join(c for c in unicodedata.normalize("NFD", texto or "") if not unicodedata.combining(c)).lower()
+
+
+def pedazo(texto, busca, largo=110):
+    """El renglón donde aparece lo que se buscó."""
+    llano = " ".join((texto or "").split())
+    i = limpio(llano).find(limpio(busca))
+    if i < 0:
+        return ""
+    ini = max(0, i - largo // 3)
+    return ("…" if ini else "") + llano[ini:ini + largo].strip() + ("…" if ini + largo < len(llano) else "")
+
+
 class Almacen:
-    def __init__(self, archivo: Path):
-        archivo.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, archivo: Path | None):
+        """Sin archivo vive en memoria: es lo que usan las charlas temporales."""
+        if archivo:
+            archivo.parent.mkdir(parents=True, exist_ok=True)
+        self.roto = ""
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(archivo, check_same_thread=False)
+        try:
+            self._preparar(archivo)
+        except sqlite3.DatabaseError as e:
+            if not archivo or isinstance(e, sqlite3.OperationalError):   # abierta por otro programa, sin permiso…: no está dañada
+                raise
+            try:
+                self._db.close()
+            except (AttributeError, sqlite3.Error):
+                pass
+            self.roto = f"{archivo.stem}.rota-{time.strftime('%Y%m%d-%H%M%S')}{archivo.suffix}"   # nunca se borra: queda al lado
+            for cola in ("", "-wal", "-shm"):
+                p = archivo.with_name(archivo.name + cola)
+                if p.exists():
+                    p.rename(archivo.with_name(self.roto + cola))
+            self._preparar(archivo)
+
+    def _preparar(self, archivo):
+        self._db = sqlite3.connect(archivo or ":memory:", check_same_thread=False)
         self._db.row_factory = sqlite3.Row
+        self._db.create_function("limpio", 1, limpio, deterministic=True)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(ESQUEMA)
+        self._al_dia()
         self._db.commit()
+
+    def _al_dia(self):
+        """Agrega lo que les falta a las bases de versiones anteriores."""
+        faltan = [(t, col, llenar) for t, col, llenar in (
+            ("mensajes", "padre", "UPDATE mensajes SET padre=(SELECT MAX(a.id) FROM mensajes a WHERE a.charla_id=mensajes.charla_id AND a.id<mensajes.id)"),
+            ("charlas", "hoja", "UPDATE charlas SET hoja=(SELECT MAX(id) FROM mensajes WHERE charla_id=charlas.id)"),
+        ) if col not in {c["name"] for c in self._leer(f"PRAGMA table_info({t})")}]
+        if faltan:   # todo junto: si se corta la luz en el medio, no queda por la mitad
+            self._db.commit()
+            self._db.execute("BEGIN IMMEDIATE")
+            for tabla, columna, llenar in faltan:
+                self._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} INTEGER")
+                self._db.execute(llenar)
+            self._db.commit()
 
     def _leer(self, sql, *args):
         with self._lock:
@@ -91,8 +153,8 @@ class Almacen:
             sql += " AND proyecto_id=?"
             args.append(proyecto_id)
         if buscar:
-            b = "%" + buscar.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            sql += (" AND (titulo LIKE ? ESCAPE '\\' OR id IN (SELECT charla_id FROM mensajes WHERE texto LIKE ? ESCAPE '\\'))")
+            b = "%" + limpio(buscar).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            sql += (" AND (limpio(titulo) LIKE ? ESCAPE '\\' OR id IN (SELECT charla_id FROM mensajes WHERE limpio(texto) LIKE ? ESCAPE '\\'))")
             args += [b, b]
         return self._leer(sql + " ORDER BY fijada DESC, tocado DESC LIMIT ?", *args, limite)
 
@@ -101,7 +163,7 @@ class Almacen:
 
     def crear_charla(self, titulo, tipo="chat", proyecto_id=None):
         cid, t = nuevo_id(), time.time()
-        self._hacer("INSERT INTO charlas VALUES(?,?,?,?,0,?,?)", cid, titulo[:80], tipo, proyecto_id, t, t)
+        self._hacer("INSERT INTO charlas(id,titulo,tipo,proyecto_id,fijada,creado,tocado) VALUES(?,?,?,?,0,?,?)", cid, titulo[:80], tipo, proyecto_id, t, t)
         return self.charla(cid)
 
     def cambiar_charla(self, cid, titulo=None, fijada=None, proyecto_id=None):
@@ -118,18 +180,56 @@ class Almacen:
             self._db.execute("DELETE FROM mensajes WHERE charla_id=?", (cid,))
             self._db.execute("DELETE FROM charlas WHERE id=?", (cid,))
 
-    def mensajes(self, cid, limite=400):
-        filas = self._leer("SELECT * FROM (SELECT * FROM mensajes WHERE charla_id=? ORDER BY id DESC LIMIT ?) ORDER BY id",
-                           cid, limite)
-        for f in filas:
-            f["extra"] = json.loads(f["extra"]) if f["extra"] else {}
-        return filas
+    def borrar_todo(self):
+        """Todas las charlas y lo que Timai recuerda. Los proyectos y los diseños quedan."""
+        with self._lock, self._db:
+            for sql in ("DELETE FROM mensajes", "DELETE FROM charlas", "DELETE FROM memoria"):
+                self._db.execute(sql)
 
-    def agregar_mensaje(self, cid, rol, texto, extra=None):
-        mid = self._hacer("INSERT INTO mensajes(charla_id,rol,texto,extra,creado) VALUES(?,?,?,?,?)", cid, rol, texto,
-                          json.dumps(extra, ensure_ascii=False) if extra else None, time.time())
-        self._hacer("UPDATE charlas SET tocado=? WHERE id=?", time.time(), cid)
+    def todo(self):
+        """Charlas y memoria, para que la persona se las lleve en un archivo."""
+        return {"memoria": [m["texto"] for m in self.memoria()], "charlas": [
+            {"titulo": c["titulo"], "creado": c["creado"], "mensajes": [{"de": "vos" if m["rol"] == "yo" else "timai", "texto": m["texto"]} for m in self._leer(
+                "SELECT rol, texto FROM mensajes WHERE charla_id=? ORDER BY id", c["id"])]} for c in self._leer("SELECT * FROM charlas ORDER BY creado")]}
+
+    @staticmethod
+    def _abrir(f):
+        f["extra"] = json.loads(f["extra"]) if f["extra"] else {}
+        if "hermanos" in f:
+            f["hermanos"] = sorted(int(x) for x in str(f["hermanos"] or f["id"]).split(","))
+        return f
+
+    def mensajes(self, cid, limite=400):
+        return [self._abrir(f) for f in reversed(self._leer(CAMINO, cid or "", limite))]
+
+    def mensaje(self, cid, mid):
+        f = self._uno("SELECT * FROM mensajes WHERE id=? AND charla_id=?", mid or 0, cid)
+        return self._abrir(f) if f else None
+
+    def hermanos(self, mid):
+        """Las otras versiones de un mensaje (él incluido)."""
+        return [f["id"] for f in self._leer("SELECT h.id FROM mensajes h JOIN mensajes m ON h.charla_id=m.charla_id AND h.padre IS m.padre "
+                                            "AND h.rol=m.rol WHERE m.id=? ORDER BY h.id", mid)]
+
+    def agregar_mensaje(self, cid, rol, texto, extra=None, padre=-1):
+        """Sin `padre`, va después del último de la charla."""
+        if padre == -1:
+            padre = (self.charla(cid) or {}).get("hoja")
+        mid = self._hacer("INSERT INTO mensajes(charla_id,rol,texto,extra,creado,padre) VALUES(?,?,?,?,?,?)", cid, rol, texto,
+                          json.dumps(extra, ensure_ascii=False) if extra else None, time.time(), padre)
+        self._hacer("UPDATE charlas SET tocado=?, hoja=? WHERE id=?", time.time(), mid, cid)
         return mid
+
+    def poner_hoja(self, cid, mid):
+        self._hacer("UPDATE charlas SET hoja=? WHERE id=?", mid, cid)
+
+    def elegir_version(self, cid, mid):
+        """Muestra esa versión del mensaje, con todo lo que vino después."""
+        if not self.mensaje(cid, mid):
+            return
+        while h := self._uno("SELECT MAX(id) AS id FROM mensajes WHERE charla_id=? AND padre=?", cid, mid)["id"]:
+            mid = h
+        self.poner_hoja(cid, mid)
 
     def cambiar_mensaje(self, mid, texto, extra=None):
         self._hacer("UPDATE mensajes SET texto=?, extra=? WHERE id=?", texto, json.dumps(extra, ensure_ascii=False) if extra else None, mid)
@@ -140,9 +240,10 @@ class Almacen:
                           "WHERE m.id IN (SELECT MAX(id) FROM mensajes WHERE rol='timai' AND (texto LIKE '%```html%' OR texto LIKE '%```svg%') "
                           "GROUP BY charla_id) AND c.tipo='chat' ORDER BY m.id DESC LIMIT ?", limite)
 
-    def cortar_desde(self, cid, mid):
-        """Borra un mensaje y todo lo que vino después (para rehacer o editar)."""
-        self._hacer("DELETE FROM mensajes WHERE charla_id=? AND id>=?", cid, mid)
+    def artes(self, cuantas=6):
+        """Las últimas direcciones de arte que salieron, para que dos páginas seguidas no se parezcan."""
+        return [e["arte"] for e in (json.loads(f["extra"]) for f in self._leer(
+            "SELECT extra FROM mensajes WHERE rol='timai' AND extra LIKE '%\"arte\"%' ORDER BY id DESC LIMIT ?", cuantas)) if e.get("arte")]
 
     # ---------------------------------------------------------------- diseños
     def disenos(self, proyecto_id=None):
@@ -173,6 +274,17 @@ class Almacen:
     def memoria(self):
         return self._leer("SELECT * FROM memoria ORDER BY id DESC LIMIT 200")
 
+    # ---------------------------------------------------------------- páginas guardadas como inspiración (navegador)
+    def inspiracion(self):
+        return [{"id": f["id"], "url": f["url"], **json.loads(f["datos"])} for f in self._leer("SELECT id,url,datos FROM inspiracion ORDER BY id DESC LIMIT 60")]
+
+    def guardar_inspiracion(self, url, datos):
+        self._hacer("DELETE FROM inspiracion WHERE url=?", url)
+        self._hacer("INSERT INTO inspiracion(url,datos,creado) VALUES(?,?,?)", url, json.dumps(datos, ensure_ascii=False), time.time())
+
+    def sacar_inspiracion(self, iid):
+        self._hacer("DELETE FROM inspiracion WHERE id=?", iid)
+
     def recordar(self, texto):
         texto = " ".join(texto.split())[:300]
         if texto and not self._uno("SELECT id FROM memoria WHERE texto=?", texto):
@@ -197,7 +309,11 @@ class Almacen:
         return v
 
     def buscar(self, texto):
-        b = f"%{texto}%"
-        return {"charlas": self.charlas(buscar=texto, limite=12),
-                "proyectos": self._leer("SELECT id,nombre FROM proyectos WHERE nombre LIKE ? LIMIT 8", b),
-                "disenos": self._leer("SELECT id,nombre FROM disenos WHERE nombre LIKE ? LIMIT 8", b)}
+        b = f"%{limpio(texto)}%"
+        charlas = self.charlas(buscar=texto, limite=12)
+        for c in charlas:
+            m = self._uno("SELECT texto FROM mensajes WHERE charla_id=? AND limpio(texto) LIKE ? ORDER BY id DESC LIMIT 1", c["id"], b)
+            c["pedazo"] = pedazo(m["texto"], texto) if m else ""
+        return {"charlas": charlas,
+                "proyectos": self._leer("SELECT id,nombre FROM proyectos WHERE limpio(nombre) LIKE ? LIMIT 8", b),
+                "disenos": self._leer("SELECT id,nombre FROM disenos WHERE limpio(nombre) LIKE ? LIMIT 8", b)}

@@ -53,8 +53,8 @@ def transcribir(audio: bytes, mime: str, clave: str, modelo="whisper-large-v3-tu
     limite = uuid.uuid4().hex
     partes = []
     for nombre, valor in (("model", modelo), ("language", idioma), ("response_format", "json"),
-                          ("prompt", "Órdenes para una impresora 3D Bambu Lab: Timai, pausá, seguí, cancelá, "
-                                     "¿cómo va?, buscá en MakerWorld, sí, sacala, en diez minutos.")):
+                          ("prompt", "Timai, haceme una página, un juego, un afiche, un logo. Cambiale el color. Abrí, buscá, contame, explicame. "
+                                     "Bo, dale, ta, gurises, botija. Impresora 3D Bambu Lab, MakerWorld, pausá, seguí, cancelá, ¿cómo va?")):
         partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="{nombre}"\r\n\r\n{valor}\r\n'.encode())
     partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="file"; filename="voz.{ext}"\r\n'
                   f"Content-Type: {mime or 'audio/webm'}\r\n\r\n".encode() + audio + b"\r\n")

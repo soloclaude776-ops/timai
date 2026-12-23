@@ -1,4 +1,4 @@
-"""Núcleo de Timai Print: une impresora, cámara, cerebro, plugins y el flujo «¿la saco?».
+"""Núcleo de Timai Desktop: une impresora, cámara, cerebro, plugins y el flujo «¿la saco?».
 
 Todas las órdenes (de la interfaz de escritorio, del chat y, más adelante, del celular vía relay)
 pasan por `Nucleo.ejecutar(accion, args)`. Así hay un solo lugar donde se decide qué se puede hacer.
@@ -8,26 +8,29 @@ import logging
 import threading
 import time
 
-from . import groq, ia, makerworld
+from . import buscador, groq, ia, makerworld
 from .almacen import Almacen
 from .asistente import Asistente, ErrorAsistente, calcular
 from .cerebro import CerebroIA, crear_cerebro
 from .cerebro.comandos import AYUDA
-from .cerebro.timai import resumen_impresora
 from .charla import Charlas
+from .conectores import Conectores
+from .navegador import Lanzador
 from .config import CARPETA
 from .eventos import Eventos
 from .impresora import ftp
 from .impresora.bambu import ImpresoraBambu
 from .impresora.camara import CamaraBambu
+from .mente import ErrorMente, programada, resumen_impresora
 from .plugins import GestorPlugins
 from .retiro import Retiro
 from .taller import Taller
+from .vestidor import Vestidor
 
 log = logging.getLogger("timai.nucleo")
 
 # Abren cosas o muestran archivos de esta PC: solo se aceptan desde la PC, nunca desde el celular.
-SOLO_LOCAL = {"abrir", "abrir_archivo", "buscar_archivos", "buscar_web"}
+SOLO_LOCAL = {"abrir", "abrir_archivo", "buscar_archivos", "buscar_web", "conector"}
 
 OCUPADA = ("RUNNING", "PAUSE", "PREPARE", "SLICING")
 
@@ -55,6 +58,9 @@ class Nucleo:
         self.eventos.suscribir(self._avisos, ["impresion_fin", "firmware_nuevo"])
         from .relay_cliente import ClienteRelay
         self.relay = ClienteRelay(self)
+        self.navegador = Lanzador(self.eventos)
+        self.conectores = Conectores(CARPETA, self.eventos, lambda: self.relay.funciones().get("conectores_apagados") or ())
+        self.vestidor = Vestidor(CARPETA / "fotos_libres")
         self.aplicar_cerebro()
 
     # ------------------------------------------------------------------ arranque / config
@@ -67,10 +73,7 @@ class Nucleo:
         threading.Thread(target=self._buscar_si_se_mueve, daemon=True, name="relocalizar").start()
 
     def bloqueo(self):
-        """Motivo por el que la app no se puede usar (cuenta sin vincular o pago vencido), o None."""
-        r = self.config.get("relay")
-        if r.get("url") and not r.get("token"):
-            return "Iniciá sesión con tu cuenta de Timai (Configuración → Cuenta)."
+        """Motivo por el que la app no se puede usar (pago vencido), o None. Sin cuenta anda todo lo que corre en la PC."""
         c = self.relay.cuenta
         if c and not c.get("puede_usar", True):
             return "Tu suscripción de Timai venció. Renovala para seguir usándola."
@@ -130,6 +133,13 @@ class Nucleo:
         p = ia.desde_config(self.config, self.relay)
         return None if p is None or p.falta() else p
 
+    def sobre_vos(self):
+        return " ".join(str(self.config.get("perfil").get("sobre_vos") or "").split())[:600]
+
+    def memoria(self):
+        """Lo que Timai recuerda del usuario, si lo dejó prendido."""
+        return [m["texto"] for m in self.almacen.memoria()][:40] if self.config.get("perfil").get("memoria", True) else []
+
     def _guardar_modelo_groq(self, modelo):
         self.config.actualizar({"groq": {"modelo_chat": modelo}})
         self.eventos.aviso(f"Groq cambió de modelo: ahora uso {modelo}.")
@@ -142,6 +152,7 @@ class Nucleo:
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
 
     def detener(self):
+        self.navegador.cerrar()
         self.asistente.detener()
         self.relay.detener()
         self.plugins.detener_todos()
@@ -200,10 +211,10 @@ class Nucleo:
                 r = self.acciones_plugins[accion][1](**args)
                 return r if isinstance(r, dict) else {"ok": True, "texto": str(r or "")}
             raise ErrorAccion(f"No conozco la acción «{accion}».")
-        except (ErrorAccion, ErrorAsistente) as e:
+        except (ErrorAccion, ErrorAsistente, ErrorMente) as e:
             return {"ok": False, "texto": str(e)}
         except ConnectionError as e:
-            return {"ok": False, "texto": f"{e}. Revisá la conexión en Configuración."}
+            return {"ok": False, "texto": f"{e}. Revisá la conexión en Ajustes → Impresora 3D."}
         except TypeError as e:
             return {"ok": False, "texto": f"Datos incorrectos para «{accion}»: {e}"}
         except Exception as e:
@@ -219,13 +230,13 @@ class Nucleo:
         if not p:
             raise ErrorAccion("Para esta tarea hace falta una IA conectada en Ajustes → IA.")
         try:
-            return {"ok": True, "texto": p.completar([
-                {"role": "system", "content": "Sos Timai y hacés una tarea programada del usuario. Respondé en español "
-                 "rioplatense con el resultado listo para leer, corto (menos de 200 palabras). No tenés internet: si hace "
-                 "falta información actual, decilo."},
-                {"role": "user", "content": str(pedido)[:3000]}], max_tokens=1500)}
+            return {"ok": True, "texto": programada(p, pedido, buscador.para_tarea(str(pedido)))}
         except ia.ErrorIA as e:
             raise ErrorAccion(str(e))
+
+    def _a_conector(self, ficha=""):
+        """La persona vio exactamente qué se va a hacer en su cuenta y dijo que sí (ver conectores.py)."""
+        return {"ok": True, "texto": self.conectores.hacer(ficha)}
 
     # ---- asistente para la PC (asistente.py)
     def _a_abrir(self, nombre=""):
@@ -267,7 +278,7 @@ class Nucleo:
 
     def _a_estado(self):
         if not self.hay_impresora():
-            return {"ok": False, "texto": "No tenés ninguna impresora configurada. Se agrega en Configuración."}
+            return {"ok": False, "texto": "No tenés ninguna impresora conectada. Se agrega en Ajustes → Impresora 3D."}
         e = self.impresora.estado()
         if not e["conectada"]:
             return {"ok": False, "texto": f"La impresora no está conectada ({e['detalle_conexion']})."}

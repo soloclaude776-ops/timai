@@ -83,7 +83,7 @@ function mesa(ancho, alto, c, p, f, az, foto) {
   k.boton = (x, y, w, mas = {}) => {
     if (!c.boton) return null;
     const t = T(0, 0, w, c.boton, 3.5 * u, { peso: 700, fuente: f.cuerpo, alin: "center", color: k.sobre, ...mas.texto }), an = Math.min(w, anchoTexto(t) + 7.5 * u), al = 8.6 * u, bx = x + (mas.alin === "center" ? (w - an) / 2 : 0);
-    return [R(bx, y, an, al, mas.color || p.fuerte, { radio: al / 2 }), { ...t, x: bx, w: an, y: y + (al - t.tam * 1.15) / 2, h: t.tam * 1.15 }];
+    return [R(bx, y, an, al, mas.color || p.fuerte, { radio: al / 2, grupo: "boton" }), { ...t, grupo: "boton", x: bx, w: an, y: y + (al - t.tam * 1.15) / 2, h: t.tam * 1.15 }];
   };
   /** Bajada, datos y botón, apoyados en `base`. */
   k.pie = (x, base, w, mas = {}, op = {}) => { const r = apilar([[k.bajada(x, 0, w, mas), 3.4 * u], [k.datos(x, 0, w, mas), 4 * u], [op.sinBoton ? null : k.boton(x, 0, w, { alin: mas.alin, ...op }), 0]]); correr(r.E, 0, base - r.alto); r.y = base - (r.E.length ? r.alto : 0); return r; };
@@ -197,7 +197,7 @@ const LOGOS = {
   palabra(k) { const { W, H, u, p, f, c, az } = k, t = entrar(k.may(c.titulo), 7 * u, 0, W - 14 * u, 48 * u, 36 * u, { alin: "center", fuente: f.fuente, peso: f.peso, color: p.tinta, alto_linea: 0.95 }, f.esp - 0.01), b = k.bajada(12 * u, 0, W - 24 * u, { alin: "center" }), r = apilar([[t, 3 * u], [F(az.de(["ola", "zigzag"]), W / 2 - 14 * u, 0, 28 * u, 5 * u, p.fuerte), 4 * u], [b, 0]]); return correr(r.E, 0, (H - r.alto) / 2); },
   anillo(k) { const { W, H, u, p, f, c } = k, r = 40 * u, i = entrar(k.may(c.titulo), W / 2 - r * 0.72, 0, r * 1.44, r * 0.9, 22 * u, { alin: "center", fuente: f.fuente, peso: f.peso, color: p.tinta, alto_linea: 0.98 }, f.esp); i.y = (H - i.h) / 2; return [O(W / 2, H / 2, r, "none", { borde: 2.6 * u, color_borde: p.fuerte }), O(W / 2, H / 2, r - 3.6 * u, "none", { borde: 0.5 * u, color_borde: p.tinta }), F("estrella4", W / 2 - 3.5 * u, H / 2 - r * 0.72, 7 * u, 7 * u, p.fuerte), F("estrella4", W / 2 - 3.5 * u, H / 2 + r * 0.72 - 7 * u, 7 * u, 7 * u, p.fuerte), i]; },
   etiqueta(k) { const { W, H, u, p, f, c } = k, t = entrar(k.may(c.titulo), 16 * u, 0, W - 32 * u, 34 * u, 30 * u, { alin: "center", fuente: f.fuente, peso: f.peso, color: k.sobre, alto_linea: 1 }, f.esp), h = t.h + 13 * u; t.y = (H - t.h) / 2; return [...girar([R(8 * u, (H - h) / 2, W - 16 * u, h, p.fuerte, { radio: 6 * u }), t], W / 2, H / 2, -4)]; },
-  dibujado(k) { const { W, H, u, p, c } = k, d = 48 * u, y = H * 0.13; return [O(W / 2, y + d / 2, d / 2, p.suave), dibujo(W / 2, y + d / 2, d * 0.62, c.dibujo), ...k.marca(H * 0.7)]; },
+  dibujado(k) { const { W, H, u, p, c } = k, d = 48 * u, y = H * 0.13; return [O(W / 2, y + d / 2, d / 2, p.suave), k.foto ? k.imagen(W / 2 - d * 0.44, y + d * 0.06, d * 0.88, d * 0.88, { radio: d * 0.44 }) : dibujo(W / 2, y + d / 2, d * 0.62, c.dibujo), ...k.marca(H * 0.7)]; },
 };
 
 // ------------------------------------------------------------------ elegir y armar
@@ -207,7 +207,7 @@ function armarLamina({ lamina, paleta, letra, semilla = 1 }, ancho, alto, conten
   const k = mesa(ancho, alto, c, p, f, azarDe(semilla), foto), logo = LOGOS[lamina];
   k.marca = (y) => { const w = ancho - 14 * k.u, t = entrar(k.may(c.titulo), 7 * k.u, y, w, 15 * k.u, 13 * k.u, { alin: "center", fuente: f.fuente, peso: f.peso, color: p.tinta, alto_linea: 1 }, f.esp), b = c.bajada && entrar(c.bajada, 7 * k.u, 0, w, 6 * k.u, 4 * k.u, { alin: "center", peso: 400, fuente: f.cuerpo, color: p.tinta }); return apilar([[t, 2 * k.u], [b, 0]], y).E; };
   const E = (logo || LAMINAS[lamina])(k);
-  if (!E) return null;
+  if (!E || foto && !logo && ![...E].some((e) => e?.tipo === "imagen")) return null;   // puso una foto: que se vea
   const n = (v) => Math.round(v * 10) / 10;
   const elementos = [...E].filter(Boolean).map((e) => ({ ...e, x: n(e.x), y: n(e.y), w: n(e.w), h: n(e.h), ...(e.radio ? { radio: n(e.radio) } : {}), ...(e.borde ? { borde: n(e.borde) } : {}), suelto: undefined }));
   return conIds({ ancho, alto, fondo: E.fondo || p.fondo, ...(E.fondo2 ? { fondo2: E.fondo2, angulo: E.angulo } : {}), elementos, contenido: c, paleta: [p.fondo, p.tinta, p.fuerte, p.suave] });
@@ -220,7 +220,7 @@ function quedoBien(d) {
 /** Una tanda de opciones distintas entre sí: composición, colores y letra. */
 function combinar({ animo = "alegre", semilla, cuantas = 8, paleta = null, foto = null, logo = false }) {
   const az = azarDe(semilla), va = (l) => { const m = az.mezcla(l); return [...m.filter((x) => x.animos.includes(animo)), ...m.filter((x) => !x.animos.includes(animo))]; }, P = paleta ? [paleta] : va(PALETAS), L = va(LETRAS).slice(0, 6);
-  const nombres = logo ? az.mezcla(Object.keys(LOGOS)) : foto ? [...CON_FOTO, ...az.mezcla(SUELTAS.filter((x) => x !== "eco" && x !== "entrada"))] : az.mezcla(SUELTAS);
+  const nombres = logo ? foto ? ["dibujado", ...az.mezcla(Object.keys(LOGOS).filter((x) => x !== "dibujado"))] : az.mezcla(Object.keys(LOGOS)) : foto ? [...CON_FOTO, ...az.mezcla(SUELTAS.filter((x) => !["eco", "entrada", "marco"].includes(x)))] : az.mezcla(SUELTAS);
   return Array.from({ length: cuantas }, (_, i) => ({ lamina: nombres[i % nombres.length], paleta: P[i % P.length], letra: L[(i + Math.floor(i / nombres.length)) % L.length], semilla: Math.floor(az() * 1e9) }));
 }
 /** Sin IA: saca un contenido razonable de lo que escribió la persona. */

@@ -85,11 +85,13 @@ function taller(raiz, pid, cid) {
   const bCodigo = el("button", { type: "button", textContent: "Código", onclick: () => ponerModo("codigo") });
   const bVista = el("button", { type: "button", textContent: "Probar", onclick: () => ponerModo("vista") });
   const bGuardar = boton("Guardar", () => intentar(() => guardar(actual)), { ico: "tilde", clase: "btn chico", titulo: "Guardar (Ctrl+S)" });
+  const bGrande = botonIcono("globo", "Verla en el navegador", () => servido && abrirNavegador(servido));
+  const deshechos = new Set(), bRehacer = botonIcono("rehacer2", "Rehacer lo que deshiciste", () => intentar(async () => { const r = actual; await post(`${base}/rehacer`, { ruta: r }); deshechos.delete(r); await releer(r); await leerArbol(); pintarFichas(); probar(); }));
   const bDeshacer = botonIcono("deshacer", "Volver a la versión anterior de este archivo", () => deshacer(actual));
 
   const panelArchivos = el("aside", { className: "archivos" }, el("header", {}, nombre, el("span", { className: "espacio" }),
     botonIcono("mas", "Archivo nuevo", () => archivoNuevo()), botonIcono("carpeta", "Abrir la carpeta en Windows", () => intentar(() => post(`${base}/mostrar`)))), arbol);
-  const centro = el("section", { className: "mesa" }, el("header", {}, fichas, el("span", { className: "espacio" }), bSenalar, bDeshacer, bGuardar, el("div", { className: "opciones" }, bCodigo, bVista)), quejas, zona);
+  const centro = el("section", { className: "mesa" }, el("header", {}, fichas, el("span", { className: "espacio" }), bSenalar, bGrande, bDeshacer, bRehacer, bGuardar, el("div", { className: "opciones" }, bCodigo, bVista)), quejas, zona);
 
   // --- charla con Timai
   let preguntar = false;
@@ -103,7 +105,7 @@ function taller(raiz, pid, cid) {
   });
   const titulo = el("button", { type: "button", className: "titulo-charla", onclick: () => menuCharlas() }, el("span", { textContent: "Charla nueva" }), icono("abajo", 15));
   const bienvenida = el("div", { className: "bienvenida" }, el("p", { className: "tenue", textContent: "Contame qué querés construir. Te muestro cada cambio antes de tocar un archivo." }),
-    ["Hacé una página con un cronómetro lindo", "Explicame cómo funciona este proyecto", "Buscá errores y arreglalos"].map((t) => boton(t, () => hilo.enviar(t), { clase: "ficha" })));
+    ["Mejorá cómo se ve en el celular", "Explicame cómo funciona este proyecto", "Buscá errores y arreglalos"].map((t) => boton(t, () => hilo.enviar(t), { clase: "ficha" })));
   const charla = el("aside", { className: "charla-codigo" }, el("header", {}, titulo, el("span", { className: "espacio" }), botonIcono("mas", "Charla nueva", () => ir(`#/codigo/${pid}`))), bienvenida, hilo.caja, hilo.red.nodo);
   raiz.append(panelArchivos, centro, charla);
 
@@ -141,7 +143,7 @@ function taller(raiz, pid, cid) {
     if (r?.n) intentar(async () => { await post(`${base}/guardar`, { ruta: r.n, contenido: "", nuevo: true }); await leerArbol(); await abrir(r.n); });
   }
   async function abrir(ruta) {
-    if (!abiertos.has(ruta)) { const { contenido } = await api(`${base}/leer?ruta=${encodeURIComponent(ruta)}`); const t = contenido.replace(/\r\n/g, "\n"); abiertos.set(ruta, { disco: t, texto: t }); }
+    if (!abiertos.has(ruta)) { const { contenido } = await api(`${base}/leer?ruta=${encodeURIComponent(ruta)}`); const t = contenido.replace(/\r\n/g, "\n"); const mio = localStorage.getItem(resguardo(ruta)); abiertos.set(ruta, { disco: t, texto: mio ?? t }); if (mio != null && mio !== t) aviso("Recuperé lo que habías escrito y no se había guardado.", "ok"); }
     mostrar(ruta);
     if (!SE_VE(ruta) && modo === "vista") ponerModo("codigo");
   }
@@ -159,23 +161,28 @@ function taller(raiz, pid, cid) {
     $(".actual", fichas)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     const a = abiertos.get(actual);
     bGuardar.disabled = !a || a.texto === a.disco;
-    bDeshacer.disabled = !a;
+    bDeshacer.disabled = !a; bRehacer.hidden = !deshechos.has(actual);
   }
   async function guardar(ruta) {
     const a = abiertos.get(ruta);
     if (!a || a.texto === a.disco) return;
     const texto = a.texto;
     await post(`${base}/guardar`, { ruta, contenido: texto, esperado: a.disco });
-    a.disco = texto;
+    a.disco = texto; deshechos.delete(ruta); localStorage.removeItem(resguardo(ruta));
     pintarFichas(); probar();
   }
   async function guardarTodo() { for (const r of abiertos.keys()) await guardar(r); }
+  // Si al salir no se pudo guardar, lo escrito queda en esta PC y vuelve a aparecer al abrir el archivo.
+  const resguardo = (ruta) => `sin-guardar:${pid}:${ruta}`;
+  async function guardarAlSalir() {
+    for (const [r, a] of abiertos) try { await guardar(r); } catch (e) { try { localStorage.setItem(resguardo(r), a.texto); aviso(`No pude guardar «${r}», pero lo que escribiste no se perdió: abrilo de nuevo y va a estar.`, "alerta"); } catch { aviso(e.message, "error"); } }
+  }
   async function releer(ruta) {
     if (!abiertos.has(ruta)) return;
     try { const t = (await api(`${base}/leer?ruta=${encodeURIComponent(ruta)}`)).contenido.replace(/\r\n/g, "\n"); abiertos.set(ruta, { disco: t, texto: t }); if (ruta === actual) editor.poner(t, LENGUA(ruta)); } catch { cerrarDe(ruta); }
   }
   async function deshacer(ruta) {
-    await intentar(async () => { await guardar(ruta); await post(`${base}/deshacer`, { ruta }); await releer(ruta); await leerArbol(); pintarFichas(); probar(); aviso(`«${ruta}» volvió a su versión anterior.`, "ok"); });
+    await intentar(async () => { await guardar(ruta); await post(`${base}/deshacer`, { ruta }); deshechos.add(ruta); await releer(ruta); await leerArbol(); pintarFichas(); probar(); aviso(`«${ruta}» volvió a su versión anterior.`, "ok"); });
   }
 
   // --- probar
@@ -185,7 +192,7 @@ function taller(raiz, pid, cid) {
     modo = m;
     bCodigo.setAttribute("aria-pressed", String(m === "codigo")); bVista.setAttribute("aria-pressed", String(m === "vista"));
     nada.hidden = m === "vista" || !!actual || !dif.hidden; editor.nodo.hidden = m === "vista" || !actual || !dif.hidden; prueba.hidden = m !== "vista" || !dif.hidden;
-    bSenalar.hidden = m !== "vista";
+    bSenalar.hidden = bGrande.hidden = m !== "vista";
     if (m === "vista") probar(); else { prueba.removeAttribute("src"); servido = ""; quejas.hidden = true; }
   }
   function probar() {
@@ -235,6 +242,7 @@ function taller(raiz, pid, cid) {
     const aceptar = (c) => intentar(async () => {
       if (abiertos.has(c.ruta)) await guardar(c.ruta);
       await post(`${base}/guardar`, { ruta: c.ruta, contenido: c.despues, esperado: c.antes });
+      deshechos.delete(c.ruta);
       filas.find((f) => f.c === c).fila.pintar("aceptado");
       resumen(); cerrarDif();
       await leerArbol();
@@ -262,6 +270,6 @@ function taller(raiz, pid, cid) {
     hilo,
     tecla(e) { if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); intentar(() => guardar(actual)); return true; } },
     tituloNuevo(c) { if (hilo.charla?.id === c.id) $("span", titulo).textContent = c.titulo; },
-    salir() { hilo.soltar(); removeEventListener("message", oir); intentar(guardarTodo); },
+    salir() { hilo.soltar(); removeEventListener("message", oir); guardarAlSalir(); },
   };
 }

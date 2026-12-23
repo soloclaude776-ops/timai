@@ -1,46 +1,36 @@
-// Service worker de Timai Print: funciona sin conexión (pantalla base) y recibe notificaciones push.
-const CACHE = "timai-v7";
-const BASE = ["/", "/index.html", "/estilo.css?v=1", "/app.js?v=2", "/voz.js?v=1", "/icono.svg", "/icono-192.png", "/manifest.webmanifest"];
+// Deja a Timai abrir sin internet y recibe los avisos.
+const VERSION = "fa0230f3", CACHE = `timai-${VERSION}`;
+const BASE = ["/", "/estilo.css?v=fa0230f3", "/visual.css?v=fa0230f3", "/celular.css?v=fa0230f3", "/tema.js?v=fa0230f3", "/ojos.js?v=fa0230f3", "/voz.js?v=fa0230f3", "/entrada.js?v=fa0230f3", "/base.js?v=fa0230f3", "/exportar.js?v=fa0230f3", "/visual.js?v=fa0230f3", "/panel.js?v=fa0230f3",
+  "/charla.js?v=fa0230f3", "/inicio.js?v=fa0230f3", "/tareas.js?v=fa0230f3", "/local.js?v=fa0230f3", "/impresora.js?v=fa0230f3", "/app.js?v=fa0230f3", "/vigia.js?v=fa0230f3", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
-});
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Red primero (para tener siempre la última versión); si no hay red, lo guardado.
+// Primero la red, para tener siempre lo último; si no hay, lo guardado.
 self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) return;
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== location.origin || /^\/(api|ws|admin)/.test(u.pathname)) return;
   e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok && url.origin === location.origin) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); }
+    if (r.ok && !u.search.includes("token")) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request.mode === "navigate" ? "/" : e.request, copia)); }
     return r;
-  }).catch(() => caches.match(e.request).then((r) => r || caches.match("/"))));
+  }).catch(async () => (await caches.match(e.request)) || (e.request.mode === "navigate" ? caches.match("/") : Response.error())));
 });
 
 self.addEventListener("push", (e) => {
   let d = {};
-  try { d = e.data.json(); } catch (_) { d = { titulo: "Timai Print", cuerpo: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(d.titulo || "Timai Print", {
-    body: d.cuerpo || "",
-    icon: "/icono-192.png",
-    badge: "/icono-192.png",
-    tag: d.etiqueta || undefined,
-    renotify: !!d.etiqueta,
-    requireInteraction: (d.acciones || []).length > 0,
-    actions: d.acciones || [],
-    data: { url: d.url || "/" },
-    vibrate: [120, 60, 120],
+  try { d = e.data.json(); } catch (_) { d = { cuerpo: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "Timai", {
+    body: d.cuerpo || "", icon: "/icono-192.png", badge: "/icono-192.png", tag: d.etiqueta || undefined, renotify: !!d.etiqueta,
+    requireInteraction: (d.acciones || []).length > 0, actions: d.acciones || [], data: { url: d.url || "/" }, vibrate: [120, 60, 120],
   }));
 });
-
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  let url = e.notification.data?.url || "/";
-  if (e.action) url += (url.includes("?") ? "&" : "?") + "accion=" + encodeURIComponent(e.action);
+  const u = new URL(e.notification.data?.url || "/", location.origin);
+  if (e.action) u.searchParams.set("accion", e.action);
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
-    for (const c of cs) if ("focus" in c) { c.navigate(url); return c.focus(); }
-    return self.clients.openWindow(url);
+    for (const c of cs) if ("focus" in c && !new URL(c.url).pathname.startsWith("/admin")) return c.navigate(u.href).then((x) => (x || c).focus());
+    return self.clients.openWindow(u.href);
   }));
 });

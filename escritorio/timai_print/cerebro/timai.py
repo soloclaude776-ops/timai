@@ -16,42 +16,24 @@ import re
 import urllib.request
 
 from .. import groq
+from ..mente import CON_TEXTO, hoy, resumen_impresora
 from .base import Cerebro, Respuesta
 from .comandos import CerebroComandos
 
 ACCIONES_PERMITIDAS = {"estado", "pausar", "reanudar", "cancelar", "ams", "buscar_modelos",
                        "listar_archivos", "firmware", "ayuda", "abrir", "buscar_web", "clima"}
-CON_TEXTO = {"buscar_modelos": "texto", "buscar_web": "texto", "abrir": "nombre", "clima": "ciudad"}
 
-SISTEMA = (
-    "Sos Timai, el asistente de Timai Desktop: ayudás con la PC, contestás preguntas y manejás la impresora 3D "
-    "del usuario si tiene una (Bambu Lab A1). Respondés en español "
-    "rioplatense, corto y claro (tus respuestas se leen en voz alta: máximo 2 oraciones, sin listas ni emojis). "
-    "Si el usuario pide abrir un programa o página, buscar en internet o el clima, agregá al final UNA etiqueta: "
-    "[accion:abrir nombre], [accion:buscar_web lo que hay que buscar] o [accion:clima ciudad]. "
-    "Si pide algo de la impresora: "
-    "[accion:estado], [accion:pausar], [accion:reanudar], [accion:cancelar], [accion:ams], "
-    "[accion:listar_archivos], [accion:firmware] o [accion:buscar_modelos lo que hay que buscar]. "
-    "Si no hace falta ninguna acción, no pongas etiqueta. Nunca inventes datos de la impresora."
+VOZ = (
+    "Sos Timai. Te escuchan, no te leen: contestá en una o dos oraciones, en rioplatense, como lo diría una persona, sin listas, "
+    "emojis ni símbolos. Primero la respuesta, después el porqué si hace falta. Si no sabés algo, decilo. Si te piden crear algo que se "
+    "ve, contá tu idea en una frase y decí que lo hagan en el chat, donde se ve. Te usan chicos: nada sexual ni peligroso.\n"
+    "Si piden abrir un programa o una página, buscar en internet o el clima, terminá con UNA etiqueta: [accion:abrir nombre], "
+    "[accion:buscar_web lo que hay que buscar] o [accion:clima ciudad]. Si no hace falta, ninguna."
 )
-
-
-def resumen_impresora(contexto):
-    """El estado de la impresora en una frase, para que la IA no invente."""
-    e = contexto.get("estado") or {}
-    if not contexto.get("hay_impresora", True):
-        return " El usuario no tiene ninguna impresora configurada."
-    if not e.get("conectada"):
-        resumen = " La impresora no está conectada ahora."
-    elif e.get("estado") in ("RUNNING", "PREPARE", "PAUSE"):
-        resumen = (f" Estado actual: {e.get('estado_texto')}, {e.get('progreso')}%, archivo «{e.get('archivo')}», "
-                   f"capa {e.get('capa')}/{e.get('capas_total')}, faltan {e.get('minutos_restantes')} min, "
-                   f"boquilla {round(e.get('boquilla') or 0)}°, cama {round(e.get('cama') or 0)}°.")
-    else:
-        resumen = (f" Estado actual: {e.get('estado_texto')} (no está imprimiendo), boquilla "
-                   f"{round(e.get('boquilla') or 0)}°, cama {round(e.get('cama') or 0)}°.")
-    cargados = [f"{b['tipo']} {b['color'] or ''} en {b['nombre']}" for b in e.get("ams") or [] if not b.get("vacia")]
-    return resumen + (" Filamentos cargados: " + "; ".join(cargados) + "." if cargados else "")
+VOZ_IMPRESORA = (
+    " También manejás su impresora 3D: [accion:estado], [accion:pausar], [accion:reanudar], [accion:cancelar], [accion:ams], "
+    "[accion:listar_archivos], [accion:firmware] o [accion:buscar_modelos lo que hay que buscar]. No inventes datos de la impresora."
+)
 
 
 class CerebroLLM(Cerebro):
@@ -68,8 +50,8 @@ class CerebroLLM(Cerebro):
         if directa.accion and directa.accion != "ayuda":
             return directa
 
-        resumen = resumen_impresora(contexto)
-        mensajes = [{"role": "system", "content": SISTEMA + resumen},
+        impresora = VOZ_IMPRESORA + resumen_impresora(contexto) if contexto.get("hay_impresora", True) else ""
+        mensajes = [{"role": "system", "content": VOZ + " " + hoy() + impresora},
                     *contexto.get("historial", [])[-6:],
                     {"role": "user", "content": texto}]
         try:

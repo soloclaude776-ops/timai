@@ -6,7 +6,7 @@
   <title>Timai · Administrador</title>
   <meta name="theme-color" content="#0f766e">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="estilo.css?v=1">
+  <link rel="stylesheet" href="admin.css?v=1">
 </head>
 <body>
 <header class="barra">
@@ -59,6 +59,26 @@
       <div class="fila ia-botones"><button class="btn" id="ia-probar">Probar ahora</button><button class="btn" id="ia-pausa"></button><button class="btn peligro" id="ia-borrar">Quitar la clave</button></div>
     </div>
     <p id="ia-respuesta" class="burbuja-ia" hidden></p>
+  </section>
+
+  <section class="tarjeta" id="google">
+    <div class="cab"><h2>Entrar con Google</h2><span class="estado-ia" id="g-estado">—</span></div>
+    <p class="tenue">Con esto aparece el botón «Continuar con Google» en la app, el celular y la web.</p>
+    <form id="f-google" class="form ia-clave">
+      <label>ID de cliente de Google <input id="g-cliente" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
+      <button class="btn primario">Guardar</button>
+    </form>
+    <details id="g-pasos"><summary>Cómo consigo el ID gratis</summary>
+      <ol>
+        <li>Entrá a <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">console.cloud.google.com/auth/clients</a> con la cuenta de Google de un adulto.</li>
+        <li>Si te pide un proyecto, creá uno y ponele «Timai». No pide tarjeta.</li>
+        <li>Tocá «Comenzar»: nombre «Timai», tu email, público «Externo».</li>
+        <li>Creá un cliente de tipo «Aplicación web».</li>
+        <li>En «URI de redireccionamiento autorizados» pegá: <b id="g-vuelta"></b></li>
+        <li>Copiá el «ID de cliente», pegalo acá y tocá Guardar. El «secreto» no hace falta.</li>
+        <li>En «Público» tocá «Publicar aplicación», así entra cualquiera.</li>
+      </ol>
+    </details>
   </section>
 
   <section class="tarjeta">
@@ -151,6 +171,6 @@
   .i-acciones{display:flex;gap:8px;margin-top:6px}
 </style>
 <div id="avisos" class="avisos"></div>
-<script src="admin.js?v=6"></script>
+<script src="admin.js?v=7"></script>
 </body>
 </html>

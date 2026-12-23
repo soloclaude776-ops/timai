@@ -1,7 +1,7 @@
-"""Relay de Timai Print.
+"""Servidor de Timai.
 
 - La app de escritorio se conecta SALIENDO hacia acá por WebSocket (/ws/equipo): el cliente no toca el router.
-- Los celulares (PWA) se conectan a /ws/app con su sesión y ven sus impresoras en tiempo real.
+- Los celulares (PWA) se conectan a /ws/app con su sesión y ven sus PC (y la impresora, si hay) en tiempo real.
 - Acá viven las cuentas, el cobro manual, el panel de administrador y las notificaciones push.
 """
 
@@ -9,9 +9,11 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
+import tempfile
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -20,12 +22,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import cuentas, db, ia, push, tareas
+from . import acceso, buscador, charlas, creativo, cuentas, db, google_id, ia, leer_aparte, lectura, mente, push, tareas, vestidor
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
+
+
+class _SinLlaves(logging.Filter):
+    """Los canales llevan la llave en la dirección: que no quede escrita en el registro."""
+    def filter(self, r):
+        if r.args and "token=" in r.getMessage():
+            r.msg, r.args = re.sub(r"token=[^\s&\"']+", "token=…", r.getMessage()), ()
+        return True
+
+
+for _n in ("uvicorn.error", "uvicorn.access"):
+    logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -56,7 +70,7 @@ class Hub:
     async def mandar_y_esperar(self, equipo_id, msg, timeout=60):
         vivo = self.equipos.get(equipo_id)
         if not vivo:
-            return {"ok": False, "texto": "La PC con Timai Print no está conectada. ¿Está prendida y con la app abierta?"}
+            return {"ok": False, "texto": "Tu PC no está conectada. Prendela y abrí Timai Desktop."}
         mid = secrets.token_hex(8)
         fut = asyncio.get_running_loop().create_future()
         self.pendientes[mid] = fut
@@ -79,11 +93,19 @@ class Hub:
 
 
 hub = Hub()
-app = FastAPI(title="Timai Print relay", version=VERSION, docs_url=None, redoc_url=None)
+app = FastAPI(title="Timai", version=VERSION, docs_url=None, redoc_url=None)
 # timaitec.com (la web de la marca) usa /api para «Mi cuenta» y el buzón de ideas
 WEB_ORIGENES = ["https://timaitec.com", "https://www.timaitec.com", "http://127.0.0.1:8790", "http://localhost:8790"]
 app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGENES, allow_methods=["GET", "POST"],
                    allow_headers=["Authorization", "Content-Type"], max_age=86400)
+
+
+CABECERAS = {
+    "Strict-Transport-Security": "max-age=31536000", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer",
+    # Sin script-src: la vista previa hereda esta regla y sus páginas dejarían de andar. frame-src: una página hecha por la IA no puede irse a otro sitio.
+    "Content-Security-Policy": "frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"}
+CERRADA = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+           "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")   # /admin no muestra páginas ajenas
 
 
 @app.middleware("http")
@@ -91,13 +113,18 @@ async def _mudanza(req: Request, call_next):
     """El servidor viejo (Render) manda a los navegadores a la dirección nueva; la API sigue respondiendo."""
     if os.environ.get("RENDER") and req.method == "GET" and req.url.path in ("/", "/admin"):
         return RedirectResponse(SERVIDOR_NUEVO + req.url.path, status_code=307, headers={"Cache-Control": "no-store"})
-    return await call_next(req)
+    r = await call_next(req)
+    if req.url.path == "/admin":
+        r.headers["Content-Security-Policy"] = CERRADA
+    for k, v in CABECERAS.items():
+        r.headers.setdefault(k, v)
+    return r
 
 
 # ====================================================================== utilidades
 def _token(req: Request):
     auth = req.headers.get("authorization", "")
-    return auth[7:] if auth.lower().startswith("bearer ") else req.query_params.get("token", "")
+    return auth[7:] if auth.lower().startswith("bearer ") else ""
 
 
 def _usuario(req: Request):
@@ -127,13 +154,13 @@ def _admin(req: Request):
 
 def _equipo_propio(u, equipo_id):
     if not any(e["id"] == equipo_id for e in cuentas.equipos_de(u["id"])):
-        raise HTTPException(404, "Esa impresora no es tuya.")
+        raise HTTPException(404, "Esa PC no es tuya.")
 
 
 def _exigir_pago(u):
     info = cuentas.estado_cuenta(u)
     if not info["puede_usar"]:
-        raise HTTPException(402, "Tu suscripción venció. Renovala para seguir usando Timai Print.")
+        raise HTTPException(402, "Tu suscripción venció. Renovala para seguir usando Timai.")
     return info
 
 
@@ -160,7 +187,7 @@ async def _tareas_diarias():
                 for u in await run_in_threadpool(cuentas.por_vencer_en, 3):
                     await run_in_threadpool(
                         push.enviar, u["id"], "Tu suscripción vence en 3 días",
-                        f"Timai Print vence el {u['pagado_hasta']}. Renovala para no quedarte sin control remoto.",
+                        f"Tu Timai vence el {u['pagado_hasta']}. Renovalo para seguir usándolo.",
                         "/?pago=1", "vencimiento")
                     cuentas.marcar_avisado(u["id"], u["pagado_hasta"])
                     for ws_eq in [v["ws"] for v in hub.equipos.values() if v["usuario_id"] == u["id"]]:
@@ -204,7 +231,8 @@ def _entrar_con_freno(req, email, clave):
 
 @app.post("/api/registro")
 async def registro(req: Request):
-    d = await req.json()
+    d = await _json(req, 2000)
+    acceso.cuenta_nueva(req)
     uid = await run_in_threadpool(cuentas.registrar, d.get("email"), d.get("clave"))
     token = cuentas.crear_sesion(uid)
     return {"token": token, "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
@@ -212,7 +240,7 @@ async def registro(req: Request):
 
 @app.post("/api/login")
 async def login(req: Request):
-    d = await req.json()
+    d = await _json(req, 2000)
     uid = await run_in_threadpool(_entrar_con_freno, req, str(d.get("email") or "").strip(), str(d.get("clave") or ""))
     return {"token": cuentas.crear_sesion(uid), "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
 
@@ -220,21 +248,32 @@ async def login(req: Request):
 @app.post("/api/entrar")
 async def entrar(req: Request):
     """Un solo paso: si la cuenta existe entra, si no existe la crea."""
-    d = await req.json()
-    email, clave = (d.get("email") or "").strip(), d.get("clave") or ""
+    d = await _json(req, 2000)
+    email, clave = str(d.get("email") or "").strip(), str(d.get("clave") or "")
     if await run_in_threadpool(cuentas.existe_email, email):
         try:
             uid = await run_in_threadpool(_entrar_con_freno, req, email, clave)
         except cuentas.ErrorCuenta:
             raise cuentas.ErrorCuenta("La contraseña no es correcta para ese email.")
     else:
+        if d.get("preguntar"):      # un email mal escrito no crea una cuenta vacía sin querer
+            raise HTTPException(409, "NUEVA")
+        acceso.cuenta_nueva(req)
         uid = await run_in_threadpool(cuentas.registrar, email, clave)
     return {"token": cuentas.crear_sesion(uid), "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
 
 
 @app.post("/api/logout")
-def logout(req: Request):
-    cuentas.cerrar_sesion(_token(req))
+async def logout(req: Request):
+    llave = _token(req)
+    u = await run_in_threadpool(cuentas.usuario_por_sesion, llave)
+    await run_in_threadpool(cuentas.cerrar_sesion, llave)
+    for ws in list(hub.apps.get(u["id"], ()) if u else ()):
+        if getattr(ws.state, "llave", "") == llave:   # el canal abierto de ese teléfono también se cierra
+            try:
+                await ws.close(4001)
+            except Exception:
+                pass
     return {"ok": True}
 
 
@@ -242,19 +281,24 @@ def logout(req: Request):
 def cuenta(req: Request):
     u = _usuario(req)
     return {"cuenta": cuentas.estado_cuenta(u), "equipos": hub.resumen_equipos(u["id"]),
-            "vapid": push.clave_publica()}
+            "vapid": push.clave_publica(), "entra_con": acceso.entra_con(u)}
 
 
 # ====================================================================== equipos
 @app.post("/api/equipos/vincular")
 async def vincular(req: Request):
     """La app de escritorio manda email + contraseña una sola vez y recibe su token de equipo."""
-    d = await req.json()
-    email, clave = (d.get("email") or "").strip(), d.get("clave") or ""
+    d = await _json(req, 2000)
+    email, clave = str(d.get("email") or "").strip(), str(d.get("clave") or "")
+    if d.get("crear") == "preguntar":
+        if not await run_in_threadpool(cuentas.existe_email, email):
+            raise HTTPException(409, "NUEVA")
+        d["crear"] = False
     if d.get("crear") == "auto":  # un solo botón «Entrar»: si la cuenta no existe, se crea
         d["crear"] = not await run_in_threadpool(cuentas.existe_email, email)
     try:
         if d.get("crear"):
+            acceso.cuenta_nueva(req)
             uid = await run_in_threadpool(cuentas.registrar, email, clave)
         else:
             uid = await run_in_threadpool(_entrar_con_freno, req, email, clave)
@@ -272,14 +316,20 @@ async def vincular(req: Request):
                                       "No hay ninguna cuenta con ese email. Tocá «Crear cuenta».")
         else:
             raise
-    eid, token = cuentas.vincular_equipo(uid, d.get("nombre") or "Mi impresora")
+    eid, token = await run_in_threadpool(cuentas.vincular_equipo, uid, d.get("nombre") or "Mi PC", set(hub.equipos))
     return {"equipo_id": eid, "token": token, "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
 
 
 @app.delete("/api/equipos/{eid}")
-def desvincular(eid: int, req: Request):
-    u = _usuario(req)
-    cuentas.borrar_equipo(u["id"], eid)
+async def desvincular(eid: int, req: Request):
+    u = await run_in_threadpool(_usuario, req)
+    await run_in_threadpool(cuentas.borrar_equipo, u["id"], eid)
+    vivo = hub.equipos.get(eid)
+    if vivo and vivo["usuario_id"] == u["id"]:
+        try:
+            await vivo["ws"].close(4001)
+        except Exception:
+            pass
     return {"ok": True}
 
 
@@ -290,13 +340,16 @@ async def subir_archivo(eid: int, req: Request, nombre: str, placa: int = 1, usa
     u = _usuario(req)
     _equipo_propio(u, eid)
     _exigir_pago(u)
-    datos = await req.body()
-    if len(datos) > MAX_ARCHIVO:
-        raise HTTPException(413, "El archivo es muy grande (máximo 60 MB).")
+    if eid not in hub.equipos:
+        return {"ok": False, "texto": "Tu PC no está conectada. Prendela y abrí Timai Desktop."}
+    datos = await _cuerpo(req, MAX_ARCHIVO, "El archivo es muy grande (máximo 60 MB).")
     token = secrets.token_urlsafe(24)
     hub.archivos[token] = (datos, time.time() + 900, eid)
-    return await hub.mandar_y_esperar(eid, {"tipo": "archivo", "url": f"/api/archivos/{token}", "nombre": nombre,
-                                            "placa": placa, "usar_ams": usar_ams, "forzar": forzar}, timeout=300)
+    try:
+        return await hub.mandar_y_esperar(eid, {"tipo": "archivo", "url": f"/api/archivos/{token}", "nombre": nombre,
+                                                "placa": placa, "usar_ams": usar_ams, "forzar": forzar}, timeout=300)
+    finally:
+        hub.archivos.pop(token, None)
 
 
 @app.get("/api/archivos/{token}")
@@ -312,16 +365,25 @@ def bajar_archivo(token: str, req: Request):
 # ====================================================================== push
 @app.post("/api/push/suscribir")
 async def push_suscribir(req: Request):
-    u = _usuario(req)
-    push.suscribir(u["id"], await req.json())
+    u = await run_in_threadpool(_usuario, req)
+    await run_in_threadpool(push.suscribir, u["id"], await _json(req, 5000))
     return {"ok": True}
 
 
 @app.post("/api/push/probar")
 def push_probar(req: Request):
     u = _usuario(req)
-    n = push.enviar(u["id"], "Timai Print", "¡Las notificaciones funcionan! 🎉", "/", "prueba")
+    acceso.freno(("probar", u["id"]), 5, 600)
+    n = push.enviar(u["id"], "Timai", "Los avisos funcionan.", "/", "prueba")
     return {"ok": n > 0, "enviados": n}
+
+
+@app.post("/api/push/desuscribir")
+async def push_desuscribir(req: Request):
+    """Al cerrar sesión, este teléfono deja de recibir los avisos de la cuenta."""
+    u = await run_in_threadpool(_usuario, req)
+    await run_in_threadpool(push.desuscribir, str((await _json(req, 5000)).get("endpoint") or ""), u["id"])
+    return {"ok": True}
 
 
 # ====================================================================== administrador
@@ -364,6 +426,23 @@ async def admin_ia_cambiar(req: Request):
         await run_in_threadpool(ia.conectar, d["clave"])
     await run_in_threadpool(ia.configurar, d)
     return await run_in_threadpool(ia.estado)
+
+
+@app.get("/api/admin/google")
+def admin_google(req: Request):
+    _admin(req)
+    return {"cliente": google_id.cliente(), "vuelta": acceso.WEB + "/cuenta"}
+
+
+@app.post("/api/admin/google")
+async def admin_google_cambiar(req: Request):
+    await run_in_threadpool(_admin, req)
+    d = await _json(req, 2000)
+    try:
+        await run_in_threadpool(google_id.guardar_cliente, d.get("cliente"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"cliente": google_id.cliente(), "vuelta": acceso.WEB + "/cuenta"}
 
 
 @app.post("/api/admin/ia/probar")
@@ -485,14 +564,29 @@ async def ws_app(ws: WebSocket):
         await ws.send_json({"tipo": "error", "texto": "Sesión vencida. Iniciá sesión de nuevo."})
         await ws.close(4001)
         return
-    uid = u["id"]
+    uid, ws.state.llave = u["id"], ws.query_params.get("token", "")
     hub.apps.setdefault(uid, set()).add(ws)
+    en_curso = set()
+
+    async def comando(m, eid):
+        """Cada orden va por su lado: «Cancelar» no espera a que termine un chat largo."""
+        info = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
+        if not info["puede_usar"]:
+            res = {"ok": False, "texto": "Tu suscripción venció. Renovala para seguir usando Timai.", "pago": True}
+        else:
+            res = await hub.mandar_y_esperar(eid, {"tipo": "comando", "accion": m.get("accion"), "args": m.get("args") or {}}, timeout=120)
+        try:
+            await ws.send_json({"tipo": "respuesta", "id": m.get("id"), "resultado": res})
+        except Exception:   # ya cerró
+            pass
     hola = await run_in_threadpool(lambda: {"tipo": "hola", "cuenta": cuentas.estado_cuenta(u),
                                              "equipos": hub.resumen_equipos(uid)})
     await ws.send_json(hola)
     try:
         while True:
             m = await ws.receive_json()
+            if not isinstance(m, dict):
+                continue
             t = m.get("tipo")
             eid = m.get("equipo")
             if t == "ping":
@@ -501,17 +595,15 @@ async def ws_app(ws: WebSocket):
             if eid not in hub.equipos or hub.equipos[eid]["usuario_id"] != uid:
                 if t == "comando":
                     await ws.send_json({"tipo": "respuesta", "id": m.get("id"),
-                                        "resultado": {"ok": False, "texto": "Esa impresora no está conectada."}})
+                                        "resultado": {"ok": False, "texto": "Tu PC no está conectada. Prendela y abrí Timai Desktop."}})
                 continue
             if t == "comando":
-                info = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
-                if not info["puede_usar"]:
-                    res = {"ok": False, "texto": "Tu suscripción venció. Renovala para seguir usando Timai Print.",
-                           "pago": True}
-                else:
-                    res = await hub.mandar_y_esperar(eid, {"tipo": "comando", "accion": m.get("accion"),
-                                                           "args": m.get("args") or {}}, timeout=120)
-                await ws.send_json({"tipo": "respuesta", "id": m.get("id"), "resultado": res})
+                if len(en_curso) >= 8:
+                    await ws.send_json({"tipo": "respuesta", "id": m.get("id"), "resultado": {"ok": False, "texto": "Esperá a que termine lo anterior."}})
+                    continue
+                x = asyncio.create_task(comando(m, eid))
+                en_curso.add(x)
+                x.add_done_callback(en_curso.discard)
             elif t == "camara":
                 info = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
                 if info["puede_usar"]:
@@ -547,9 +639,12 @@ def _navegador(ua):
 @app.post("/api/visita")
 async def registrar_visita(req: Request):
     """La manda la web (sendBeacon) SOLO si el visitante aceptó las cookies de analítica."""
+    acceso.freno(("visita", acceso.ip(req)), 120, 600)
     try:
-        d = json.loads((await req.body())[:4000] or b"{}")
-    except Exception:
+        d = json.loads(await _cuerpo(req, 4000) or b"{}")
+    except (HTTPException, ValueError):
+        return Response(status_code=204)
+    if not isinstance(d, dict):
         return Response(status_code=204)
     vid = _limpio(d.get("v"), 40)
     if not vid or not vid.replace("-", "").isalnum():
@@ -603,15 +698,16 @@ def _cors_web(req: Request, resp: Response):
 async def recibir_idea(req: Request):
     """Formulario «Estaría bueno que…» de la web. Body text/plain con JSON (sin preflight)."""
     try:
-        d = json.loads((await req.body())[:8000] or b"{}")
-    except Exception:
+        d = json.loads(await _cuerpo(req, 20_000) or b"{}")
+        d["web"] = d.get("web")
+    except (HTTPException, ValueError, TypeError, AttributeError):
         return _cors_web(req, JSONResponse({"detail": "Datos inválidos."}, status_code=400))
     if d.get("web"):  # campo trampa: lo completan solo los robots
         return _cors_web(req, Response(status_code=204))
     idea = str(d.get("idea") or "").strip()[:2000]
     if len(idea) < 5:
         return _cors_web(req, JSONResponse({"detail": "Escribí tu idea."}, status_code=400))
-    ip = (req.headers.get("x-forwarded-for") or (req.client.host if req.client else "")).split(",")[0].strip()
+    ip = acceso.ip(req)
     ahora = time.time()
     lista = [t for t in _ideas_recientes.get(ip, []) if ahora - t < 600]
     if len(lista) >= 5:
@@ -704,6 +800,7 @@ def admin_avisos(req: Request):
 async def _tarea_con_ia(f):
     """La hace la PC del usuario (con su IA). Si está apagada: el servidor, si tiene IA; si no, queda esperando."""
     pedido, ultimo = json.loads(f["datos"])["pedido"], None
+    ahora = datetime.now(tareas.zona(f.get("zona")))
     for eid in [k for k, v in hub.equipos.items() if v["usuario_id"] == f["usuario_id"]]:
         r = await hub.mandar_y_esperar(eid, {"tipo": "comando", "accion": "ia_tarea", "args": {"pedido": pedido}}, 150)
         if r and r.get("ok"):
@@ -711,9 +808,9 @@ async def _tarea_con_ia(f):
         ultimo = (r or {}).get("texto")
     if ia.lista("IA"):
         try:
-            return {"ok": True, "avisar": True, "texto": await run_in_threadpool(ia.completar, [
-                {"role": "system", "content": "Sos Timai. Respondé en español rioplatense, corto y listo para leer."},
-                {"role": "user", "content": pedido}], 1200, await run_in_threadpool(cuentas.usuario, f["usuario_id"]))}
+            motor = charlas.IaServidor(await run_in_threadpool(cuentas.usuario, f["usuario_id"]))
+            fuentes = await run_in_threadpool(buscador.para_tarea, pedido)
+            return {"ok": True, "avisar": True, "texto": await run_in_threadpool(mente.programada, motor, pedido, fuentes, ahora)}
         except ia.ErrorIA as e:
             return {"ok": False, "texto": str(e), "avisar": True}
     if any(v["usuario_id"] == f["usuario_id"] for v in hub.equipos.values()):
@@ -732,7 +829,7 @@ async def _avisar_tarea(f, r):
             except Exception:
                 pass
     if r.get("avisar"):
-        await run_in_threadpool(push.enviar, uid, f["nombre"], (r["texto"] or "")[:300], "/", f"tarea-{f['id']}")
+        await run_in_threadpool(push.enviar, uid, f["nombre"], (r["texto"] or "")[:300], f"/#/tareas/{f['id']}", f"tarea-{f['id']}")
 
 
 reloj = tareas.Reloj(_tarea_con_ia, _avisar_tarea)
@@ -768,10 +865,18 @@ async def _error_ia(req, e):
     return JSONResponse({"detail": str(e)}, 400)
 
 
+async def _cuerpo(req, tope, texto="Es demasiado largo."):
+    """Lee el pedido de a poco y corta apenas se pasa: nadie puede llenar la memoria del servidor."""
+    crudo = bytearray()
+    async for t in req.stream():
+        crudo += t
+        if len(crudo) > tope:
+            raise HTTPException(413, texto)
+    return bytes(crudo)
+
+
 async def _json(req, tope=80_000):
-    crudo = await req.body()
-    if len(crudo) > tope:
-        raise HTTPException(413, "Es demasiado largo.")
+    crudo = await _cuerpo(req, tope)
     try:
         d = json.loads(crudo or b"{}")
     except ValueError:
@@ -825,12 +930,79 @@ async def ia_chat(req: Request):
     if not await run_in_threadpool(ia.lista, "IA"):
         raise HTTPException(503, "La IA de Timai todavía no está conectada.")
     d = await _json(req)
-    trozos = await run_in_threadpool(ia.charlar, u, ia.leer_mensajes(d.get("mensajes")), d.get("max_tokens"), bool(d.get("pensar")))
+    trozos = await run_in_threadpool(ia.charlar, u, ia.leer_mensajes(d.get("mensajes")), d.get("max_tokens"), bool(d.get("pensar")), str(d.get("tarea") or "")[:20])
     if d.get("formato") == 2:
         return StreamingResponse((json.dumps(t, ensure_ascii=False) + "\n" for t in trozos), media_type="application/x-ndjson",
                                  headers={"X-Accel-Buffering": "no"})
     return StreamingResponse((t["v"].encode() for t in trozos if t.get("v")), media_type="text/plain; charset=utf-8",   # Timai Desktop 0.3
                              headers={"X-Accel-Buffering": "no"})
+
+
+def _impresora_de(uid):
+    """El estado de la impresora, si alguna PC prendida de esta cuenta tiene una."""
+    for v in hub.equipos.values():
+        if v["usuario_id"] == uid and (v["estado"] or {}).get("hay_impresora", (v["estado"] or {}).get("conectada")):
+            return v["estado"]
+    return None
+
+
+@app.post("/api/ia/charla")
+async def ia_charla(req: Request):
+    """El chat del celular (ver charlas.py). Responde de a renglones."""
+    u = await run_in_threadpool(_dueno, req)
+    await run_in_threadpool(_exigir_pago, u)
+    if not await run_in_threadpool(ia.lista, "IA"):
+        raise HTTPException(503, "La IA de Timai todavía no está conectada.")
+    d = await _json(req, 12_000_000)
+    return StreamingResponse((json.dumps(x, ensure_ascii=False) + "\n" for x in charlas.responder(u, d, _impresora_de(u["id"]))),
+                             media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
+
+
+_leyendo = asyncio.Semaphore(2)
+_leidos = {}   # usuario -> [cuándo], para que nadie tenga ocupado al servidor
+
+
+@app.post("/api/leer")
+async def leer_documento(req: Request, nombre: str = "archivo"):
+    """Saca el texto de un PDF, Word, Excel… que se adjunta desde el celular. El archivo no se guarda."""
+    u = await run_in_threadpool(_dueno, req)
+    await run_in_threadpool(_exigir_pago, u)
+    hace_poco = [t for t in _leidos.get(u["id"], []) if time.time() - t < 600]
+    if len(hace_poco) >= 30:
+        raise HTTPException(429, "Leí muchos archivos seguidos. Esperá unos minutos.")
+    _leidos[u["id"]] = hace_poco + [time.time()]
+    datos = bytearray()
+    async for trozo in req.stream():
+        datos += trozo
+        if len(datos) > lectura.TOPE_BYTES:
+            raise HTTPException(413, "Es muy grande. Puedo leer archivos de hasta 15 MB.")
+    async with _leyendo:
+        texto, nota = await run_in_threadpool(leer_aparte.leer, nombre[:200], bytes(datos))
+    return {"texto": texto, "nota": nota}
+
+
+_vestidor = vestidor.Vestidor(Path(tempfile.gettempdir()) / "timai-piezas", 50)
+_vistiendo = asyncio.Semaphore(3)
+
+
+@app.get("/api/looks")
+def looks():
+    return {"looks": creativo.looks()}
+
+
+@app.post("/api/vestir")
+async def vestir(req: Request):
+    """Fotos, íconos y letras libres para las páginas que se ven en el celular (ver vestidor.py). La página no se guarda."""
+    u = await run_in_threadpool(_dueno, req)
+    acceso.freno(("vestir", u["id"]), 60, 600, "Muchas páginas seguidas. Esperá unos minutos.")
+    codigo = str((await _json(req, 600_000)).get("codigo") or "")
+    async with _vistiendo:
+        return {"codigo": await run_in_threadpool(_vestidor.vestir, codigo)}
+
+
+@app.exception_handler(lectura.ErrorLectura)
+async def _error_lectura(req, e):
+    return JSONResponse({"detail": str(e)}, 400)
 
 
 @app.post("/api/ia/imagen")
@@ -858,4 +1030,5 @@ def panel_admin():
     return FileResponse(ESTATICOS / "admin.html")
 
 
+app.include_router(acceso.rutas(hub, _usuario, _json))
 app.mount("/", StaticFiles(directory=ESTATICOS, html=True), name="pwa")

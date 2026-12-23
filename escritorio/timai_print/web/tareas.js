@@ -4,11 +4,11 @@
 const DIAS_T = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const ZONA = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Montevideo";
 const TIPOS_TAREA = {
-  recordatorio: { nombre: "Recordatorio", ico: "reloj", que: "Te avisa en la PC y en el celular." },
+  recordatorio: { nombre: "Recordatorio", ico: "reloj", que: "Te avisa en el celular y en la PC." },
   clima: { nombre: "Clima", ico: "nube", que: "Cómo va a estar el día en tu ciudad." },
   web: { nombre: "Vigilar una página", ico: "globo", que: "Te avisa si se cae, si cambia o si aparece algo." },
   noticias: { nombre: "Noticias", ico: "archivo", que: "Los títulos de un diario o blog (dirección RSS)." },
-  ia: { nombre: "Pedirle algo a Timai", ico: "chispa", que: "Lo hace tu IA. Si la PC está apagada, queda esperando a que la prendas." },
+  ia: { nombre: "Pedirle algo a Timai", ico: "chispa", que: "Lo hace la IA de Timai, a la hora que elijas." },
 };
 const SUGERIDAS = [
   { nombre: "El clima, cada mañana", tipo: "clima", cuando: { tipo: "dias", dias: [0, 1, 2, 3, 4, 5, 6], hora: "07:30" } },
@@ -78,8 +78,9 @@ Vistas.tareas = {
     const lista = el("div", { className: "tareas" }), bandeja = el("div"), locales = el("ul", { className: "lista" }), ideas = el("div", { className: "ideas-grandes" });
     const nueva = async (t = {}) => { const d = await formularioTarea(t); if (d) { pintar(d); aviso(t.id ? "Tarea guardada." : "Listo, quedó programada.", "ok"); } };
     const hacer = (t, que) => intentar(async () => { pintar(await post(`/api/tareas/${t.id}/${que}`)); if (que === "correr") aviso("Haciéndola… el resultado aparece acá abajo.", "ok"); });
-    raiz.append(cabecera("Tareas", "Corren en el servidor de Timai, aunque tu PC esté apagada, y te avisan acá y en el celular.", boton("Tarea nueva", () => nueva(), { ico: "mas", clase: "btn primario" })),
-      lista, bandeja, el("h2", { textContent: "Ideas para empezar" }), ideas, el("h2", { textContent: "Recordatorios de esta PC" }), locales, el("p", { className: "tenue", textContent: "Estos suenan mientras Timai esté abierto. Pedilos en el chat: «recordame a las 18:30 sacar al perro»." }));
+    raiz.append(cabecera("Tareas", "Corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", boton("Tarea nueva", () => nueva(), { ico: "mas", clase: "btn primario" })),
+      lista, bandeja, el("h2", { textContent: "Ideas para empezar" }), ideas);
+    if (!app.celular) raiz.append(el("h2", { textContent: "Recordatorios de esta PC" }), locales, el("p", { className: "tenue", textContent: "Estos suenan mientras Timai esté abierto. Pedilos en el chat: «recordame a las 18:30 sacar al perro»." }));
     ideas.append(...SUGERIDAS.map((x) => el("button", { type: "button", onclick: () => nueva(structuredClone(x)) }, el("i", {}, icono(TIPOS_TAREA[x.tipo].ico, 21)), el("span", {}, el("b", { textContent: x.nombre }), el("small", { textContent: cuandoTexto(x.cuando) })))));
 
     function pintar(d) {
@@ -90,15 +91,15 @@ Vistas.tareas = {
           { ico: "seguir", texto: "Hacerla ahora", hacer: () => hacer(t, "correr") }, { ico: "lapiz", texto: "Editar", hacer: () => nueva(t) },
           { ico: t.activa ? "pausa" : "seguir", texto: t.activa ? "Pausar" : "Volver a activar", hacer: () => hacer(t, t.activa ? "pausar" : "seguir") },
           { ico: "tacho", texto: "Borrar", peligro: true, hacer: async () => { if (await confirmar(`¿Borrar «${t.nombre}»?`, "Se borran también sus resultados.", "Borrar", true)) hacer(t, "borrar"); } }]));
-        return el("article", { className: "tarea" + (t.activa ? "" : " pausada") }, icono(TIPOS_TAREA[t.tipo]?.ico || "reloj", 20), el("div", {}, el("b", { textContent: t.nombre }), el("small", { className: "tenue", textContent: cuandoTexto(t.cuando) + (t.activa && t.proxima ? ` · próxima: ${fechaCorta(t.proxima)}` : t.activa ? "" : " · en pausa") }),
+        return el("article", { className: "tarea" + (t.activa ? "" : " pausada") }, icono(TIPOS_TAREA[t.tipo]?.ico || "reloj", 20), el("div", {}, el("b", { textContent: t.nombre }), el("small", { className: "tenue", textContent: cuandoTexto(t.cuando) + (t.activa && t.proxima ? ` · próxima: ${fechaCorta(t.proxima)}` : t.activa ? "" : t.cuando.tipo === "una" && u ? " · hecha" : " · en pausa") }),
           u ? el("small", { className: u.pendiente ? "tenue" : u.ok ? "" : "mal", textContent: u.texto.split("\n")[0] }) : null), mas);
       }));
       if (!d.tareas.length) lista.append(vacio("reloj", "Nada programado todavía", "Elegí una idea de abajo o creá la tuya."));
       const res = d.resultados;
       bandeja.replaceChildren(...(res.length ? [el("h2", { textContent: "Lo que fue haciendo" }), el("div", { className: "bandeja-tareas" }, res.slice(0, 20).map((r) => {
-        const n = el("details", { className: r.leido || r.pendiente ? "" : "nuevo" }, el("summary", {}, el("b", { textContent: r.nombre }), el("small", { className: "tenue", textContent: r.pendiente ? "esperando la PC" : hace(r.creado_en) })), markdown(r.texto || ""),
+        const n = el("details", { className: r.leido || r.pendiente ? "" : "nuevo", data: { tarea: r.tarea_id } }, el("summary", {}, el("b", { textContent: r.nombre }), el("small", { className: "tenue", textContent: r.pendiente ? "esperando la PC" : hace(r.creado_en) })), markdown(r.texto || ""),
           el("div", { className: "fila" }, boton("Copiar", () => copiar(r.texto), { ico: "copiar", clase: "btn chico" })));
-        n.ontoggle = () => { if (n.open && n.classList.contains("nuevo")) { n.classList.remove("nuevo"); post(`/api/tareas/${r.tarea_id}/leer`).catch(() => {}); marcarTareas(0); } };
+        n.ontoggle = () => { if (n.open && n.classList.contains("nuevo")) { $$(`[data-tarea="${r.tarea_id}"]`, bandeja).forEach((x) => x.classList.remove("nuevo")); post(`/api/tareas/${r.tarea_id}/leer`).catch(() => {}); marcarTareas($$(".nuevo", bandeja).length); } };
         return n;
       }))] : []));
       marcarTareas(res.filter((r) => !r.leido && !r.pendiente).length);

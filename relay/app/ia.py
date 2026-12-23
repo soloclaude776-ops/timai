@@ -24,6 +24,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from . import db
+from .creativo import PARAMETROS
 
 log = logging.getLogger("relay.ia")
 GROQ = "https://api.groq.com/openai/v1"
@@ -97,7 +98,8 @@ def lista(clase):
 
 
 def funciones(u=None):
-    return {"tareas": True, "ia_nube": lista("IA"), "imagenes": lista("IMG"), "admin": bool(u and u.get("es_admin"))}
+    return {"tareas": True, "ia_nube": lista("IA"), "imagenes": lista("IMG"), "admin": bool(u and u.get("es_admin")), "buscar": True,
+            "conectores_apagados": [x for x in (db.ajuste("conectores_apagados") or "").split(",") if x]}   # para frenar uno sin sacar una versión nueva
 
 
 def conectar(clave):
@@ -238,11 +240,14 @@ def _falta(modelo, necesita):
     return espera
 
 
-def _abrir(mensajes, max_tokens, pensar, transmitir):
+def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
+    _, calor, normal, fuerte, chico = PARAMETROS.get(tarea) or PARAMETROS["charla"]
     motor = _motor()
     if not motor:
         raise ErrorIA("La IA de Timai todavía no está conectada.")
     url, clave, modelos, groq = motor
+    if chico:   # saludos, tareas programadas y arreglos: primero el modelo chico, así el grande queda para crear
+        modelos = sorted(modelos, key=lambda m: "gpt-oss-20b" not in m)
     entrada = sum(_tokens(m["content"]) for m in mensajes)
     salida = min(int(max_tokens or 1800), 6000, TOPE_TOKENS - entrada)
     if salida < min(350, int(max_tokens or 1800)):
@@ -252,12 +257,14 @@ def _abrir(mensajes, max_tokens, pensar, transmitir):
         for modelo in orden:
             if _falta(modelo, entrada + min(salida, 1200)) > 0 and groq:
                 continue
-            cuerpo = {"model": modelo, "messages": mensajes, "stream": transmitir, "temperature": 0.6}
+            cuerpo = {"model": modelo, "messages": mensajes, "stream": transmitir, "temperature": calor}
             cuerpo["max_completion_tokens" if groq else "max_tokens"] = salida
             if groq and transmitir:
                 cuerpo["stream_options"] = {"include_usage": True}
             if "gpt-oss" in modelo:
-                cuerpo.update(reasoning_effort="medium" if pensar else "low", include_reasoning=False)
+                cuerpo.update(reasoning_effort=fuerte if pensar else normal, include_reasoning=False)
+            if formato and not transmitir:
+                cuerpo["response_format"] = formato
             req = urllib.request.Request(url + "/chat/completions", data=json.dumps(cuerpo).encode(), headers={
                 "Authorization": f"Bearer {clave}", "Content-Type": "application/json", "User-Agent": "Timai"})
             try:
@@ -302,17 +309,27 @@ def leer_mensajes(lista_, tope=22000):
     return salida
 
 
-def permiso(u):
-    """Corta si la cuenta ya usó lo de hoy."""
-    if restan(u) == 0:
+def reservar(u):
+    """Cuenta el pedido antes de hacerlo: muchos a la vez no pueden pasarse del tope. Si no sale, `devolver`."""
+    _anotar(u["id"])   # asegura la fila de hoy
+    t = db.ia_uso
+    donde = (t.c.dia == _hoy()) & (t.c.usuario_id == u["id"])
+    if not u["es_admin"]:
+        donde &= t.c.pedidos < diario()
+    with db.motor.begin() as c:
+        bien = c.execute(update(t).where(donde).values(pedidos=t.c.pedidos + 1)).rowcount
+    if not bien:
         raise ErrorIA(f"Llegaste a tus {diario()} mensajes de hoy con la IA de Timai. Mañana se renuevan. Si querés seguir ya, podés poner tu propia clave gratis en Ajustes → IA.")
 
 
-def charlar(u, mensajes, max_tokens=None, pensar=False):
+def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
     """Abre el pedido (los errores saltan acá) y devuelve un generador de {"v"}, y al final {"fin","restan"} o {"error"}."""
-    permiso(u)
-    r, modelo = _abrir(mensajes, max_tokens, pensar, True)
-    _anotar(u["id"], pedidos=1)
+    reservar(u)
+    try:
+        r, modelo = _abrir(mensajes, max_tokens, pensar, True, tarea)
+    except BaseException:
+        _anotar(u["id"], pedidos=-1)
+        raise
 
     def trozos():
         fin, gasto, letras = "corte", 0, 0
@@ -344,14 +361,19 @@ def charlar(u, mensajes, max_tokens=None, pensar=False):
     return trozos()
 
 
-def completar(mensajes, max_tokens=1200, u=None):
+def completar(mensajes, max_tokens=1200, u=None, tarea="programada", formato=None):
     if u:
-        permiso(u)
-    r, _ = _abrir(mensajes, max_tokens, False, False)
-    with r:
-        d = json.loads(r.read())
+        reservar(u)
+    try:
+        r, _ = _abrir(mensajes, max_tokens, False, False, tarea, formato)
+        with r:
+            d = json.loads(r.read())
+    except BaseException:
+        if u:
+            _anotar(u["id"], pedidos=-1)
+        raise
     if u:
-        _anotar(u["id"], 1, (d.get("usage") or {}).get("total_tokens") or 0)
+        _anotar(u["id"], 0, (d.get("usage") or {}).get("total_tokens") or 0)
     return (d["choices"][0]["message"].get("content") or "").strip()
 
 

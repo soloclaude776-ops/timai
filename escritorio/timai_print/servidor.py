@@ -1,6 +1,8 @@
 """Servidor local (solo 127.0.0.1) que sirve la interfaz y la API de la app de escritorio."""
 
 import asyncio
+import html
+import json
 import logging
 import os
 import threading
@@ -9,12 +11,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import VERSION, groq
+from . import VERSION, entrar_pc, groq
 from .impresora import descubrir
 from .impresora.bambu import serie_desde_certificado
+from .mente import ErrorMente
+from .permisos import ErrorPermiso
 from .relay_cliente import ErrorRelay
 from .rutas import crear_rutas
 
@@ -40,11 +44,13 @@ def crear_app(nucleo):
                 return JSONResponse({"error": "Pedido no permitido."}, 403)
             return await seguir(req)
         ajeno = req.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
-        abre_ventana = ruta == "/" and req.headers.get("sec-fetch-mode") == "navigate"
+        abre_ventana = ruta in ("/", "/entrar/vuelta", "/conectores/vuelta") and req.method == "GET" and req.headers.get("sec-fetch-mode") == "navigate"
         if not _es_local(req.headers) or (ajeno and not abre_ventana):
             return JSONResponse({"error": "Pedido no permitido."}, 403)
         resp = await seguir(req)
         resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        # Una página hecha por la IA no puede irse (ni mandar un formulario) a otro sitio. Sin script-src: la vista previa la hereda.
+        resp.headers.setdefault("Content-Security-Policy", "frame-src 'self' data: blob:; base-uri 'self'; object-src 'none'")
         if not ruta.startswith("/api/"):
             resp.headers.setdefault("Cache-Control", "no-cache")   # al actualizar la app no queda la ventana vieja
         return resp
@@ -84,6 +90,8 @@ def crear_app(nucleo):
             "hay_impresora": nucleo.hay_impresora(),
             "ia": estado_ia(),
             "funciones": nucleo.relay.funciones(),
+            "conectores": nucleo.conectores.usables(),
+            "roto": nucleo.config.roto or nucleo.almacen.roto,
         }
 
     def estado_ia():
@@ -115,6 +123,11 @@ def crear_app(nucleo):
             clientes.discard(q)
             tarea.cancel()
 
+    @app.get("/api/quien")
+    def quien():
+        """Para que otra Timai que se abra sepa que esta ya está prendida (ver iniciar.py)."""
+        return {"app": "timai", "version": VERSION}
+
     # ------------------------------------------------------------- estado y config
     @app.get("/api/estado")
     def estado():
@@ -136,6 +149,8 @@ def crear_app(nucleo):
         for clave in ("gemini_clave", "otra_clave"):
             if otra is not None and not otra.get(clave):
                 otra.pop(clave, None)
+        if otra is not None and "otra_url" in otra and "otra_clave" not in otra and otra["otra_url"] != nucleo.config.get("ia").get("otra_url"):
+            otra["otra_clave"] = ""   # otra dirección: la clave vieja no se le manda a un servidor nuevo
         nucleo.config.actualizar(cambios)
         if imp is not None:
             nucleo.aplicar_impresora()
@@ -162,10 +177,60 @@ def crear_app(nucleo):
         d = await req.json()
         try:
             res = await run_in_threadpool(nucleo.relay.vincular, d.get("url"), d.get("email", ""), d.get("clave", ""),
-                                          d.get("crear") or "auto", d.get("nombre") or "Mi impresora")
+                                          d.get("crear") or "auto", d.get("nombre") or "")
         except ErrorRelay as e:
             return JSONResponse({"error": str(e)}, 400)
         return {"cuenta": res, "bloqueo": nucleo.bloqueo()}
+
+    # ---- entrar con el navegador (Google o email): se abre timaitec.com/cuenta y vuelve acá con un código
+    @app.get("/api/cuenta/opciones")
+    def cuenta_opciones():
+        try:
+            with nucleo.relay.abrir("/api/entrar/opciones", timeout=8) as r:
+                return {"google": bool(json.loads(r.read(5000)).get("google"))}
+        except (OSError, ValueError):
+            return {"google": False}
+
+    @app.post("/api/cuenta/navegador")
+    def cuenta_navegador(req: Request):
+        return {"enlace": entrar_pc.empezar(req.url.port, True)}
+
+    @app.post("/api/cuenta/codigo")
+    async def cuenta_codigo(req: Request):
+        secreto = entrar_pc.secreto()
+        if not secreto:
+            return JSONResponse({"error": "Pasó mucho tiempo. Tocá «Continuar con Google» de nuevo."}, 400)
+        try:
+            res = await run_in_threadpool(nucleo.relay.vincular_codigo, secreto, (await req.json()).get("codigo"))
+        except ErrorRelay as e:
+            return JSONResponse({"error": str(e)}, 400)
+        entrar_pc.terminar()
+        return {"cuenta": res, "bloqueo": nucleo.bloqueo()}
+
+    @app.get("/entrar/vuelta")
+    def cuenta_vuelta(codigo: str = "", estado: str = ""):
+        cab = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+        secreto = entrar_pc.secreto(estado)
+        if not secreto:
+            return HTMLResponse(entrar_pc.LISTO % ("Ya venció", "Volvé a Timai Desktop y tocá «Continuar con Google» de nuevo."), 400, cab)
+        try:
+            nucleo.relay.vincular_codigo(secreto, codigo)
+        except ErrorRelay as e:
+            return HTMLResponse(entrar_pc.LISTO % ("No se pudo entrar", html.escape(str(e))), 400, cab)
+        entrar_pc.terminar()
+        return HTMLResponse(entrar_pc.LISTO % ("Listo, ya entraste", "Volvé a la ventana de Timai Desktop. Esta pestaña la podés cerrar."), 200, cab)
+
+    @app.get("/conectores/vuelta")
+    def conector_vuelta(req: Request):
+        """El navegador vuelve de dar permiso en Notion, Trello…"""
+        cab = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+        try:
+            nombre = nucleo.conectores.volver(dict(req.query_params))
+        except (ErrorPermiso, ErrorMente) as e:
+            return HTMLResponse(entrar_pc.LISTO % ("No se pudo conectar", html.escape(str(e))), 400, cab)
+        except (OSError, ValueError, KeyError):
+            return HTMLResponse(entrar_pc.LISTO % ("No se pudo conectar", "El servicio no contestó bien. Volvé a Timai y probá de nuevo."), 400, cab)
+        return HTMLResponse(entrar_pc.LISTO % (html.escape(nombre) + " ya está conectado", "Volvé a la ventana de Timai Desktop. Esta pestaña la podés cerrar."), 200, cab)
 
     @app.post("/api/cuenta/desvincular")
     def cuenta_desvincular():

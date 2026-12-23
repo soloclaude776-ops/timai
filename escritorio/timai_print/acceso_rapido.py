@@ -253,7 +253,7 @@ class AccesoRapido:
         self.campo.bind("<FocusIn>", lambda e: self._sacar_placeholder())
         self.campo.bind("<Key>", lambda e: self._tocado())
 
-        self.b_mic = self._boton(fila, "🎤", self._microfono, ancho=3)
+        self.b_mic = self._boton(fila, "\uE720", self._microfono, ancho=3, letra="Segoe MDL2 Assets")   # el micrófono de Windows
         self.b_enviar = self._boton(fila, "➤", self._enviar, ancho=3, principal=True)
         self.b_abrir = self._boton(fila, "⌄", self.abrir, ancho=2)
         self.b_cerrar = self._boton(fila, "✕", self.cerrar, ancho=2)
@@ -287,10 +287,10 @@ class AccesoRapido:
         self.menu.add_command(label="Cerrar Timai Desktop", command=self.salir)
         self._pintar_cara()
 
-    def _boton(self, padre, texto, fn, ancho=3, principal=False):
+    def _boton(self, padre, texto, fn, ancho=3, principal=False, letra=FUENTE):
         c = self.c
         b = tk.Label(padre, text=texto, bg=c["acento"] if principal else c["boton"],
-                     fg=c["acento_txt"] if principal else c["texto"], font=(FUENTE, 11), width=ancho, cursor="hand2",
+                     fg=c["acento_txt"] if principal else c["texto"], font=(letra, 11), width=ancho, cursor="hand2",
                      padx=self._px(2), pady=self._px(3))
         b.bind("<Button-1>", lambda e: fn())
         return b
@@ -379,7 +379,7 @@ class AccesoRapido:
         self.pie.pack_forget()
         r = self.respuesta
         if self.escuchando:
-            self._mostrar_texto("🎤 Te escucho… (hablá y hacé una pausa)")
+            self._mostrar_texto("Te escucho… (hablá y hacé una pausa)")
         elif self.pensando:
             self._mostrar_texto("Pensando…")
         elif r:

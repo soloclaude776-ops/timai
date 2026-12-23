@@ -9,18 +9,21 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from . import diseno, laboratorio, modelo_propio, paginas, taller
+from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, taller
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
+from .lectura import ErrorLectura
+from .mente import ErrorMente
 from .relay_cliente import ErrorRelay
 from .taller import ErrorTaller
+from .ventana import abrir_ventana
 
-ERRORES = (ErrorIA, ErrorRelay, ErrorTaller)
+ERRORES = (ErrorIA, ErrorLectura, ErrorMente, ErrorRelay, ErrorTaller)
 FICHA_VISTA = secrets.token_urlsafe(16)   # para que solo esta ventana pueda abrir las vistas previas
 # La vista previa corre aislada: no puede leer ni usar la API de Timai aunque el código del proyecto lo intente.
-AISLADA = {"Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups",
+AISLADA = {"Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups; form-action 'none'",
            "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff"}
 # Le cuenta a la ventana los errores de la página que se está probando, para poder pedirle a Timai que los arregle.
 # También deja señalar elementos. Va en un solo renglón para no correr los números de los errores.
@@ -28,14 +31,7 @@ VIGIA = b"<script>" + b" ".join(x.strip() for x in (Path(__file__).parent / "web
 TIPOS = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".htm": "text/html",
          ".svg": "image/svg+xml", ".json": "application/json", ".wasm": "application/wasm", ".webp": "image/webp"}
 
-EJEMPLOS = {
-    "sistema-solar": ("Sistema solar", "Haceme un sistema solar que se mueva y me cuente de cada planeta.", ["Agregale la Luna girando a la Tierra", "Ponele un modo sin nombres para adivinar", "Hacelo con colores más fríos"]),
-    "viborita": ("Viborita", "Haceme el juego de la viborita, bien lindo.", ["Agregale una fruta dorada que valga 5", "Poné obstáculos después de 10 puntos", "Cambiale los colores a violeta y naranja"]),
-    "cumple": ("Invitación de cumpleaños", "Haceme una invitación de cumpleaños con confeti y cuenta regresiva.", ["Cambiá el nombre por Mateo", "Hacela de temática espacial", "Que el botón mande un WhatsApp"]),
-    "mandala": ("Mandala mágico", "Haceme algo para dibujar mandalas con el mouse.", ["Agregá un botón para guardar el dibujo", "Que el pincel sea más grueso", "Sumá una paleta de colores pastel"]),
-    "cafe": ("Página de un café", "Haceme la página de un café de barrio.", ["Cambiala a una heladería", "Agregá una sección con opiniones", "Poné el fondo más claro"]),
-    "piano": ("Piano de colores", "Haceme un piano de colores que suene de verdad.", ["Que grabe lo que toco y lo repita", "Agregá sonido de batería abajo", "Hacé que toque el feliz cumpleaños"]),
-}
+EJEMPLOS = json.loads((Path(__file__).parent / "web" / "ejemplos" / "lista.json").read_text("utf-8"))
 
 
 def pagina_ejemplo(eid):
@@ -73,22 +69,42 @@ def crear_rutas(nucleo):
     def frenar(cid: str):
         return {"ok": nucleo.charlas.frenar(cid)}
 
+    @r.post("/api/leer")
+    async def leer_documento(req: Request, nombre: str = "archivo"):
+        """Saca el texto de un PDF, Word, Excel… que se adjunta a una charla. Se lee en esta PC."""
+        datos = bytearray()
+        async for trozo in req.stream():
+            datos += trozo
+            if len(datos) > lectura.TOPE_BYTES:
+                break
+
+        def sacar():
+            texto, nota = lectura.leer(nombre[:200], bytes(datos))
+            return {"texto": texto, "nota": nota}
+        return await hacer(sacar)
+
     @r.get("/api/charlas")
-    def charlas(tipo: str = "chat", proyecto: str = "", buscar: str = ""):
-        return {"charlas": a.charlas(tipo, proyecto or None, buscar.strip()[:80])}
+    def charlas(tipo: str = "chat", proyecto: str = "", buscar: str = "", limite: int = 60):
+        return {"charlas": a.charlas(tipo, proyecto or None, buscar.strip()[:80], max(1, min(limite, 1000)))}
 
     @r.get("/api/charla/{cid}")
     def charla(cid: str):
-        c = a.charla(cid)
-        return {"charla": c, "mensajes": a.mensajes(cid)} if c else JSONResponse({"error": "Esa charla ya no está."}, 404)
+        casa = nucleo.charlas.casa(cid)
+        c = casa.charla(cid)
+        return {"charla": {**c, "temporal": casa is not a}, "mensajes": casa.mensajes(cid)} if c else JSONResponse({"error": "Esa charla ya no está."}, 404)
 
     @r.post("/api/charla/{cid}")
     async def cambiar_charla(cid: str, req: Request):
-        d = await cuerpo(req)
+        d, casa = await cuerpo(req), nucleo.charlas.casa(cid)
         if d.get("borrar"):
-            a.borrar_charla(cid)
+            casa.borrar_charla(cid)
             return {"ok": True}
-        return {"charla": a.cambiar_charla(cid, d.get("titulo"), d.get("fijada"), d.get("proyecto"))}
+        if d.get("version"):
+            casa.elegir_version(cid, int(d["version"]))
+        if d.get("pagina") and casa.charla(cid):
+            casa.agregar_mensaje(cid, "yo", str(d.get("dije") or "Cambié la página.")[:300])
+            casa.agregar_mensaje(cid, "timai", "Listo.\n\n```html\n" + str(d["pagina"])[:2_000_000].strip() + "\n```", {"a_mano": True})
+        return {"charla": casa.cambiar_charla(cid, d.get("titulo"), d.get("fijada"), d.get("proyecto"))}
 
     @r.get("/api/buscar")
     def buscar(q: str = ""):
@@ -108,12 +124,56 @@ def crear_rutas(nucleo):
     def abrir_ejemplo(eid: str):
         if eid not in EJEMPLOS:
             return JSONResponse({"error": "Ese ejemplo no está."}, 404)
-        titulo, pedido, ideas = EJEMPLOS[eid]
+        titulo, pedido = (EJEMPLOS[eid][k] for k in ("titulo", "pedido"))
         codigo = pagina_ejemplo(eid)
         c = a.crear_charla(titulo)
         a.agregar_mensaje(c["id"], "yo", pedido)
-        a.agregar_mensaje(c["id"], "timai", f"Página de ejemplo: ya funciona. Pedime cualquier cambio, o tocá **Señalar** y mostrame qué parte.\n\n```html\n{codigo}\n```", {"ideas": ideas})
+        a.agregar_mensaje(c["id"], "timai", f"Página de ejemplo: ya funciona. Pedime cualquier cambio, o tocá **Señalar** y mostrame qué parte.\n\n```html\n{codigo}\n```")
         return {"charla": c["id"]}
+
+    @r.post("/api/vestir")
+    async def vestir(req: Request):
+        """Le pone fotos, íconos y letras de verdad a una página, para mostrarla o bajarla (ver vestidor.py)."""
+        codigo = str((await cuerpo(req)).get("codigo") or "")[:2_000_000]
+        return await hacer(lambda: {"codigo": nucleo.vestidor.vestir(codigo)})
+
+    @r.get("/api/looks")
+    def looks():
+        return {"looks": creativo.looks()}
+
+    # ------------------------------------------------------------- conectores (Notion, Trello, Dropbox…)
+    @r.get("/api/conectores")
+    def ver_conectores(req: Request):
+        return {**nucleo.conectores.mapa(), "cuentas_aca": nucleo.conectores.sirve_en(req.url.port)}
+
+    @r.post("/api/conectores/{cid}/{que}")
+    async def usar_conector(cid: str, que: str, req: Request):
+        d, con = await cuerpo(req), nucleo.conectores
+
+        def hacerlo():
+            if que == "conectar":
+                if not con.sirve_en(req.url.port):
+                    raise ErrorMente("Otro programa está usando el lugar de Timai en esta PC. Reiniciá la compu y probá de nuevo.")
+                return {"enlace": con.conectar(cid)}
+            if que == "desconectar":
+                return con.desconectar(cid)
+            if que == "agregar":
+                return con.agregar(d.get("nombre"), d.get("url"))
+            if que == "enviar":
+                return con.enviar(cid, str(d.get("titulo") or ""), str(d.get("texto") or ""))
+            raise ErrorMente("No conozco esa acción.")
+        return await hacer(hacerlo)
+
+    # ------------------------------------------------------------- tus cosas: llevártelas o borrarlas
+    @r.get("/api/mis-cosas")
+    def mis_cosas():
+        return a.todo()
+
+    @r.post("/api/mis-cosas/borrar")
+    def borrar_mis_cosas():
+        a.borrar_todo()
+        nucleo.eventos.publicar("charlas", {})
+        return {"ok": True}
 
     # ------------------------------------------------------------- memoria
     @r.get("/api/memoria")
@@ -136,7 +196,7 @@ def crear_rutas(nucleo):
 
         def crear():
             ejemplo = d.get("ejemplo") if d.get("ejemplo") in EJEMPLOS else None
-            nombre = str(d.get("nombre") or "").strip() or (EJEMPLOS[ejemplo][0] if ejemplo else "")
+            nombre = str(d.get("nombre") or "").strip() or (EJEMPLOS[ejemplo]["titulo"] if ejemplo else "")
             if not nombre:
                 raise ErrorTaller("Ponele un nombre al proyecto.")
             carpeta = taller.crear_carpeta(nombre) if ejemplo or not d.get("carpeta") else taller.validar_carpeta(d["carpeta"])
@@ -196,6 +256,8 @@ def crear_rutas(nucleo):
                 t.guardar(pid, ruta, str(d.get("contenido") or ""), d.get("esperado"), bool(d.get("nuevo")))
             elif que == "deshacer":
                 return {"contenido": t.deshacer(pid, ruta)}
+            elif que == "rehacer":
+                return {"contenido": t.rehacer(pid, ruta)}
             elif que == "renombrar":
                 t.renombrar(pid, ruta, str(d.get("nueva") or ""))
             elif que == "borrar":
@@ -213,11 +275,13 @@ def crear_rutas(nucleo):
     def vista(ficha: str, pid: str, ruta: str):
         if not secrets.compare_digest(ficha, FICHA_VISTA):
             return JSONResponse({"error": "no"}, 404)
+        if pid == "suelta":   # una página de una charla, para verla grande en el navegador
+            return HTMLResponse(sueltas[ruta], headers=AISLADA) if ruta in sueltas else JSONResponse({"error": "No existe"}, 404, headers=AISLADA)
         try:
             p = nucleo.taller.ruta(pid, ruta or "index.html")
         except ErrorTaller:
             p = None
-        if not p or not p.is_file():
+        if not p or not p.is_file() or taller.SECRETO.search(ruta.replace("\\", "/")):
             return JSONResponse({"error": "No existe"}, 404, headers=AISLADA)
         tipo = TIPOS.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or "text/plain"
         if tipo == "text/html" and p.stat().st_size < 3_000_000:
@@ -228,6 +292,55 @@ def crear_rutas(nucleo):
             resto = re.sub(rb"<script(?=[^>]*\ssrc\s*=\s*[\"']?(?!\s*(?:https?:)?//|data:))(?![^>]*\scrossorigin)", b"<script crossorigin", datos[corte:], flags=re.I)
             return Response(datos[:corte] + VIGIA + resto, media_type="text/html; charset=utf-8", headers=AISLADA)
         return FileResponse(p, media_type=tipo, headers=AISLADA)
+
+    # ------------------------------------------------------------- navegador (ver navegador.py)
+    sueltas = {}
+
+    @r.post("/api/navegador/vista")
+    async def pagina_suelta(req: Request):
+        d = await cuerpo(req)
+        if len(sueltas) >= 8:
+            sueltas.pop(next(iter(sueltas)))
+        clave = secrets.token_urlsafe(9)
+        sueltas[clave] = str(d.get("codigo") or "")[:8_000_000]
+        return {"url": f"/vista/{FICHA_VISTA}/suelta/{clave}"}
+
+    @r.post("/api/navegador/abrir")
+    async def abrir_navegador(req: Request):
+        d = await cuerpo(req)
+        url = str(d.get("url") or "")[:4000]
+        if url and not url.startswith(("https://", "http://", f"/vista/{FICHA_VISTA}/")):
+            return JSONResponse({"error": "Esa dirección no se puede abrir."}, 400)
+        if not nucleo.config.get("navegador").get("activado"):
+            return JSONResponse({"error": "Primero activá el navegador."}, 403)
+        return await hacer(lambda: nucleo.navegador.abrir(req.url.port, url, "claro" if d.get("tema") == "claro" else "oscuro") or {"ok": True})
+
+    @r.post("/api/navegador/app")
+    async def volver_a_la_app(req: Request):
+        """Desde la columna del navegador: abre una sección en la ventana grande."""
+        hash_ = str((await cuerpo(req)).get("hash") or "")
+        if re.fullmatch(r"#/[\w/-]{0,80}", hash_) or not hash_:
+            await run_in_threadpool(abrir_ventana, f"http://127.0.0.1:{req.url.port}/{hash_}")
+        return {"ok": True}
+
+    @r.get("/api/navegador/inspiracion")
+    def inspiracion():
+        return {"guardadas": a.inspiracion()}
+
+    @r.post("/api/navegador/inspiracion")
+    async def guardar_inspiracion(req: Request):
+        d = await cuerpo(req)
+        if d.get("sacar"):
+            a.sacar_inspiracion(int(d["sacar"]))
+        elif re.match(r"https?://[^/\s]", str(d.get("url") or "")):
+            foto = str(d.get("foto") or "")
+            colores = lambda k: [c for c in d.get(k) or [] if re.fullmatch(r"#[0-9a-f]{6}", str(c))][:6]   # noqa: E731
+            a.guardar_inspiracion(d["url"][:2000], {
+                "titulo": str(d.get("titulo") or "")[:120], "fondos": colores("fondos"), "textos": colores("textos"),
+                "letras": [str(x)[:80] for x in d.get("letras") or []][:6],
+                "foto": foto if len(foto) < 600_000 and re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/=]+", foto) else ""})
+            nucleo.eventos.publicar("inspiracion", {})
+        return {"ok": True}
 
     # ------------------------------------------------------------- diseño
     @r.get("/api/disenos")

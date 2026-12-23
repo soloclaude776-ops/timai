@@ -1,4 +1,15 @@
 /* Corre adentro de la página de prueba, que está aislada: avisa errores, deja señalar un elemento y va pintando la página mientras la IA la escribe. Se inserta en un solo renglón: usar comentarios como este y terminar todo con punto y coma. */
+/* ---- lo que el marco aislado no deja hacer y las páginas usan igual: guardar y copiar */
+try { localStorage.getItem("x"); } catch (e) {
+  const nuevo = () => { const d = new Map(); return { getItem: (k) => (d.has(String(k)) ? d.get(String(k)) : null), setItem: (k, v) => { d.set(String(k), String(v)); }, removeItem: (k) => { d.delete(String(k)); }, clear: () => d.clear(), key: (i) => [...d.keys()][i] ?? null, get length() { return d.size; } }; };
+  for (const n of ["localStorage", "sessionStorage"]) Object.defineProperty(window, n, { configurable: true, value: nuevo() });
+}
+try {
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t) => new Promise((si, no) => {
+    const a = document.createElement("textarea"); a.value = String(t); a.style.cssText = "position:fixed;top:0;opacity:0"; document.body.append(a); a.select();
+    const bien = document.execCommand("copy"); a.remove(); if (bien) si(); else no(new Error("No se pudo copiar"));
+  }) } });
+} catch (e) { /* queda como estaba */ }
 (() => {
   const decir = (x) => parent.postMessage(x, "*");
   const corto = (u) => String(u || "").split("/").pop().split("?")[0];
@@ -48,6 +59,9 @@
     a.slice(b.length).forEach((y) => y.remove());
   };
   const estilos = [];
+  // Acompaña lo que se va escribiendo, salvo que la persona se haya puesto a mirar otra parte.
+  let acompaña = true;
+  ["wheel", "touchmove", "keydown", "pointerdown"].forEach((t) => addEventListener(t, () => { acompaña = false; setTimeout(() => { acompaña = innerHeight + scrollY > document.documentElement.scrollHeight - 80; }, 400); }, { passive: true }));
   const vivo = (html) => {
     const d = new DOMParser().parseFromString(html, "text/html");
     d.querySelectorAll("script,meta,base,link,title,noscript").forEach((n) => n.remove());
@@ -59,7 +73,7 @@
     atributos(document.documentElement, d.documentElement);
     atributos(document.body, d.body);
     igualar(document.body, d.body);
-    if (document.body.childElementCount) { decir({ timai: "pintado" }); scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }); }
+    if (document.body.childElementCount) { decir({ timai: "pintado" }); if (acompaña) scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }); }
   };
 
   addEventListener("message", (e) => {

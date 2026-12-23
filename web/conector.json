@@ -1,0 +1,20 @@
+{
+  "client_id": "https://timaitec.com/conector.json",
+  "client_name": "Timai",
+  "client_uri": "https://timaitec.com",
+  "logo_uri": "https://timaitec.com/img/conector.png",
+  "policy_uri": "https://timaitec.com/privacidad.html",
+  "application_type": "native",
+  "redirect_uris": [
+    "http://127.0.0.1:8765/conectores/vuelta",
+    "http://localhost:8765/conectores/vuelta"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none"
+}

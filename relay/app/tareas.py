@@ -17,6 +17,7 @@ import logging
 import re
 import socket
 import ssl
+import threading
 import time
 import urllib.parse
 from datetime import datetime, timedelta
@@ -114,6 +115,13 @@ def _conectar(host, puerto, seguro, timeout):
     return con
 
 
+def _cortar(s):
+    try:
+        s.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
 def bajar(url, tope=800_000, timeout=12):
     """Devuelve (código, texto). Solo http(s) en puertos normales y direcciones públicas; sigue hasta 4 redirecciones."""
     for _ in range(5):
@@ -128,6 +136,9 @@ def bajar(url, tope=800_000, timeout=12):
         if puerto not in (80, 443):
             raise ErrorTarea("Solo puedo mirar páginas en los puertos normales.")
         con, limite = _conectar(host, puerto, u.scheme == "https", timeout), time.time() + 25
+        reloj_ = threading.Timer(25, _cortar, (con.sock,))   # una página que gotea tampoco puede ocupar el lugar
+        reloj_.daemon = True
+        reloj_.start()
         try:
             camino = urllib.parse.quote(u.path or "/", safe="/%:@!$&'()*+,;=~-._") + (
                 "?" + urllib.parse.quote(u.query, safe="/%:@!$&'()*+,;=~-._?[]") if u.query else "")
@@ -149,13 +160,31 @@ def bajar(url, tope=800_000, timeout=12):
             except LookupError:
                 return r.status, datos.decode("utf-8", "replace")
         finally:
+            reloj_.cancel()
             con.close()
     raise ErrorTarea("La página da demasiadas vueltas (redirecciones).")
 
 
+_MINUS = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+_OCULTO = re.compile(r"<(script|style|noscript|svg|template)\b|<!--", re.A)
+
+
 def solo_texto(h):
-    h = re.sub(r"(?is)<(script|style|noscript|svg|template)\b.*?</\1\s*>|<!--.*?-->", " ", h)
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+    """El texto que se ve. De una sola pasada: una página tramposa no puede dejar al servidor pensando."""
+    bajo, partes, i, sin_fin = h.translate(_MINUS), [], 0, set()
+    while (a := bajo.find("<", i)) >= 0:
+        partes += [h[i:a], " "]
+        m = _OCULTO.match(bajo, a)
+        cierre = ("-->" if m[0] == "<!--" else "</" + m[1]) if m else ""
+        b = bajo.find(cierre, a) if cierre and cierre not in sin_fin else -1
+        if cierre and b < 0:
+            sin_fin.add(cierre)
+        fin = b + 3 if b >= 0 and cierre == "-->" else bajo.find(">", b if b >= 0 else a) + 1
+        if fin <= 0:
+            i = len(h) if b >= 0 else a + 1
+            break
+        i = fin
+    return re.sub(r"\s+", " ", html.unescape("".join(partes) + h[i:])).strip()
 
 
 # ====================================================================== qué hace cada tipo
@@ -220,10 +249,15 @@ def _noticias(url):
     codigo, x = bajar(url)
     if codigo >= 400:
         raise ErrorTarea(f"Las noticias respondieron {codigo}.")
-    titulos = []
-    for item in re.findall(r"(?is)<(?:item|entry)\b.*?</(?:item|entry)>", x)[:6]:
-        m = re.search(r"(?is)<title[^>]*>(.*?)</title>", item)
-        t = solo_texto(re.sub(r"(?s)<!\[CDATA\[(.*?)\]\]>", r"\1", m.group(1))) if m else ""
+    titulos, bajo, i = [], x.translate(_MINUS), 0
+    nota = "item" if "<item" in bajo else "entry"
+    while len(titulos) < 6 and (a := bajo.find("<" + nota, i)) >= 0:
+        i = bajo.find(f"</{nota}>", a)
+        if i < 0:
+            break
+        item = x[a:min(i, a + 20_000)]
+        m = re.search(r"(?is)<title[^>]{0,200}>(.{0,2000}?)</title>", item)
+        t = solo_texto(m.group(1).replace("<![CDATA[", "").replace("]]>", "")) if m else ""
         if t:
             titulos.append("• " + t[:160])
     if not titulos:
@@ -236,8 +270,10 @@ def _web(d, memoria):
     try:
         codigo, cuerpo = bajar(d["url"])
         error = f"respondió con error {codigo}" if codigo >= 400 else ""
-    except (OSError, http.client.HTTPException) as e:
-        codigo, cuerpo, error = 0, "", f"no responde ({type(e).__name__})"
+    except (OSError, http.client.HTTPException, ErrorTarea) as e:
+        if isinstance(e, ErrorTarea) and "No encontré" not in str(e):   # la dirección está mal: no es que se cayó
+            raise
+        codigo, cuerpo, error = 0, "", "no responde"
     if d["modo"] == "caida":
         antes, memoria["caida"] = memoria.get("caida", False), bool(error)
         if error:
@@ -278,6 +314,8 @@ def guardar(uid, d):
     if tipo not in TIPOS:
         raise ErrorTarea("No conozco ese tipo de tarea.")
     datos, cuando = leer_datos(tipo, d.get("datos")), leer_cuando(d.get("cuando"))
+    if tipo == "ia" and cuando["tipo"] == "cada" and cuando["horas"] < 24:
+        raise ErrorTarea("Las tareas con IA pueden ir una vez por día. Elegí un horario o cada 24 horas.")
     tz = str(d.get("zona") or "")[:60]
     prox = proxima(cuando, tz)
     if prox is None:
@@ -295,6 +333,8 @@ def guardar(uid, d):
         else:
             if c.execute(db.select(db.func.count()).select_from(t).where(t.c.usuario_id == uid)).scalar() >= MAX_TAREAS:
                 raise ErrorTarea(f"Llegaste al máximo de {MAX_TAREAS} tareas. Borrá alguna para agregar otra.")
+            if tipo == "ia" and c.execute(db.select(db.func.count()).select_from(t).where(t.c.usuario_id == uid, t.c.tipo == "ia", t.c.activa)).scalar() >= 3:
+                raise ErrorTarea("Podés tener hasta 3 tareas con IA andando. Pausá o borrá una.")
             c.execute(db.insert(t).values(usuario_id=uid, creado_en=time.time(), **fila))
 
 
@@ -381,6 +421,7 @@ class Reloj:
     def __init__(self, hacer_ia, avisar):
         self.hacer_ia, self.avisar = hacer_ia, avisar
         self.turno = asyncio.Semaphore(4)
+        self.de = {}   # cuenta -> su turno: las páginas lentas de una persona no atrasan a las demás
         self.vivas = set()
         self._cambio = asyncio.Event()
 
@@ -409,21 +450,26 @@ class Reloj:
         x.add_done_callback(self.vivas.discard)
 
     async def una(self, f):
-        async with self.turno:
-            memoria, pendiente = json.loads(f.get("memoria") or "{}"), False
-            try:
-                if f["tipo"] == "ia":
-                    res = await self.hacer_ia(f)
-                    pendiente = bool(res.pop("pendiente", False))
-                else:
-                    res = await asyncio.to_thread(correr, f["tipo"], json.loads(f["datos"]), memoria)
-            except ErrorTarea as e:
-                res = {"ok": False, "texto": str(e), "avisar": True}
-            except Exception as e:
-                log.warning("La tarea %s falló: %s", f["id"], e)
-                res = {"ok": False, "texto": "No pude hacerla esta vez. Vuelvo a probar en la próxima.", "avisar": True}
-            try:
-                r = await asyncio.to_thread(anotar, f, res, memoria, pendiente)
-                await self.avisar(f, r)
-            except Exception:
-                log.exception("No pude guardar el resultado de la tarea %s", f["id"])
+        if f["tipo"] == "recordatorio":   # un recordatorio nunca espera
+            return await self._una(f)
+        async with self.de.setdefault(f["usuario_id"], asyncio.Semaphore(1)), self.turno:
+            await self._una(f)
+
+    async def _una(self, f):
+        memoria, pendiente = json.loads(f.get("memoria") or "{}"), False
+        try:
+            if f["tipo"] == "ia":
+                res = await self.hacer_ia(f)
+                pendiente = bool(res.pop("pendiente", False))
+            else:
+                res = await asyncio.to_thread(correr, f["tipo"], json.loads(f["datos"]), memoria)
+        except ErrorTarea as e:
+            res = {"ok": False, "texto": str(e), "avisar": True}
+        except Exception as e:
+            log.warning("La tarea %s falló: %s", f["id"], e)
+            res = {"ok": False, "texto": "No pude hacerla esta vez. Vuelvo a probar en la próxima.", "avisar": True}
+        try:
+            r = await asyncio.to_thread(anotar, f, res, memoria, pendiente)
+            await self.avisar(f, r)
+        except Exception:
+            log.exception("No pude guardar el resultado de la tarea %s", f["id"])

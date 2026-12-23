@@ -11,6 +11,7 @@ import ctypes.wintypes
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 CARPETA = Path(os.environ.get("APPDATA", Path.home())) / "TimaiPrint"
@@ -63,9 +64,20 @@ POR_DEFECTO = {
         "motor": "navegador",
         "responder_hablando": True,
         "palabra_clave": "timai",
+        "nombre": "",        # la voz elegida (vacío = la mejor que haya en español)
+        "velocidad": 1.05,
+        "seguir": True,      # después de contestar escucha unos segundos más, sin tener que decir «Timai»
     },
     "asistente": {
         "ciudad": "Montevideo",  # para «¿qué clima hace?»
+    },
+    "perfil": {
+        "sobre_vos": "",     # lo que el usuario cuenta de él y cómo quiere que le contesten
+        "memoria": True,     # si Timai puede recordar cosas entre charlas
+    },
+    "navegador": {
+        "activado": False,   # la primera vez se pregunta (regla 11.11.3 de la Store)
+        "enlaces": False,    # abrir ahí los enlaces de las charlas
     },
     "retiro": {
         "preguntar_al_terminar": True,
@@ -141,15 +153,24 @@ class Config:
         self.archivo = archivo
         self._lock = threading.Lock()
         self.datos = copy.deepcopy(POR_DEFECTO)
+        self.roto = ""   # si el archivo estaba dañado, con qué nombre quedó guardado
         if archivo.exists():
             try:
                 leido = json.loads(archivo.read_text(encoding="utf-8"))
+                leido = {k: v for k, v in leido.items() if not isinstance(POR_DEFECTO.get(k), dict) or isinstance(v, dict)}
                 viejo = leido.get("formato", 0)
                 _mezclar(self.datos, {**leido, "formato": FORMATO})
                 if viejo < 4 and self.datos["cerebro"].get("tipo") in ("timai", "comandos"):
                     self.datos["cerebro"]["tipo"] = "auto"   # el modelo propio pasó al Laboratorio
-            except (OSError, json.JSONDecodeError):
+            except OSError:
                 pass
+            except (ValueError, AttributeError, TypeError):
+                self.datos = copy.deepcopy(POR_DEFECTO)
+                self.roto = f"config.roto-{time.strftime('%Y%m%d-%H%M%S')}.json"
+                try:
+                    archivo.replace(archivo.with_name(self.roto))
+                except OSError:
+                    self.roto = ""
         if self.datos["relay"].get("url", "").rstrip("/") in RELAY_VIEJOS:
             self.datos["relay"]["url"] = RELAY_OFICIAL
         for seccion, clave in SECRETOS:

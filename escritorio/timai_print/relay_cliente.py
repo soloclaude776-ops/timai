@@ -10,6 +10,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import threading
 import time
 import urllib.error
@@ -59,7 +60,7 @@ class ClienteRelay:
         self._activo = False
         self._ultimo_estado = 0
         self._estado_pendiente = False
-        self._funciones = ({}, 0.0)
+        self._funciones = ({"buscar": True}, 0.0)   # buscar en internet lo hace la PC
         nucleo.eventos.suscribir(self._al_evento, ["estado", "impresion_fin", "pregunta_retiro", "aviso",
                                                    "firmware_nuevo", "impresion_inicio"])
 
@@ -126,7 +127,7 @@ class ClienteRelay:
 
     def _leer_funciones(self):
         try:
-            nuevas = self.pedir("/api/funciones")
+            nuevas = {**self.pedir("/api/funciones"), "buscar": True}
         except ErrorRelay as e:
             log.info("Sin lista de funciones: %s", e)
             return
@@ -139,19 +140,29 @@ class ClienteRelay:
         self.nucleo.eventos.publicar("cuenta", self.resumen())
 
     # ------------------------------------------------------------------ vincular (login)
-    def vincular(self, url, email, clave, crear=False, nombre="Mi impresora"):
+    def vincular_codigo(self, secreto, codigo):
+        """Entra con el código que trajo el navegador (ver entrar_pc.py)."""
+        base = servidor_vigente() if self.url in ("", RELAY_OFICIAL) else self.url
+        datos = self._entrar(base + "/api/pc/canje", {"secreto": secreto, "codigo": str(codigo or ""), "nombre": os.environ.get("COMPUTERNAME") or "Mi PC"})
+        return self._guardar_cuenta(self.url or self.nucleo.config.get("relay").get("url") or RELAY_OFICIAL, datos["email"], datos)
+
+    def vincular(self, url, email, clave, crear=False, nombre=""):
         url = (url or "").strip().rstrip("/")
         if not url.startswith("http"):
             raise ErrorRelay("Poné la dirección del servidor (https://…).")
         guardar = url
         if url in (RELAY_OFICIAL, _vigente["url"]):
             guardar, url = RELAY_OFICIAL, servidor_vigente()
-        cuerpo = json.dumps({"email": email, "clave": clave, "crear": crear, "nombre": nombre}).encode()
-        req = urllib.request.Request(f"{url}/api/equipos/vincular", data=cuerpo,
+        datos = self._entrar(f"{url}/api/equipos/vincular", {"email": email, "clave": clave, "crear": crear,
+                                                             "nombre": nombre or os.environ.get("COMPUTERNAME") or "Mi PC"})
+        return self._guardar_cuenta(guardar, email, datos)
+
+    def _entrar(self, url, cuerpo):
+        req = urllib.request.Request(url, data=json.dumps(cuerpo).encode(),
                                      headers={"Content-Type": "application/json", "User-Agent": "TimaiPrint"})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                datos = json.loads(r.read())
+                return json.loads(r.read())
         except urllib.error.HTTPError as e:
             try:
                 detalle = json.loads(e.read()).get("detail")
@@ -160,16 +171,29 @@ class ClienteRelay:
             raise ErrorRelay(detalle or f"El servidor respondió {e.code}.")
         except urllib.error.URLError as e:
             raise ErrorRelay(f"No llego al servidor ({e.reason}).")
-        self.nucleo.config.actualizar({"relay": {"url": guardar, "token": datos["token"], "email": email.strip().lower(),
+
+    def _guardar_cuenta(self, url, email, datos):
+        self.nucleo.config.actualizar({"relay": {"url": url, "token": datos["token"], "email": email.strip().lower(),
                                                  "equipo_id": datos["equipo_id"]}})
         self.cuenta = datos.get("cuenta")
         self.aplicar_config()
         return self.resumen()
 
     def desvincular(self):
+        if self.token:      # que la llave de esta PC deje de servir también en el servidor
+            token, base = self.token, servidor_vigente() if self.url in ("", RELAY_OFICIAL) else self.url
+            threading.Thread(target=self._soltar_llave, args=(base, token), daemon=True, name="salir").start()
         self.nucleo.config.actualizar({"relay": {"token": "", "email": "", "equipo_id": None}})
         self.cuenta = None
         self.aplicar_config()
+
+    @staticmethod
+    def _soltar_llave(base, token):
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + "/api/equipos/salir", data=b"{}", headers={
+                "Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "TimaiPrint"}), timeout=15).close()
+        except OSError as e:
+            log.info("No pude avisar que se cerró la sesión: %s", e)
 
     # ------------------------------------------------------------------ eventos locales → relay
     def _al_evento(self, tipo, datos):
@@ -199,7 +223,7 @@ class ClienteRelay:
     def _estado(self):
         e = self.nucleo.impresora.estado()
         e.pop("hms", None)
-        e["pregunta_retiro"] = self.nucleo.retiro.pregunta
+        e["pregunta_retiro"], e["hay_impresora"] = self.nucleo.retiro.pregunta, self.nucleo.hay_impresora()
         return e
 
     def _enviar_seguro(self, msg):
@@ -216,9 +240,9 @@ class ClienteRelay:
     # ------------------------------------------------------------------ bucle de conexión
     async def _bucle(self):
         self._loop = asyncio.get_running_loop()
-        espera = 2
+        espera, yo = 2, threading.current_thread()
         oficial = self.url == RELAY_OFICIAL
-        while self._activo:
+        while self._activo and self._hilo is yo:   # al salir y volver a entrar queda uno solo
             try:
                 self.detalle = "Conectando con el servidor…"
                 self._publicar()
@@ -227,6 +251,8 @@ class ClienteRelay:
                 ws_url = self.url.replace("https://", "wss://").replace("http://", "ws://") + "/ws/equipo?token=" + self.token
                 async with websockets.connect(ws_url, ping_interval=20, ping_timeout=20, max_size=20_000_000,
                                               open_timeout=60) as ws:
+                    if self._hilo is not yo:
+                        return
                     self._ws = ws
                     self.conectado = True
                     self.detalle = "Conectado con tu celular"
@@ -250,6 +276,8 @@ class ClienteRelay:
                     self.detalle = "Esta cuenta se abrió en otra PC con el mismo vínculo."
                 else:
                     self.detalle = f"Sin conexión con el servidor; reintento en {espera} s."
+            if self._hilo is not yo:
+                return
             self._ws = None
             self.conectado = False
             self.camara_activa = False

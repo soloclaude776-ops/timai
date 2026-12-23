@@ -152,7 +152,7 @@ function inicioDiseno(raiz, proyecto) {
   const formatos = el("div", { className: "formatos", role: "group", "aria-label": "Tamaño" }), chipFoto = el("span");
   const pintarFormatos = () => formatos.replaceChildren(...FORMATOS.map((f) => el("button", { type: "button", "aria-pressed": String(f === formato), title: `${f[1]} × ${f[2]}`, onclick: () => { formato = f; pintarFormatos(); } }, figuraFormato(f), f[0])));
   const pintarFoto = () => chipFoto.replaceChildren(foto ? el("span", { className: "adjunto senalado" }, el("img", { src: foto, alt: "", className: "foto-chica" }), "Tu foto", botonIcono("cerrar", "Sacar la foto", () => { foto = null; pintarFoto(); })) : "");
-  archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "image/jpeg"); pintarFoto(); }); };
+  archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "auto"); pintarFoto(); }); };
   const forma = el("form", { className: "redactor diseno-pedir" }, chipFoto, pedido, el("div", { className: "redactor-pie" }, botonIcono("imagen", "Usar una foto tuya", () => archivo.click()), archivo, el("span", { className: "espacio" }),
     boton("En blanco", () => intentar(() => guardarDisenoNuevo({ ancho: formato[1], alto: formato[2], fondo: "#ffffff", elementos: [] }, formato[0], proyecto))), crear));
   pedido.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); forma.requestSubmit(); } };
@@ -196,7 +196,7 @@ function opcionesDiseno(raiz, { contenido, formato, foto = null, proyecto = null
   const pintarColores = () => colores.replaceChildren(el("button", { type: "button", className: "variados", "aria-pressed": String(!paleta), textContent: "Variados", onclick: () => { paleta = null; pintarColores(); rehacer(); } }), ...PALETAS.map((p) => el("button", { type: "button", title: p.nombre, "aria-label": `Colores ${p.nombre}`, "aria-pressed": String(paleta === p), onclick: () => { paleta = p; pintarColores(); rehacer(); } }, [p.fondo, p.fuerte, p.tinta].map((x) => el("i", { style: { background: x } })))));
   const pintarFormatos = () => formatos.replaceChildren(...FORMATOS.map((f) => el("button", { type: "button", "aria-pressed": String(f === formato), onclick: () => { const antes = logo(); formato = f; primero = null; pintarFormatos(); antes !== logo() ? rehacer() : pintar(); } }, figuraFormato(f), f[0])));
   const pintarFoto = () => bFoto.replaceChildren(boton(foto ? "Cambiar la foto" : "Usar una foto", () => archivo.click(), { ico: "imagen", clase: "btn chico" }), foto ? boton("Sacarla", () => { foto = null; pintarFoto(); rehacer(); }, { clase: "btn chico" }) : "", archivo);
-  archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "image/jpeg"); primero = null; pintarFoto(); rehacer(); }); };
+  archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "auto"); primero = null; pintarFoto(); rehacer(); }); };
   pintarDibujos(); pintarColores(); pintarFormatos(); pintarFoto(); rehacer();
   raiz.replaceChildren(el("a", { className: "volver", href: "#/diseno", onclick: (e) => { e.preventDefault(); raiz.classList.remove("vista-ancha", "es-logo"); raiz.replaceChildren(); inicioDiseno(raiz, proyecto); } }, icono("volver", 15), "Diseño"),
     el("div", { className: "opciones-diseno" }, el("aside", { className: "tarjeta" }, campo("titulo", "Título", "Lo más importante", 2), campo("arriba", "Arriba del título", "Opcional"), campo("bajada", "Una frase", "Opcional", 2), campo("detalles", "Datos, uno por renglón", "Día, hora, lugar", 3), campo("boton", "Botón", "Opcional"), el("div", { className: "prop" }, el("span", { textContent: "Dibujo" }), dibujos), bFoto),
@@ -218,7 +218,20 @@ function editorDiseno(raiz, did) {
   const foto = () => ({ ...doc, elementos: doc.elementos.map((e) => ({ ...e })) });
 
   // --- guardar, deshacer
-  const recordar = () => { historia.push(foto()); if (historia.length > 80) historia.shift(); futuro = []; };
+  // «recordar» guarda cómo estaba; recién cuenta como un paso si después cambió algo (tocar una casilla no borra lo rehecho).
+  let antesDe = null;
+  const recordar = () => { asentar(); antesDe = foto(); };
+  const igualQue = (a, b) => a.elementos.length === b.elementos.length && Object.keys({ ...a, ...b }).every((k) => k === "elementos" || a[k] === b[k]) && a.elementos.every((e, i) => Object.keys({ ...e, ...b.elementos[i] }).every((k) => e[k] === b.elementos[i][k]));
+  function asentar() { if (!antesDe || igualQue(antesDe, doc)) return; historia.push(antesDe); if (historia.length > 80) historia.shift(); futuro = []; antesDe = null; }
+  // Si cambiás un texto acá, «Ver otras opciones» arranca del tuyo.
+  const mismo = (a, b) => (a || "").replace(/\s+/g, " ").trim().toLowerCase() === (b || "").replace(/\s+/g, " ").trim().toLowerCase();
+  function escribirEn(e, texto) {
+    const c = doc.contenido, antes = e.texto; e.texto = texto;
+    if (!c || !antes.trim()) return;
+    const k = ["titulo", "arriba", "bajada", "boton"].find((x) => mismo(c[x], antes));
+    if (k) doc.contenido = { ...c, [k]: texto };
+    else for (const u of ["\n", "  ·  "]) if (c.detalles?.length && mismo(c.detalles.join(u), antes)) { doc.contenido = { ...c, detalles: texto.split(u === "\n" ? u : /\s+·\s+/).slice(0, 5) }; break; }
+  }
   const cambio = () => { pintar(); guardarLuego(); };
   const guardarLuego = () => { estado.textContent = "Guardando…"; clearTimeout(porGuardar); porGuardar = setTimeout(guardar, 900); };
   async function guardar() {
@@ -228,10 +241,11 @@ function editorDiseno(raiz, did) {
       estado.textContent = "Guardado";
     } catch (e) { estado.textContent = "Sin guardar"; aviso(e.message, "error"); }
   }
-  const viajar = (de, a) => { if (!de.length) return; a.push(foto()); doc = de.pop(); sel = new Set([...sel].filter((i) => doc.elementos.some((e) => e.id === i))); cambio(); };
+  const viajar = (de, a) => { asentar(); antesDe = null; if (!de.length) return; a.push(foto()); doc = de.pop(); sel = new Set([...sel].filter((i) => doc.elementos.some((e) => e.id === i))); cambio(); };
 
   // --- pintar
   function pintar(sinPaneles) {
+    asentar();
     const v = dibujarDocumento(doc), hoja = s("g", { "clip-path": "url(#corte-lienzo)" }, ...v.childNodes);   // lo que se sale de la hoja no se ve
     v.append(s("clipPath", { id: "corte-lienzo" }, s("rect", { width: doc.ancho, height: doc.alto })), hoja);
     v.setAttribute("width", doc.ancho * zoom); v.setAttribute("height", doc.alto * zoom);
@@ -287,7 +301,8 @@ function editorDiseno(raiz, did) {
     const id = ev.target.closest("[data-id]")?.dataset.id, e = doc.elementos.find((x) => x.id === id);
     if (!e || e.fijo && !sel.has(id)) { if (!ev.shiftKey) sel.clear(); return pintar(); }
     if (ev.shiftKey) { sel.has(id) ? sel.delete(id) : sel.add(id); return pintar(); }
-    if (!sel.has(id)) { sel = new Set([id]); pintar(); }
+    const juntos = e.grupo ? doc.elementos.filter((x) => x.grupo === e.grupo).map((x) => x.id) : [id], estaba = sel.has(id);   // el botón es fondo y texto: se mueven juntos
+    if (!estaba) { sel = new Set(juntos); pintar(); }
     if (e.fijo) return;
     const inicio = elegidos().filter((x) => !x.fijo).map((x) => ({ e: x, x: x.x, y: x.y }));
     const caja = { x: Math.min(...inicio.map((i) => i.x)), y: Math.min(...inicio.map((i) => i.y)), x2: Math.max(...inicio.map((i) => i.x + i.e.w)), y2: Math.max(...inicio.map((i) => i.y + i.e.h)) };
@@ -305,7 +320,7 @@ function editorDiseno(raiz, did) {
       }
       for (const i of inicio) { i.e.x = Math.round(i.x + dx); i.e.y = Math.round(i.y + dy); }
       pintar(true);
-    });
+    }, () => { if (estaba && sel.size > 1) { sel = new Set([id]); pintar(); } });   // otro toque: solo esa parte
   });
   function agrandar(ev, ax, ay) {
     const e = uno(), o = { ...e }, a = ((e.rot || 0) * Math.PI) / 180, cos = Math.cos(a), sen = Math.sin(a);
@@ -341,7 +356,7 @@ function editorDiseno(raiz, did) {
     recordar();
     sel = new Set([e.id]); editando = e;
     cuadro = el("textarea", { className: "cuadro-texto", value: e.texto, spellcheck: false });
-    cuadro.oninput = () => { e.texto = cuadro.value; pintar(true); };
+    cuadro.oninput = () => { escribirEn(e, cuadro.value); pintar(true); };
     const fin = () => { if (!editando) return; editando = null; cuadro.remove(); cuadro = null; if (!e.texto.trim()) { doc.elementos = doc.elementos.filter((x) => x !== e); sel.clear(); } cambio(); };
     cuadro.onblur = fin;
     cuadro.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === "Escape") cuadro.blur(); };
@@ -405,20 +420,24 @@ function editorDiseno(raiz, did) {
       cambiarColores(Object.fromEntries(usados.map((x) => { const n = doc.paleta.indexOf(x); return [x, n >= 0 ? nuevo[n] : x === mezclar(a, f, 0.45) ? mezclar(p.fuerte, p.fondo, 0.45) : x === mezclar(f, a, 0.62) ? mezclar(p.fondo, p.fuerte, 0.62) : x]; })));
       doc.paleta = nuevo; queSeLea(p); cambio();
     } }, [p.fondo, p.fuerte, p.tinta].map((x) => el("i", { style: { background: x } }))))));
-    if (doc.contenido?.titulo) P.push(boton("Ver otras opciones", () => intentar(async () => { await guardar(); const f = FORMATOS.find((x) => x[1] === doc.ancho && x[2] === doc.alto) || ["A medida", doc.ancho, doc.alto], n = el("div", { className: "vista vista-opciones" }); const foto = doc.elementos.find((e) => e.tipo === "imagen" && e.src)?.src || null, k = doc.contenido, pr = meta.proyecto_id; raiz.classList.remove("vista-diseno"); raiz.replaceChildren(); opcionesDiseno(raiz, { contenido: k, formato: f, foto, proyecto: pr }); }), { ico: "rehacer", clase: "btn chico" }));
+    if (doc.contenido?.titulo) P.push(boton("Ver otras opciones", () => intentar(async () => { await guardar(); aviso("Tu diseño quedó guardado. Si elegís otra, se guarda aparte."); const f = FORMATOS.find((x) => x[1] === doc.ancho && x[2] === doc.alto) || ["A medida", doc.ancho, doc.alto], n = el("div", { className: "vista vista-opciones" }); const foto = doc.elementos.find((e) => e.tipo === "imagen" && e.src)?.src || null, k = doc.contenido, pr = meta.proyecto_id; doc = null; raiz.classList.remove("vista-diseno"); raiz.replaceChildren(); opcionesDiseno(raiz, { contenido: k, formato: f, foto, proyecto: pr }); }), { ico: "rehacer", clase: "btn chico" }));
     return P;
   }
   fotos.onchange = () => { const f = fotos.files[0]; fotos.value = ""; if (f) sumarFoto(f); };
   const sumarFoto = (f) => intentar(async () => {
-    const src = await achicarImagen(f, 1600, /png|webp|gif/.test(f.type) ? "image/png" : "image/jpeg"), img = new Image();
+    const src = await achicarImagen(f, 1600, "auto"), img = new Image();
     img.src = src; await img.decode();
     const k = Math.min((doc.ancho * 0.6) / img.width, (doc.alto * 0.6) / img.height);
     agregar({ tipo: "imagen", src, w: Math.round(img.width * k), h: Math.round(img.height * k), radio: 0 });
   });
   const borrar = () => { if (!sel.size) return; recordar(); doc.elementos = doc.elementos.filter((e) => !sel.has(e.id)); sel.clear(); cambio(); };
-  const pegar = (lista, corrido = 24) => { if (!lista.length) return; recordar(); const n = lista.map((e) => ({ ...e, id: idNuevo(), x: e.x + corrido, y: e.y + corrido, fijo: undefined })); doc.elementos.push(...n); sel = new Set(n.map((e) => e.id)); cambio(); };
+  const pegar = (lista, corrido = 24) => { if (!lista.length) return; recordar(); const g = {}, n = lista.map((e) => ({ ...e, id: idNuevo(), ...(e.grupo ? { grupo: (g[e.grupo] ||= idNuevo()) } : {}), x: e.x + corrido, y: e.y + corrido, fijo: undefined })); doc.elementos.push(...n); sel = new Set(n.map((e) => e.id)); cambio(); };
   const capa = (donde) => { recordar(); const L = doc.elementos, van = L.filter((e) => sel.has(e.id)); if (donde === "frente") doc.elementos = [...L.filter((e) => !sel.has(e.id)), ...van]; else if (donde === "fondo") doc.elementos = [...van, ...L.filter((e) => !sel.has(e.id))]; else { const i = L.indexOf(van[0]), j = i + donde; if (j >= 0 && j < L.length) [L[i], L[j]] = [L[j], L[i]]; } cambio(); };
-  const alinear = (f) => { recordar(); elegidos().forEach(f); cambio(); };
+  const alinear = (eje, donde) => {   // varios juntos se mueven como uno, así no se enciman
+    recordar();
+    const L = elegidos(), t = eje === "x" ? "w" : "h", a = Math.min(...L.map((e) => e[eje])), b = Math.max(...L.map((e) => e[eje] + e[t])), hoja = eje === "x" ? doc.ancho : doc.alto, d = Math.round((hoja - (b - a)) * donde - a);
+    L.forEach((e) => { e[eje] += d; }); cambio();
+  };
   const clarito = (c) => { if (c === "none") return true; const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140; };
 
   // --- panel de propiedades
@@ -451,7 +470,7 @@ function editorDiseno(raiz, did) {
           botonIcono("candado", varios[0].fijo ? "Soltar" : "Fijar en su lugar", () => { recordar(); const f = !varios[0].fijo; varios.forEach((x) => { if (f) x.fijo = true; else delete x.fijo; }); cambio(); }, "btn-icono" + (varios[0].fijo ? " activo" : "")), botonIcono("tacho", "Borrar (Supr)", borrar)));
       if (e?.tipo === "texto") {
         const t = el("textarea", { rows: 3, value: e.texto, "aria-label": "Texto" });
-        t.onfocus = recordar; t.oninput = () => { e.texto = t.value; pintar(true); guardarLuego(); };
+        t.onfocus = recordar; t.oninput = () => { escribirEn(e, t.value); pintar(true); guardarLuego(); };
         const f = el("select", { "aria-label": "Letra", onchange: () => { recordar(); e.fuente = f.value; cambio(); } }, FUENTES.map((x) => el("option", { value: x, textContent: x, selected: x === e.fuente, style: { fontFamily: x } })));
         const boton3 = (texto, activo, hacer, titulo) => el("button", { type: "button", className: "btn chico", textContent: texto, title: titulo, "aria-pressed": String(activo), onclick: () => { recordar(); hacer(); cambio(); } });
         P.push(t, el("label", { className: "prop" }, el("span", { textContent: "Letra" }), f), el("div", { className: "prop-fila" }, campoNumero("Tamaño", e.tam, pon("tam"), { min: 6, max: 1200 }), campoNumero("Renglones", e.alto_linea || 1.15, pon("alto_linea"), { min: 0.7, max: 3, paso: 0.05 }), campoNumero("Espacio", e.espacio || 0, pon("espacio"), { min: -20, max: 100 })),
@@ -468,7 +487,7 @@ function editorDiseno(raiz, did) {
       P.push(campoNumero("Transparencia", 1 - (varios[0].op ?? 1), (v) => varios.forEach((x) => (x.op = Math.round((1 - v) * 100) / 100)), { max: 0.95, paso: 0.05, barra: true }));
       if (e) P.push(el("div", { className: "prop-fila" }, campoNumero("X", e.x, pon("x"), { min: -4000, max: 8000 }), campoNumero("Y", e.y, pon("y"), { min: -4000, max: 8000 }), campoNumero("Giro", e.rot || 0, pon("rot"), { min: -360, max: 360 })));
       P.push(el("div", { className: "prop" }, el("span", { textContent: "Alinear en el lienzo" }), grupo(
-        ...[["Izq.", (x) => (x.x = 0)], ["Centro", (x) => (x.x = Math.round((doc.ancho - x.w) / 2))], ["Der.", (x) => (x.x = doc.ancho - x.w)], ["Arriba", (x) => (x.y = 0)], ["Medio", (x) => (x.y = Math.round((doc.alto - x.h) / 2))], ["Abajo", (x) => (x.y = Math.round(doc.alto - x.h))]].map(([t, f]) => el("button", { type: "button", className: "btn chico", textContent: t, onclick: () => alinear(f) })))));
+        ...[["Izq.", "x", 0], ["Centro", "x", 0.5], ["Der.", "x", 1], ["Arriba", "y", 0], ["Medio", "y", 0.5], ["Abajo", "y", 1]].map(([t, eje, donde]) => el("button", { type: "button", className: "btn chico", textContent: t, onclick: () => alinear(eje, donde) })))));
     }
     const capas = el("ul", { className: "capas" });
     props.replaceChildren(...P, el("h2", { textContent: "Capas" }), capas);
@@ -486,11 +505,15 @@ function editorDiseno(raiz, did) {
   bZoom.onclick = () => menu(bZoom, [["Entero", 0], ["50%", 0.5], ["100%", 1], ["200%", 2]].map(([t, z]) => ({ ico: "lupa", texto: t, hacer: () => { escala = z; encuadrar(); } })));
   const bajarComo = boton("Descargar", () => menu(bajarComo, [
     { ico: "imagen", texto: "Imagen PNG", hacer: () => exportar(1) }, { ico: "imagen", texto: "Imagen PNG, el doble de grande", hacer: () => exportar(2) },
-    { ico: "diseno", texto: "SVG (para imprimir o editar)", hacer: () => descargar(`${archivo()}.svg`, new XMLSerializer().serializeToString(dibujarDocumento(doc)), "image/svg+xml") },
-    { ico: "copiar", texto: "Copiar como imagen", hacer: () => intentar(async () => { const b = await (await fetch(await aImagen(doc, doc.ancho))).blob(); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); aviso("Copiada. Pegala donde quieras con Ctrl+V.", "ok"); }) },
+    { ico: "diseno", texto: "SVG (para imprimir o editar)", hacer: () => completo(() => descargar(`${archivo()}.svg`, new XMLSerializer().serializeToString(dibujarDocumento(doc)), "image/svg+xml")) },
+    { ico: "copiar", texto: "Copiar como imagen", hacer: () => completo(async () => { const b = await (await fetch(await aImagen(doc, doc.ancho))).blob(); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); aviso("Copiada. Pegala donde quieras con Ctrl+V.", "ok"); }) },
   ]), { ico: "bajar", clase: "btn primario" });
   const archivo = () => (nombre.value.trim() || "diseño").replace(/[\\/:*?"<>|]/g, "");
-  const exportar = (k) => intentar(async () => descargar(`${archivo()}.png`, await (await fetch(await aImagen(doc, doc.ancho * k))).blob()));
+  const completo = async (hacer) => {
+    const faltan = [...new Set(doc.elementos.flatMap((e) => (e.tipo === "texto" ? e.texto.match(/\[[^\]\n]{2,40}\]/g) || [] : [])))];
+    if (!faltan.length || (await confirmar("Falta completar", `Quedó sin escribir: ${faltan.join(", ")}.`, "Descargar igual"))) return intentar(async () => hacer());
+  };
+  const exportar = (k) => completo(async () => descargar(`${archivo()}.png`, await (await fetch(await aImagen(doc, doc.ancho * k))).blob()));
   const mas = botonIcono("puntos", "Más opciones", () => menu(mas, [
     { ico: "copiar", texto: "Hacer una copia", hacer: () => intentar(async () => { await guardar(); await guardarDisenoNuevo(foto(), `${nombre.value} (copia)`, meta.proyecto_id); }) },
     { ico: "tacho", texto: "Borrar el diseño", peligro: true, hacer: async () => { if (await confirmar("¿Borrar este diseño?", "No se puede recuperar.", "Borrar", true)) intentar(async () => { clearTimeout(porGuardar); porGuardar = null; borrado = true; await post(`/api/disenos/${did}/borrar`); ir("#/diseno"); }); } }]));
@@ -515,7 +538,7 @@ function editorDiseno(raiz, did) {
   raiz.append(el("header", { className: "vista-cab" }, el("a", { className: "btn-icono", href: "#/diseno", title: "Volver a Diseño", "aria-label": "Volver a Diseño" }, icono("volver")), nombre, estado, el("span", { className: "espacio" }), bAtras, bAdelante, bZoom, mas, bajarComo),
     el("div", { className: "mesa-diseno" }, el("nav", { className: "sumar", "aria-label": "Agregar" }, SUMAR.map(([i, t, f]) => el("button", { type: "button", title: `Agregar ${t.toLowerCase()}`, onclick: f }, icono(i, 20), el("span", { textContent: t.split(" ")[0] }))), fotos), el("div", { className: "centro-diseno" }, marcoLienzo, forma), props));
 
-  const pegarFoto = (ev) => { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const f = [...ev.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { ev.preventDefault(); sumarFoto(f); } else if (copiado.length) pegar(copiado); };
+  const pegarFoto = (ev) => { if (!doc || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const f = [...ev.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { ev.preventDefault(); sumarFoto(f); } else if (copiado.length) pegar(copiado); };
   document.addEventListener("paste", pegarFoto);
   intentar(async () => {
     const d = await api(`/api/disenos/${encodeURIComponent(did)}`).catch((e) => { ir("#/diseno"); throw e; });

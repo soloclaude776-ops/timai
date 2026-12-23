@@ -26,21 +26,21 @@ Vistas.ajustes = {
 const AJUSTES = {
   cuenta(c) {
     const r = app.cuenta || {}, q = r.cuenta;
-    const estado = r.vinculado ? `${r.detalle || ""}${q ? ` · ${{ beta: "Beta gratis", activo: `Pago al día hasta ${q.pagado_hasta}`, vencido: "Pago vencido" }[q.estado] || q.estado}` : ""}` : "Esta PC no tiene cuenta.";
+    const estado = r.vinculado ? `${r.detalle || ""}${q ? ` · ${{ beta: "Beta gratis", activo: `Pago al día hasta ${q.pagado_hasta}`, vencido: "Pago vencido" }[q.estado] || q.estado}` : ""}` : "Podés usar Timai sin cuenta. Con una gratis tenés la IA incluida, las tareas programadas y Timai en el celular.";
     c.replaceChildren(el("section", { className: "tarjeta" }, el("h2", { textContent: r.email || "Tu cuenta" }), el("p", { className: "tenue", textContent: estado }),
-      r.vinculado ? el("div", { className: "fila" }, r.url ? el("a", { className: "btn", href: r.url, target: "_blank", rel: "noopener" }, icono("celular"), el("span", { textContent: "Abrir la app del celular" })) : null,
-        boton("Cerrar sesión en esta PC", async () => { if (await confirmar("¿Cerrar la sesión en esta PC?", "Vas a tener que volver a entrar para usar Timai.", "Cerrar sesión", true)) intentar(async () => { const x = await post("/api/cuenta/desvincular"); pintarCuenta(x.cuenta); }); }, { clase: "btn peligro" })) : null));
+      r.vinculado ? el("div", { className: "fila" }, el("a", { className: "btn", href: "https://timaitec.com/cuenta", target: "_blank", rel: "noopener" }, icono("persona"), el("span", { textContent: "Contraseña y datos" })), r.url ? el("a", { className: "btn", href: r.url, target: "_blank", rel: "noopener" }, icono("celular"), el("span", { textContent: "Abrir la app del celular" })) : null,
+        boton("Cerrar sesión en esta PC", async () => { if (await confirmar("¿Cerrar la sesión en esta PC?", "Tus charlas y proyectos quedan en esta PC. Para la IA incluida y las tareas hay que volver a entrar.", "Cerrar sesión", true)) intentar(async () => { const x = await post("/api/cuenta/desvincular"); pintarCuenta(x.cuenta); }); }, { clase: "btn peligro" })) : el("div", { className: "fila" }, boton("Entrar o crear cuenta", entrarCuenta, { clase: "btn primario" }))));
   },
 
   ia(c) {
-    const k = app.config, tipo = k.cerebro.tipo;
+    const k = app.config, tipo = k.cerebro.tipo, abierto = !!$(".ia-mas[open]", c);
     const elegir = (t) => guardarConfig({ cerebro: { tipo: t } }, "").then(() => AJUSTES.ia(c));
     const prueba = el("p", { role: "status", className: "tenue" });
     const probar = () => intentar(async () => { prueba.textContent = "Probando…"; prueba.className = "tenue"; const r = await post("/api/ia/probar"); prueba.textContent = r.texto; prueba.className = r.ok ? "bien" : "mal"; });
     const deClave = (id, titulo, desde, pasos, tiene, guardar) => {
       const clave = el("input", { type: "password", autocomplete: "off", placeholder: tiene ? "Ya hay una guardada. Pegá otra para cambiarla." : "Pegá la clave acá" });
       return el("section", { className: "tarjeta ia" + (tipo === id ? " elegida" : "") }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: titulo }), tipo === id ? el("span", { className: "etiqueta viva", textContent: "En uso" }) : tiene ? boton("Usar esta", () => intentar(() => elegir(id)), { clase: "btn chico" }) : null),
-        el("p", { className: "tenue", textContent: pasos }), el("form", { className: "fila clave", onsubmit: (e) => { e.preventDefault(); if (!clave.value.trim()) return clave.focus(); intentar(async () => { await guardar(clave.value.trim()); await guardarConfig({ cerebro: { tipo: id } }, ""); AJUSTES.ia(c); const p = $(".prueba-ia", c); p.click(); }); } },
+        el("p", { className: "tenue", textContent: pasos }), el("form", { className: "fila clave", onsubmit: (e) => { e.preventDefault(); if (!clave.value.trim()) return clave.focus(); intentar(async () => { await guardar(clave.value.trim()); if (!/^(auto|nube)$/.test(tipo)) await guardarConfig({ cerebro: { tipo: id } }, ""); AJUSTES.ia(c); const p = $(".prueba-ia", c); p.click(); }); } },
           clave, el("button", { className: "btn primario", textContent: "Conectar" }), el("a", { className: "btn", href: desde, target: "_blank", rel: "noopener", textContent: "Conseguir la clave" })));
     };
     const url = el("input", { value: k.ia.otra_url || "", placeholder: "http://127.0.0.1:11434/v1" }), modelo = el("input", { value: k.ia.otra_modelo || "", placeholder: "Se elige solo si lo dejás vacío" }), clave = el("input", { type: "password", autocomplete: "off", placeholder: k.ia.tiene_otra ? "Ya hay una guardada" : "Si hace falta" });
@@ -49,18 +49,18 @@ const AJUSTES = {
     const mChat = el("input", { value: k.groq.modelo_chat || "" }), mVoz = el("input", { value: k.groq.modelo_voz || "" }), mGem = el("input", { value: k.ia.gemini_modelo || "", placeholder: "El más nuevo" });
     avanzado.append(campoAjuste("Groq: chat", mChat, "Si deja de existir, Timai elige otro solo."), campoAjuste("Groq: voz", mVoz), campoAjuste("Gemini", mGem), el("div", { className: "fila final" }, boton("Guardar", () => intentar(() => guardarConfig({ groq: { modelo_chat: mChat.value.trim() || "openai/gpt-oss-120b", modelo_voz: mVoz.value.trim() || "whisper-large-v3-turbo" }, ia: { gemini_modelo: mGem.value.trim() } })), { clase: "btn primario" })));
     const auto = el("section", { className: "tarjeta ia" + (tipo === "auto" || tipo === "nube" ? " elegida" : "") }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: "Automática" }), tipo === "auto" || tipo === "nube" ? el("span", { className: "etiqueta viva", textContent: "En uso" }) : boton("Usar esta", () => intentar(() => elegir("auto")), { clase: "btn chico primario" })),
-      el("p", { className: "tenue", textContent: app.ia.nube ? "Viene con tu cuenta, sin claves. Si se llena, sigue con la clave tuya que tengas abajo." : "Usa la IA de Timai apenas esté prendida. Mientras tanto, la clave tuya que tengas abajo." }),
+      el("p", { className: "tenue", textContent: app.ia.nube ? "Viene con tu cuenta, sin claves. Si se llena, sigue con la clave tuya que tengas abajo. Para que mire fotos, sumale una clave gratis de Gemini." : "Usa la IA de Timai apenas esté prendida. Mientras tanto, la clave tuya que tengas abajo." }),
       app.ia.admin ? el("div", { className: "fila" }, el("a", { className: "btn", href: `${app.cuenta?.url || ""}/admin`, target: "_blank", rel: "noopener" }, icono("candado", 16), el("span", { textContent: "Panel de administrador" })), el("small", { className: "tenue", textContent: "Acá ponés la clave que usan todos." })) : null);
     c.replaceChildren(
       el("div", { className: "fila" }, el("p", { textContent: app.ia.lista ? `Timai está usando ${app.ia.nombre}.` : "Timai todavía no tiene una IA conectada: solo entiende órdenes fijas." }), el("span", { className: "espacio" }), boton("Probar", probar, { clase: "btn chico prueba-ia" })), prueba,
       auto,
-      el("h2", { className: "sub", textContent: "Usar una clave tuya" }),
+      el("details", { className: "ia-mas", open: abierto || !/^(auto|nube)$/.test(tipo) }, el("summary", { textContent: "Usar una clave tuya" }),
       deClave("groq", "Groq (gratis)", "https://console.groq.com/keys", "Muy rápida para charlar y programar. También entiende mejor tu voz. No mira fotos. Si sos menor, que la saque un adulto.", k.groq.tiene_clave, (v) => guardarConfig({ groq: { clave: v } }, "")),
       deClave("gemini", "Google Gemini (gratis)", "https://aistudio.google.com/apikey", "Además mira fotos. Si sos menor de edad, pedile a un adulto de tu familia que saque la clave.", k.ia.tiene_gemini, (v) => guardarConfig({ ia: { gemini_clave: v } }, "")),
       el("details", { className: "tarjeta ia" + (tipo === "otra" ? " elegida" : ""), open: tipo === "otra" }, el("summary", { textContent: "Otra IA (Ollama, LM Studio, OpenRouter…)" }), campoAjuste("Dirección", url, "Tiene que ser compatible con OpenAI."), campoAjuste("Clave", clave), campoAjuste("Modelo", modelo),
         el("div", { className: "fila final" }, boton("Usar esta", () => intentar(async () => { if (!url.value.trim()) throw new Error("Falta la dirección."); await guardarConfig({ ia: { otra_url: url.value.trim(), otra_clave: clave.value.trim(), otra_modelo: modelo.value.trim() }, cerebro: { tipo: "otra" } }, ""); AJUSTES.ia(c); $(".prueba-ia", c).click(); }), { clase: "btn primario" }))),
       avanzado, simple("comandos", "Sin IA", "Solo órdenes fijas: abrir programas, recordatorios, clima, cuentas y la impresora."),
-      el("p", { className: "tenue", textContent: "Tus claves se guardan cifradas en esta PC. Con la automática, lo que escribís pasa por el servidor de Timai y lo contesta Groq; con una clave tuya va directo a esa IA." }));
+      el("p", { className: "tenue", textContent: "Tus claves se guardan cifradas en esta PC. Con la automática, lo que escribís pasa por el servidor de Timai y lo contesta Groq; con una clave tuya va directo a esa IA." })));
   },
 
   voz(c) {
@@ -70,10 +70,17 @@ const AJUSTES = {
   },
 
   memoria(c) {
+    const p = app.config.perfil || {}, vos = el("textarea", { rows: 3, maxLength: 600, value: p.sobre_vos || "", placeholder: "Por ejemplo: estoy en segundo de liceo y prefiero respuestas cortas, con ejemplos" });
     const lista = el("ul", { className: "lista" }), nuevo = el("input", { placeholder: "Por ejemplo: prefiero respuestas cortas", "aria-label": "Algo para recordar" });
     const pintar = (l) => lista.replaceChildren(...(l.length ? l.map((m) => el("li", {}, el("span", { textContent: m.texto }), botonIcono("tacho", "Olvidar", () => intentar(async () => pintar((await post("/api/memoria", { olvidar: m.id })).memoria))))) : [el("li", { className: "tenue", textContent: "Todavía no guardó nada." })]));
-    c.replaceChildren(el("section", { className: "tarjeta" }, el("h2", { textContent: "Lo que Timai sabe de vos" }), el("p", { className: "tenue", textContent: "Lo tiene en cuenta en todas las charlas. Se guarda en esta PC. También podés decirle «acordate de que…» en el chat." }),
-      el("form", { className: "fila clave", onsubmit: (e) => { e.preventDefault(); const t = nuevo.value.trim(); if (t) intentar(async () => { pintar((await post("/api/memoria", { texto: t })).memoria); nuevo.value = ""; }); } }, nuevo, el("button", { className: "btn primario", textContent: "Agregar" })), lista));
+    c.replaceChildren(
+      formAjuste(() => guardarConfig({ perfil: { sobre_vos: vos.value.trim() } }), campoAjuste("Sobre vos y cómo querés que te conteste", vos, "Timai lo tiene en cuenta siempre. No pongas claves ni datos privados.")),
+      el("section", { className: "tarjeta" }, llave("Recordar cosas entre charlas", p.memoria ?? true, (x) => guardarConfig({ perfil: { memoria: x } }, ""), "Apagado, no usa ni guarda nada de la lista de abajo.")),
+      el("section", { className: "tarjeta" }, el("h2", { textContent: "Lo que Timai sabe de vos" }), el("p", { className: "tenue", textContent: "Lo tiene en cuenta en todas las charlas. Se guarda en esta PC. También podés decirle «acordate de que…» en el chat." }),
+      el("form", { className: "fila clave", onsubmit: (e) => { e.preventDefault(); const t = nuevo.value.trim(); if (t) intentar(async () => { pintar((await post("/api/memoria", { texto: t })).memoria); nuevo.value = ""; }); } }, nuevo, el("button", { className: "btn primario", textContent: "Agregar" })), lista),
+      el("section", { className: "tarjeta" }, el("h2", { textContent: "Tus charlas" }), el("div", { className: "fila" },
+        boton("Bajar una copia", () => intentar(async () => descargar("Mis charlas de Timai.json", JSON.stringify(await api("/api/mis-cosas"), null, 1), "application/json")), { ico: "bajar" }),
+        boton("Borrar todas", async () => { if (await confirmar("¿Borrar todas las charlas y la memoria?", "No se pueden recuperar. Tus proyectos y diseños quedan.", "Borrar todo", true)) intentar(async () => { await post("/api/mis-cosas/borrar"); pintar([]); leerRecientes(); aviso("Listo, se borró todo.", "ok"); }); }, { clase: "btn peligro" }))));
     intentar(async () => pintar((await api("/api/memoria")).memoria));
   },
 

@@ -1,0 +1,8 @@
+{
+  "sistema-solar": {"titulo": "Sistema solar", "pedido": "Haceme un sistema solar que se mueva y me cuente de cada planeta."},
+  "viborita": {"titulo": "Viborita", "pedido": "Haceme el juego de la viborita, bien lindo."},
+  "cumple": {"titulo": "Invitación de cumpleaños", "pedido": "Haceme una invitación de cumpleaños con confeti y cuenta regresiva."},
+  "mandala": {"titulo": "Mandala mágico", "pedido": "Haceme algo para dibujar mandalas con el mouse o con el dedo."},
+  "cafe": {"titulo": "Página de un café", "pedido": "Haceme la página de un café de barrio."},
+  "piano": {"titulo": "Piano de colores", "pedido": "Haceme un piano de colores que suene de verdad."}
+}

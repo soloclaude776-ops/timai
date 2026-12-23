@@ -11,10 +11,15 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import paginas
 from .asistente import Asistente
 
 IGNORAR = {"node_modules", "__pycache__", ".git", ".venv", "venv", ".idea", ".vscode", "dist", "build", ".next",
            "$RECYCLE.BIN", "System Volume Information"}
+# Archivos con claves: se pueden abrir y editar, pero nunca viajan a la IA ni los puede leer la vista previa.
+SECRETO = re.compile(r"(^|/)(\.env(\..*)?|\.npmrc|\.netrc|\.git-credentials|id_(rsa|dsa|ecdsa|ed25519)|"
+                     r"[^/]*(credencial|credential|secret|password|contrase)[^/]*\.(json|txt|ya?ml|ini|toml)|[^/]*\.(pem|key|pfx|p12|kdbx))$|"
+                     r"(^|/)\.(git|ssh|aws)/", re.I)
 MAX_TEXTO = 400_000
 MAX_ARCHIVOS = 600
 RESERVADOS = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.I)
@@ -61,6 +66,7 @@ def validar_carpeta(ruta):
 class Taller:
     def __init__(self, almacen):
         self.almacen = almacen
+        self.rehechas = {}   # (proyecto, archivo) -> lo que sacó «Deshacer»
 
     def _base(self, pid):
         p = self.almacen.proyecto(pid)
@@ -76,11 +82,11 @@ class Taller:
         if not partes or any(x == ".." or ":" in x or RESERVADOS.match(x) or re.search(r'[<>"|?*\x00-\x1f]', x)
                              or x != x.rstrip(" .") for x in partes):
             raise ErrorTaller("Ese nombre de archivo no se puede usar.")
-        if escribir and partes[0].lower() == ".git":
-            raise ErrorTaller("La carpeta .git no se toca desde acá.")
         p = (base / "/".join(partes)).resolve()
         if base not in p.parents:  # accesos directos o enlaces que apuntan afuera
             raise ErrorTaller("Ese archivo está fuera de la carpeta del proyecto.")
+        if escribir and ".git" in (x.lower() for x in p.relative_to(base).parts):   # ya resuelta: «GIT~1» también es .git
+            raise ErrorTaller("La carpeta .git no se toca desde acá.")
         return p
 
     # ---------------------------------------------------------------- leer
@@ -133,6 +139,7 @@ class Taller:
             return
         crlf = anterior is not None and b"\r\n" in p.read_bytes()
         self.almacen.guardar_version(pid, self._rel(pid, p), anterior)
+        self.rehechas.pop((pid, self._rel(pid, p)), None)
         p.parent.mkdir(parents=True, exist_ok=True)
         texto = _saltos(contenido)
         temporal = p.with_name(p.name + ".timai-tmp")
@@ -148,13 +155,26 @@ class Taller:
         v = self.almacen.sacar_version(pid, self._rel(pid, p))
         if not v:
             raise ErrorTaller("No hay una versión anterior guardada de ese archivo.")
+        habia = self._leer_o_nada(pid, ruta)   # lo que había queda a mano para «Rehacer», también si lo cambiaste en otro programa
+        self.rehechas.setdefault((pid, self._rel(pid, p)), []).append(habia)
         if v["contenido"] is None:
-            if p.exists():
+            if p.exists():   # va a la Papelera: si adentro había algo tuyo, no se pierde
                 a_la_papelera(p)
             return None
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(v["contenido"].encode("utf-8"))
         return v["contenido"]
+
+    def rehacer(self, pid, ruta):
+        clave = (pid, self._rel(pid, self.ruta(pid, ruta, escribir=True)))
+        pila = self.rehechas.get(clave) or []
+        if not pila or pila[-1] is None:
+            raise ErrorTaller("No hay nada para rehacer en ese archivo.")
+        contenido = pila.pop()
+        self.guardar(pid, ruta, contenido)     # guardar() olvida la pila: se repone lo que quedaba
+        if pila:
+            self.rehechas[clave] = pila
+        return contenido
 
     def crear_carpeta(self, pid, ruta):
         self.ruta(pid, ruta, escribir=True).mkdir(parents=True, exist_ok=True)
@@ -192,7 +212,7 @@ class Taller:
             return (a["ruta"] != abierto, nombre not in pedido.lower(),
                     nombre not in ("index.html", "app.js", "main.py", "readme.md", "style.css", "estilo.css"), a["tam"])
         for a in sorted(archivos, key=puntaje):
-            if a["tam"] > MAX_TEXTO:
+            if a["tam"] > MAX_TEXTO or SECRETO.search(a["ruta"]):
                 continue
             libre = tope - len(texto)
             if a["tam"] + 80 > libre and a["ruta"] != abierto:
@@ -227,9 +247,12 @@ class Taller:
                     antes = _saltos(self.leer(pid, rel))
                     cambios[rel] = {"ruta": rel, "antes": antes, "despues": antes, "nuevo": False}
                 actual = cambios[rel]["despues"]
-                if not busca or actual.count(busca) != 1:
-                    raise ErrorTaller("no encontré la parte exacta para cambiar; pedíselo de nuevo.")
-                cambios[rel]["despues"] = actual.replace(busca, pone)
+                if pone.strip() and pone.strip() in actual and (not busca.strip() or actual.count(busca) == 0):
+                    continue   # ya estaba aceptado
+                try:
+                    cambios[rel]["despues"] = paginas.cambiar(actual, busca, pone)
+                except paginas.NoUbicado as e:
+                    raise ErrorTaller("esa parte está en más de un lugar; decime cuál." if "veces" in str(e) else "no encontré la parte exacta para cambiar; pedíselo de nuevo.")
             except ErrorTaller as e:
                 problemas.append(f"{ruta}: {e}")
         return texto, [c for c in cambios.values() if c["antes"] != c["despues"] or c["nuevo"]], problemas
@@ -240,7 +263,8 @@ def _saltos(t):
 
 
 _ARCHIVO = re.compile(r'<archivo\s+ruta="([^"\n]+)"\s*>\n?(.*?)\n?</archivo>', re.S)
-_CAMBIO = re.compile(r'<cambio\s+ruta="([^"\n]+)"\s*>\s*<buscar>\n?(.*?)\n?</buscar>\s*<poner>\n?(.*?)\n?</poner>\s*</cambio>', re.S)
+_CAMBIO = re.compile(r'<cambio\s+ruta="([^"\n]+)"\s*>(.*?)</cambio>', re.S)
+_PAR = re.compile(r"<buscar>\n?((?:(?!<buscar>).)*?)\n?</buscar>\s*<poner>\n?(.*?)\n?</poner>", re.S)   # puede haber varios en un mismo <cambio>
 
 
 def _sin_cercas(c):
@@ -251,12 +275,12 @@ def _sin_cercas(c):
 
 def separar(respuesta):
     r = _saltos(respuesta)
-    parches = [(a.strip(), b, c) for a, b, c in _CAMBIO.findall(r)]
+    parches = [(a.strip(), b, c) for a, dentro in _CAMBIO.findall(r) for b, c in _PAR.findall(dentro)]
     sin = _CAMBIO.sub("", r)
     archivos = [(a.strip(), _sin_cercas(b).rstrip("\n") + "\n") for a, b in _ARCHIVO.findall(sin)]
     texto = _ARCHIVO.sub("", sin)
     if re.search(r"<(archivo|cambio)\s+ruta=", texto):  # se cortó por largo: no proponer un archivo a medias
-        texto = re.split(r"<(?:archivo|cambio)\s+ruta=", texto)[0] + "\n\n(La respuesta se cortó por larga. Pedime que siga con lo que falta.)"
+        texto = re.split(r"<(?:archivo|cambio)\s+ruta=", texto)[0]
     texto = re.sub(r"```[\w+-]*\s*```", "", texto)
     return re.sub(r"\n{3,}", "\n\n", texto).strip(), archivos, parches
 

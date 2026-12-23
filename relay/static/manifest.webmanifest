@@ -1,14 +1,19 @@
 {
-  "name": "Timai Print",
+  "id": "/",
+  "name": "Timai",
   "short_name": "Timai",
-  "description": "Tu impresora 3D desde el celular",
+  "description": "Pedí una idea y miralo hecho: páginas, juegos, diseños y textos.",
   "lang": "es",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#1c1f22",
-  "theme_color": "#1c1f22",
+  "background_color": "#f7f6f2",
+  "theme_color": "#f7f6f2",
+  "categories": ["productivity", "education", "utilities"],
+  "shortcuts": [
+    { "name": "Tareas", "url": "/#/tareas" },
+    { "name": "Creaciones", "url": "/#/creaciones" }
+  ],
   "icons": [
     { "src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
