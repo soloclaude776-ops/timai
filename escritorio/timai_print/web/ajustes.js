@@ -48,16 +48,19 @@ const AJUSTES = {
     const avanzado = el("details", { className: "tarjeta" }, el("summary", { textContent: "Modelos de Groq y Gemini" }));
     const mChat = el("input", { value: k.groq.modelo_chat || "" }), mVoz = el("input", { value: k.groq.modelo_voz || "" }), mGem = el("input", { value: k.ia.gemini_modelo || "", placeholder: "El más nuevo" });
     avanzado.append(campoAjuste("Groq: chat", mChat, "Si deja de existir, Timai elige otro solo."), campoAjuste("Groq: voz", mVoz), campoAjuste("Gemini", mGem), el("div", { className: "fila final" }, boton("Guardar", () => intentar(() => guardarConfig({ groq: { modelo_chat: mChat.value.trim() || "openai/gpt-oss-120b", modelo_voz: mVoz.value.trim() || "whisper-large-v3-turbo" }, ia: { gemini_modelo: mGem.value.trim() } })), { clase: "btn primario" })));
+    const auto = el("section", { className: "tarjeta ia" + (tipo === "auto" || tipo === "nube" ? " elegida" : "") }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: "Automática" }), tipo === "auto" || tipo === "nube" ? el("span", { className: "etiqueta viva", textContent: "En uso" }) : boton("Usar esta", () => intentar(() => elegir("auto")), { clase: "btn chico primario" })),
+      el("p", { className: "tenue", textContent: app.ia.nube ? "Viene con tu cuenta, sin claves. Si se llena, sigue con la clave tuya que tengas abajo." : "Usa la IA de Timai apenas esté prendida. Mientras tanto, la clave tuya que tengas abajo." }),
+      app.ia.admin ? el("div", { className: "fila" }, el("a", { className: "btn", href: `${app.cuenta?.url || ""}/admin`, target: "_blank", rel: "noopener" }, icono("candado", 16), el("span", { textContent: "Panel de administrador" })), el("small", { className: "tenue", textContent: "Acá ponés la clave que usan todos." })) : null);
     c.replaceChildren(
       el("div", { className: "fila" }, el("p", { textContent: app.ia.lista ? `Timai está usando ${app.ia.nombre}.` : "Timai todavía no tiene una IA conectada: solo entiende órdenes fijas." }), el("span", { className: "espacio" }), boton("Probar", probar, { clase: "btn chico prueba-ia" })), prueba,
-      deClave("gemini", "Google Gemini (gratis)", "https://aistudio.google.com/apikey", "Charla, programa, diseña y mira fotos. Si sos menor de edad, pedile a un adulto de tu familia que saque la clave.", k.ia.tiene_gemini, (v) => guardarConfig({ ia: { gemini_clave: v } }, "")),
+      auto,
+      el("h2", { className: "sub", textContent: "Usar una clave tuya" }),
       deClave("groq", "Groq (gratis)", "https://console.groq.com/keys", "Muy rápida para charlar y programar. También entiende mejor tu voz. No mira fotos. Si sos menor, que la saque un adulto.", k.groq.tiene_clave, (v) => guardarConfig({ groq: { clave: v } }, "")),
-      simple("nube", "IA de Timai", app.funciones?.ia_nube ? "Viene incluida con tu cuenta, sin claves." : "Va a venir incluida con tu cuenta, sin claves. Todavía está en el laboratorio."),
-      simple("timai", "Modelo propio de Timai", "Corre en esta PC sin internet. Todavía está entrenando, así que puede contestar cualquier cosa."),
+      deClave("gemini", "Google Gemini (gratis)", "https://aistudio.google.com/apikey", "Además mira fotos. Si sos menor de edad, pedile a un adulto de tu familia que saque la clave.", k.ia.tiene_gemini, (v) => guardarConfig({ ia: { gemini_clave: v } }, "")),
       el("details", { className: "tarjeta ia" + (tipo === "otra" ? " elegida" : ""), open: tipo === "otra" }, el("summary", { textContent: "Otra IA (Ollama, LM Studio, OpenRouter…)" }), campoAjuste("Dirección", url, "Tiene que ser compatible con OpenAI."), campoAjuste("Clave", clave), campoAjuste("Modelo", modelo),
         el("div", { className: "fila final" }, boton("Usar esta", () => intentar(async () => { if (!url.value.trim()) throw new Error("Falta la dirección."); await guardarConfig({ ia: { otra_url: url.value.trim(), otra_clave: clave.value.trim(), otra_modelo: modelo.value.trim() }, cerebro: { tipo: "otra" } }, ""); AJUSTES.ia(c); $(".prueba-ia", c).click(); }), { clase: "btn primario" }))),
-      simple("comandos", "Sin IA", "Solo órdenes fijas: abrir programas, recordatorios, clima, cuentas y la impresora."), avanzado,
-      el("p", { className: "tenue", textContent: "Las claves se guardan cifradas en esta PC. Lo que escribís viaja a la IA que elijas, y a nadie más." }));
+      avanzado, simple("comandos", "Sin IA", "Solo órdenes fijas: abrir programas, recordatorios, clima, cuentas y la impresora."),
+      el("p", { className: "tenue", textContent: "Tus claves se guardan cifradas en esta PC. Con la automática, lo que escribís pasa por el servidor de Timai y lo contesta Groq; con una clave tuya va directo a esa IA." }));
   },
 
   voz(c) {

@@ -8,7 +8,7 @@ const el = (tag, props = {}, ...hijos) => {
   for (const [k, v] of Object.entries(props)) {
     if (k === "data") Object.assign(n.dataset, v);
     else if (k.startsWith("aria-") || k === "role") n.setAttribute(k, v);
-    else if (k === "style" && typeof v === "object") Object.assign(n.style, v);
+    else if (k === "style" && typeof v === "object") for (const [a, b] of Object.entries(v)) a.startsWith("--") ? n.style.setProperty(a, b) : (n.style[a] = b);
     else n[k] = v;
   }
   for (const h of hijos.flat()) if (h != null && h !== false) n.append(h);
@@ -37,6 +37,10 @@ const TRAZOS = {
   celular: "M7 3h10v18H7zM11 18h2", robot: "M5 9h14v10H5zM12 5v4M9 13v2M15 13v2M2 13v3M22 13v3", monitor: "M3 5h18v12H3zM9 21h6M12 17v4", pausa: "M8 5v14M16 5v14", seguir: "M7 4v16l12-8z",
   nube: "M7 18a4 4 0 0 1 0-8 5 5 0 0 1 10-1 4 4 0 0 1 0 9z", pin: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7", texto: "M5 6V4h14v2M12 4v16M9 20h6", rect: "M4 6h16v12H4z", elipse: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
   linea: "M4 19 20 5", triangulo: "M12 5l9 15H3z", estrella: "m12 3 2.700 6 6.300.600-4.800 4.300 1.500 6.300L12 17l-5.700 3.200 1.500-6.300L3 9.600 9.300 9z", capas: "m12 4 9 5-9 5-9-5zM3 14l9 5 9-5", arriba: "m6 14 6-6 6 6", abajo: "m6 10 6 6 6-6",
+  adelante: "M9 5l7 7-7 7", tablet: "M5 3h14v18H5zM11 18h2", agrandar: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", senalar: "M4 4l6.500 16 2.300-6.700L19.500 11z", tabla: "M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14", menos: "M6 12h12",
+  paleta: "M12 21a9 9 0 1 1 9-9c0 2.500-2 3.500-4 3.500h-1.500a1.800 1.800 0 0 0-1 3.300c.8.700.3 2.200-2.500 2.200ZM7.500 12h.01M10 7.500h.01M15 8h.01", juego: "M7 8h10a4 4 0 0 1 4 4.500l-.6 3.500a2.300 2.300 0 0 1-4 1L15 15H9l-1.400 2a2.300 2.300 0 0 1-4-1L3 12.500A4 4 0 0 1 7 8ZM8 10.500v3M6.500 12h3M16 12h.01", musica: "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Z", libro: "M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2ZM12 6v14", idea: "M9 18h6M10 21h4M8 14.500a6 6 0 1 1 8 0c-.7.700-1 1.500-1 2.500H9c0-1-.3-1.800-1-2.500Z",
+  corazon: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10Z", emoji: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.500 14.500c2 2.200 5 2.200 7 0M9 9.500h.01M15 9.500h.01",
+  grafico: "M4 20h16M7 20v-7M12 20V5M17 20v-10",
   candado: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3", volver: "M15 5l-7 7 7 7", persona: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
 };
 function icono(nombre, tam = 18) {
@@ -177,7 +181,8 @@ function enLinea(texto) {
   f.append(texto.slice(i));
   return f;
 }
-function markdown(texto, { alVer } = {}) {
+// opciones: alVer(codigo, lengua) abre una página; fichas: las páginas se muestran como miniatura; vivo: el texto todavía está llegando
+function markdown(texto, op = {}) {
   const raiz = el("div", { className: "md" });
   const L = texto.replace(/\r/g, "").split("\n");
   let i = 0;
@@ -213,14 +218,14 @@ function markdown(texto, { alVer } = {}) {
       while (i < L.length && !L[i].trim().startsWith(m[1])) cuerpo.push(L[i++]);
       const cerrado = i < L.length;
       i++;
-      raiz.append(bloqueCodigo(cuerpo.join("\n"), m[2], cerrado, alVer));
+      raiz.append(bloque(cuerpo.join("\n"), m[2], cerrado, op));
     } else if ((m = x.match(/^\s*(#{1,6})\s+(.*?)#*$/))) {
       raiz.append(el("h" + Math.min(6, m[1].length + 1), {}, enLinea(m[2]))); i++;
     } else if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(x)) { raiz.append(el("hr")); i++; }
     else if (/^\s*>/.test(x)) {
       const q = [];
       while (i < L.length && /^\s*>/.test(L[i])) q.push(L[i++].replace(/^\s*>\s?/, ""));
-      const b = el("blockquote"); b.append(...markdown(q.join("\n")).childNodes); raiz.append(b);
+      const b = el("blockquote"); b.append(...markdown(q.join("\n"), op).childNodes); raiz.append(b);
     } else if (/^\s*([-*+]|\d+[.)])\s/.test(x)) raiz.append(lista(x.match(/^\s*/)[0].length));
     else if (/^\s*\|.*\|/.test(x) && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(L[i + 1] || "")) {
       const celdas = (r) => r.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
@@ -238,6 +243,13 @@ function markdown(texto, { alVer } = {}) {
     }
   }
   return raiz;
+}
+function bloque(codigo, lengua, cerrado, op) {
+  const l = lengua.toLowerCase();
+  if (l === "visual") return cerrado ? Visual.pintar(codigo) || bloqueCodigo(codigo, "json", true) : op.vivo ? Visual.haciendo() : bloqueCodigo(codigo, "json", true);
+  if (l === "cambios" && op.vivo) return el("div", { className: "ficha-haciendo", role: "status" }, icono("lapiz", 18), el("div", {}, el("b", { textContent: "Cambiando la página" }), el("small", { textContent: "Solo toco lo que pediste…" })), el("i", {}));
+  if (op.fichas && (l === "html" || l === "svg")) return op.vivo && !cerrado ? fichaHaciendo(codigo, l) : fichaPagina(codigo, l, { alVer: op.alVer, corre: op.corre });
+  return bloqueCodigo(codigo, lengua, cerrado, op.alVer);
 }
 function bloqueCodigo(codigo, lengua, cerrado, alVer) {
   const c = el("code");

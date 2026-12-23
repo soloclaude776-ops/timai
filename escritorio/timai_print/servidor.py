@@ -87,8 +87,9 @@ def crear_app(nucleo):
         }
 
     def estado_ia():
-        p, elegida = nucleo.proveedor(), nucleo.config.get("cerebro").get("tipo", "comandos")
-        return {"lista": bool(p), "nombre": p.etiqueta if p else "Sin IA", "tipo": elegida, "imagenes": bool(p and p.imagenes)}
+        p, elegida = nucleo.proveedor(), nucleo.config.get("cerebro").get("tipo", "auto")
+        return {"lista": bool(p), "nombre": p.etiqueta if p else "Sin IA", "tipo": elegida, "imagenes": bool(p and p.imagenes),
+                "nube": bool(nucleo.relay.funciones().get("ia_nube")), "admin": bool(nucleo.relay.funciones().get("admin"))}
 
     @app.websocket("/ws")
     async def ws(w: WebSocket):

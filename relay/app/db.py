@@ -154,6 +154,14 @@ resultados = Table(
     Column("creado_en", Float, nullable=False),
 )
 
+ia_uso = Table(
+    "ia_uso", meta,                              # cuánto usa cada cuenta la IA de Timai, por día (ver ia.py)
+    Column("dia", String(10), primary_key=True),
+    Column("usuario_id", Integer, primary_key=True),
+    Column("pedidos", Integer, nullable=False, default=0),
+    Column("tokens", Integer, nullable=False, default=0),
+)
+
 ajustes = Table(
     "ajustes", meta,
     Column("clave", String(100), primary_key=True),
@@ -200,5 +208,5 @@ def ahora():
     return time.time()
 
 
-__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "func", "crear_tablas", "ajuste",
+__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "ia_uso", "func", "crear_tablas", "ajuste",
            "todos_los_ajustes", "guardar_ajuste", "ahora", "select", "insert", "update", "delete"]

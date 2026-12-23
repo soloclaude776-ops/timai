@@ -5,12 +5,13 @@ import mimetypes
 import re
 import secrets
 import urllib.error
+from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
-from . import diseno, laboratorio, taller
+from . import diseno, laboratorio, modelo_propio, paginas, taller
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
 from .relay_cliente import ErrorRelay
@@ -22,12 +23,23 @@ FICHA_VISTA = secrets.token_urlsafe(16)   # para que solo esta ventana pueda abr
 AISLADA = {"Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups",
            "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff"}
 # Le cuenta a la ventana los errores de la página que se está probando, para poder pedirle a Timai que los arregle.
-VIGIA = (b'<script>addEventListener("error",e=>parent.postMessage({timai:"error",texto:e.message?e.message+(e.lineno?'
-         b'" ("+(e.filename||"").split("/").pop().split("?")[0]+", rengl\xc3\xb3n "+e.lineno+")":""):"No se pudo cargar "+'
-         b'((e.target&&(e.target.src||e.target.href))||"un archivo").split("/").pop()},"*"),true);addEventListener("unhandledrejection",'
-         b'e=>parent.postMessage({timai:"error",texto:String(e.reason)},"*"))</script>')
+# También deja señalar elementos. Va en un solo renglón para no correr los números de los errores.
+VIGIA = b"<script>" + b" ".join(x.strip() for x in (Path(__file__).parent / "web" / "vigia.js").read_bytes().splitlines()) + b"</script>"
 TIPOS = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html", ".htm": "text/html",
          ".svg": "image/svg+xml", ".json": "application/json", ".wasm": "application/wasm", ".webp": "image/webp"}
+
+EJEMPLOS = {
+    "sistema-solar": ("Sistema solar", "Haceme un sistema solar que se mueva y me cuente de cada planeta.", ["Agregale la Luna girando a la Tierra", "Ponele un modo sin nombres para adivinar", "Hacelo con colores más fríos"]),
+    "viborita": ("Viborita", "Haceme el juego de la viborita, bien lindo.", ["Agregale una fruta dorada que valga 5", "Poné obstáculos después de 10 puntos", "Cambiale los colores a violeta y naranja"]),
+    "cumple": ("Invitación de cumpleaños", "Haceme una invitación de cumpleaños con confeti y cuenta regresiva.", ["Cambiá el nombre por Mateo", "Hacela de temática espacial", "Que el botón mande un WhatsApp"]),
+    "mandala": ("Mandala mágico", "Haceme algo para dibujar mandalas con el mouse.", ["Agregá un botón para guardar el dibujo", "Que el pincel sea más grueso", "Sumá una paleta de colores pastel"]),
+    "cafe": ("Página de un café", "Haceme la página de un café de barrio.", ["Cambiala a una heladería", "Agregá una sección con opiniones", "Poné el fondo más claro"]),
+    "piano": ("Piano de colores", "Haceme un piano de colores que suene de verdad.", ["Que grabe lo que toco y lo repita", "Agregá sonido de batería abajo", "Hacé que toque el feliz cumpleaños"]),
+}
+
+
+def pagina_ejemplo(eid):
+    return (Path(__file__).parent / "web" / "ejemplos" / f"{eid}.html").read_text("utf-8").strip()
 
 
 def crear_rutas(nucleo):
@@ -82,6 +94,27 @@ def crear_rutas(nucleo):
     def buscar(q: str = ""):
         return a.buscar(q.strip()[:80])
 
+    # ------------------------------------------------------------- inicio: lo que ya hiciste y páginas listas para tocar
+    @r.get("/api/paginas")
+    def ultimas_paginas():
+        lista = []
+        for m in a.con_paginas(30):
+            p = paginas.ultima(m["texto"])
+            if p and "Página de ejemplo" not in m["texto"][:80] and len(lista) < 3:
+                lista.append({"charla": m["charla"], "creado": m["creado"], "lengua": p[0], "codigo": p[1]})
+        return {"paginas": lista}
+
+    @r.post("/api/ejemplos/{eid}")
+    def abrir_ejemplo(eid: str):
+        if eid not in EJEMPLOS:
+            return JSONResponse({"error": "Ese ejemplo no está."}, 404)
+        titulo, pedido, ideas = EJEMPLOS[eid]
+        codigo = pagina_ejemplo(eid)
+        c = a.crear_charla(titulo)
+        a.agregar_mensaje(c["id"], "yo", pedido)
+        a.agregar_mensaje(c["id"], "timai", f"Página de ejemplo: ya funciona. Pedime cualquier cambio, o tocá **Señalar** y mostrame qué parte.\n\n```html\n{codigo}\n```", {"ideas": ideas})
+        return {"charla": c["id"]}
+
     # ------------------------------------------------------------- memoria
     @r.get("/api/memoria")
     def memoria():
@@ -102,11 +135,15 @@ def crear_rutas(nucleo):
         d = await cuerpo(req)
 
         def crear():
-            nombre = str(d.get("nombre") or "").strip()
+            ejemplo = d.get("ejemplo") if d.get("ejemplo") in EJEMPLOS else None
+            nombre = str(d.get("nombre") or "").strip() or (EJEMPLOS[ejemplo][0] if ejemplo else "")
             if not nombre:
                 raise ErrorTaller("Ponele un nombre al proyecto.")
-            carpeta = taller.validar_carpeta(d["carpeta"]) if d.get("carpeta") else taller.crear_carpeta(nombre)
-            return {"proyecto": a.crear_proyecto(nombre, str(d.get("instrucciones") or ""), carpeta)}
+            carpeta = taller.crear_carpeta(nombre) if ejemplo or not d.get("carpeta") else taller.validar_carpeta(d["carpeta"])
+            p = a.crear_proyecto(nombre, str(d.get("instrucciones") or ""), carpeta)
+            if ejemplo:
+                nucleo.taller.guardar(p["id"], "index.html", pagina_ejemplo(ejemplo) + "\n", nuevo=True)
+            return {"proyecto": p}
         return await hacer(crear)
 
     @r.get("/api/proyectos/{pid}")
@@ -216,6 +253,11 @@ def crear_rutas(nucleo):
         d = await cuerpo(req)
         return await hacer(lambda: {"datos": nucleo.charlas.disenar(str(d.get("pedido") or ""), d.get("datos"))})
 
+    @r.post("/api/disenos/contenido")
+    async def contenido_diseno(req: Request):
+        d = await cuerpo(req)
+        return await hacer(lambda: {"contenido": nucleo.charlas.contenido_diseno(str(d.get("pedido") or ""), str(d.get("formato") or ""))})
+
     @r.post("/api/disenos/{did}/borrar")
     def borrar_diseno(did: str):
         a.borrar_diseno(did)
@@ -251,6 +293,18 @@ def crear_rutas(nucleo):
         d = await cuerpo(req)
         return await hacer(nucleo.relay.pedir, "/api/cuenta/avisos",
                            {"producto": str(d.get("id") or ""), "activo": bool(d.get("activo"))})
+
+    # ------------------------------------------------------------- el modelo propio, que todavía aprende
+    @r.get("/api/modelo")
+    def ver_modelo():
+        return modelo_propio.estado(nucleo.config)
+
+    @r.post("/api/modelo/{que}")
+    async def usar_modelo(que: str, req: Request):
+        d = await cuerpo(req)
+        if que == "prender":
+            return await hacer(lambda: modelo_propio.prender(nucleo.config) or {"ok": True})
+        return await hacer(lambda: {"texto": modelo_propio.charlar(nucleo.config, d.get("mensajes") or [])})
 
     @r.post("/api/imagenes")
     async def imagenes(req: Request):

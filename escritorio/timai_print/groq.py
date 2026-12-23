@@ -21,8 +21,7 @@ class ModeloNoDisponible(ErrorGroq):
 
 
 # Preferencias para charlar, de mejor a peor. Nunca se usa Qwen (pedido del usuario).
-PREFERIDOS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "meta-llama/llama-4-maverick-17b-128e-instruct",
-              "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+PREFERIDOS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
 EXCLUIR = ("qwen", "whisper", "guard", "orpheus", "allam", "safeguard", "tts", "playai", "compound")
 
 

@@ -8,10 +8,21 @@ const s = (tag, atributos = {}, ...hijos) => {
   n.append(...hijos.filter((h) => h != null));
   return n;
 };
-const FUENTES = ["Segoe UI", "Georgia", "Impact", "Arial Black", "Trebuchet MS", "Verdana", "Consolas", "Comic Sans MS"];
-const TAMANOS = [["Publicación cuadrada", 1080, 1080], ["Historia o estado", 1080, 1920], ["Afiche", 1240, 1754], ["Presentación", 1920, 1080], ["Miniatura de video", 1280, 720], ["Logo", 800, 800], ["Tarjeta", 1050, 600]];
+const FUENTES = ["Segoe UI", "Georgia", "Impact", "Arial Black", "Bahnschrift", "Trebuchet MS", "Palatino Linotype", "Constantia", "Candara", "Verdana", "Segoe Print", "Ink Free", "Consolas", "Comic Sans MS", "Segoe UI Emoji"];
 const COLORES = ["#0f766e", "#5eead4", "#051a18", "#1c1f22", "#f4f3ef", "#ffffff", "#000000", "#e4572e", "#f2b134", "#3a6ea5", "#7a5195", "#8a8f94"];
-const NOMBRES = { texto: "Texto", rect: "Rectángulo", elipse: "Círculo", linea: "Línea", triangulo: "Triángulo", estrella: "Estrella", imagen: "Foto", carita: "Carita de Timai" };
+const NOMBRES = { texto: "Texto", rect: "Rectángulo", elipse: "Círculo", linea: "Línea", triangulo: "Triángulo", estrella: "Estrella", imagen: "Foto", carita: "Carita de Timai", forma: "Forma" };
+// Figuras: cada una da su trazo para un ancho y un alto.
+const circulito = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+const estirar = (trazo) => (w, h) => { let x = true; return trazo.replace(/-?\d+(\.\d+)?/g, (n) => { const v = (n * (x ? w : h)) / 100; x = !x; return Math.round(v * 100) / 100; }); };
+const poligono = (n, giro = 0) => (w, h) => "M" + Array.from({ length: n }, (_, i) => { const a = giro + (i * 2 * Math.PI) / n; return `${w / 2 + (Math.cos(a) * w) / 2} ${h / 2 + (Math.sin(a) * h) / 2}`; }).join("L") + "Z";
+const FIGURAS = {
+  arco: ["Arco", (w, h) => { const r = Math.min(w / 2, h); return `M0 ${h}V${r}A${w / 2} ${r} 0 0 1 ${w} ${r}V${h}Z`; }], medio: ["Medio círculo", (w, h) => `M0 ${h}A${w / 2} ${h} 0 0 1 ${w} ${h}Z`], cuarto: ["Cuarto de círculo", (w, h) => `M0 0H${w}A${w} ${h} 0 0 1 0 ${h}Z`], hoja: ["Hoja", (w, h) => `M0 0H${w / 2}A${w / 2} ${h / 2} 0 0 1 ${w} ${h / 2}V${h}H${w / 2}A${w / 2} ${h / 2} 0 0 1 0 ${h / 2}Z`],
+  rombo: ["Rombo", poligono(4)], hexagono: ["Hexágono", poligono(6, Math.PI / 6)], flor: ["Flor", (w, h) => { const n = 10, p = (i, k) => { const a = (i * Math.PI) / n; return `${w / 2 + (Math.cos(a) * w * k) / 2} ${h / 2 + (Math.sin(a) * h * k) / 2}`; }; let d = `M${p(0, 0.9)}`; for (let i = 0; i < n; i++) d += `Q${p(2 * i + 1, 1.12)} ${p(2 * i + 2, 0.9)}`; return d + "Z"; }],
+  estrella4: ["Destello", estirar("M50 0C54 34 66 46 100 50C66 54 54 66 50 100C46 66 34 54 0 50C34 46 46 34 50 0Z")], corazon: ["Corazón", estirar("M50 96C12 66 0 46 0 27C0 11 12 2 26 2C37 2 46 8 50 18C54 8 63 2 74 2C88 2 100 11 100 27C100 46 88 66 50 96Z")], mancha: ["Mancha", estirar("M48 2C66 0 86 10 94 30C102 50 98 72 82 86C66 100 38 101 20 88C4 76 -2 52 4 34C10 16 30 4 48 2Z")], gota: ["Gota", estirar("M50 0C62 22 88 40 88 64C88 84 71 100 50 100C29 100 12 84 12 64C12 40 38 22 50 0Z")], rayo: ["Rayo", estirar("M62 0L14 56L46 56L34 100L86 40L54 40L62 0Z")], escudo: ["Escudo", estirar("M50 0C66 10 82 14 96 14C98 56 84 84 50 100C16 84 2 56 4 14C18 14 34 10 50 0Z")], nube: ["Nube", estirar("M24 90C8 90 0 78 0 66C0 54 8 45 20 43C22 22 36 10 54 10C70 10 82 21 85 37C95 40 100 51 100 63C100 78 91 90 76 90Z")], globo: ["Globo de diálogo", estirar("M14 0L86 0C94 0 100 6 100 16L100 60C100 70 94 76 86 76L42 76L20 100L22 76L14 76C6 76 0 70 0 60L0 16C0 6 6 0 14 0Z")], flecha: ["Flecha", estirar("M0 34L60 34L60 8L100 50L60 92L60 66L0 66Z")],
+  rayos: ["Rayos de sol", (w, h) => Array.from({ length: 18 }, (_, i) => { const p = (a) => `${w / 2 + (Math.cos(a) * w) / 2} ${h / 2 + (Math.sin(a) * h) / 2}`, a = (i * Math.PI) / 9; return `M${w / 2} ${h / 2}L${p(a)}L${p(a + Math.PI / 18)}Z`; }).join("")], anillos: ["Anillos", (w, h) => { const r = Math.min(w, h) / 2; return [1, 0.86, 0.72, 0.58, 0.44, 0.3].map((k) => circulito(w / 2, h / 2, r * k)).join(""); }], puntos: ["Puntos", (w, h) => { const p = Math.min(w, h) / 6, d = []; for (let y = p / 2; y < h; y += p) for (let x = p / 2; x < w; x += p) d.push(circulito(x, y, p * 0.23)); return d.join(""); }],
+  rayas: ["Rayas", (w, h) => Array.from({ length: 5 }, (_, i) => `M0 ${(i * h) / 5}H${w}V${((i + 0.5) * h) / 5}H0Z`).join("")], ola: ["Ola", (w, h) => { const g = h * 0.34, n = 4, p = w / n; let d = `M0 ${h / 2}`; for (let i = 0; i < n; i++) d += `Q${p * (i + 0.5)} ${i % 2 ? h * 1.1 : -h * 0.1} ${p * (i + 1)} ${h / 2}`; d += `V${h / 2 + g}`; for (let i = n - 1; i >= 0; i--) d += `Q${p * (i + 0.5)} ${(i % 2 ? h * 1.1 : -h * 0.1) + g} ${p * i} ${h / 2 + g}`; return d + "Z"; }], zigzag: ["Zigzag", (w, h) => { const n = 8, g = h * 0.4; const y = (i) => (i % 2 ? h - g : 0); let d = "M"; for (let i = 0; i <= n; i++) d += `${i ? "L" : ""}${(w * i) / n} ${y(i)}`; for (let i = n; i >= 0; i--) d += `L${(w * i) / n} ${y(i) + g}`; return d + "Z"; }],
+  boleto: ["Entrada", (w, h) => { const r = Math.min(w, h) * 0.05, y = h * 0.62, q = r * 0.9; return `M${q} 0H${w - q}Q${w} 0 ${w} ${q}V${y - r}A${r} ${r} 0 0 0 ${w} ${y + r}V${h - q}Q${w} ${h} ${w - q} ${h}H${q}Q0 ${h} 0 ${h - q}V${y + r}A${r} ${r} 0 0 0 0 ${y - r}V${q}Q0 0 ${q} 0Z`; }], boletov: ["Entrada acostada", (w, h) => { const r = Math.min(w, h) * 0.055, x = w * 0.68, q = r * 0.9; return `M${q} 0H${x - r}A${r} ${r} 0 0 0 ${x + r} 0H${w - q}Q${w} 0 ${w} ${q}V${h - q}Q${w} ${h} ${w - q} ${h}H${x + r}A${r} ${r} 0 0 0 ${x - r} ${h}H${q}Q0 ${h} 0 ${h - q}V${q}Q0 0 ${q} 0Z`; }],
+};
 
 // ------------------------------------------------------------------ dibujar
 const lapiz = document.createElement("canvas").getContext("2d");
@@ -38,12 +49,21 @@ function renglones(e) {
 }
 const altoLinea = (e) => e.tam * (e.alto_linea || 1.15);
 
+let cuentaDegrade = 0;
+/** Degradé de `a` hacia `b` («none» = se va haciendo transparente). Ángulo 0: de abajo hacia arriba. */
+function degrade(a, b, angulo = 0) {
+  const id = `dg${++cuentaDegrade}`, r = (angulo * Math.PI) / 180, x = Math.sin(r) / 2, y = -Math.cos(r) / 2;
+  return [id, s("linearGradient", { id, x1: 0.5 - x, y1: 0.5 - y, x2: 0.5 + x, y2: 0.5 + y }, s("stop", { offset: 0, "stop-color": a }), s("stop", { offset: 1, "stop-color": b === "none" ? a : b, "stop-opacity": b === "none" ? 0 : 1 }))];
+}
 function dibujarElemento(e) {
   const pinta = { fill: e.color || "#0f766e" };
+  let dg = null;
+  if (e.color2 && /^(rect|elipse|triangulo|forma)$/.test(e.tipo) && e.color !== "none") { const [id, n] = degrade(e.color, e.color2, e.angulo); dg = n; pinta.fill = `url(#${id})`; }
   if (e.borde && e.color_borde && e.color_borde !== "none") Object.assign(pinta, { stroke: e.color_borde, "stroke-width": e.borde });
   let forma;
   if (e.tipo === "rect") forma = s("rect", { x: e.x, y: e.y, width: e.w, height: e.h, rx: Math.min(e.radio || 0, e.w / 2, e.h / 2), ...pinta });
   else if (e.tipo === "elipse") forma = s("ellipse", { cx: e.x + e.w / 2, cy: e.y + e.h / 2, rx: e.w / 2, ry: e.h / 2, ...pinta });
+  else if (e.tipo === "forma") forma = s("path", { d: (FIGURAS[e.figura] || FIGURAS.rombo)[1](e.w, e.h), transform: `translate(${e.x} ${e.y})`, "fill-rule": "evenodd", "stroke-linejoin": "round", ...pinta });
   else if (e.tipo === "linea") forma = s("rect", { x: e.x, y: e.y, width: e.w, height: Math.max(1, e.h), rx: Math.min(e.w, e.h) / 2, fill: e.color });
   else if (e.tipo === "triangulo") forma = s("polygon", { points: `${e.x + e.w / 2},${e.y} ${e.x + e.w},${e.y + e.h} ${e.x},${e.y + e.h}`, "stroke-linejoin": "round", ...pinta });
   else if (e.tipo === "estrella") {
@@ -57,7 +77,7 @@ function dibujarElemento(e) {
   } else if (e.tipo === "imagen") {
     if (e.src) {
       const id = `r${e.id}`;
-      forma = s("g", {}, s("clipPath", { id }, s("rect", { x: e.x, y: e.y, width: e.w, height: e.h, rx: Math.min(e.radio || 0, e.w / 2, e.h / 2) })),
+      forma = s("g", {}, s("clipPath", { id }, FIGURAS[e.figura] ? s("path", { d: FIGURAS[e.figura][1](e.w, e.h), transform: `translate(${e.x} ${e.y})` }) : s("rect", { x: e.x, y: e.y, width: e.w, height: e.h, rx: Math.min(e.radio || 0, e.w / 2, e.h / 2) })),
         s("image", { href: e.src, x: e.x, y: e.y, width: e.w, height: e.h, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#${id})` }));
     } else forma = s("rect", { x: e.x, y: e.y, width: e.w, height: e.h, rx: e.radio || 0, fill: "#8a8f94", "fill-opacity": 0.35 });
   } else {
@@ -69,11 +89,14 @@ function dibujarElemento(e) {
     L.forEach((l, i) => { const r = s("tspan", { x, y: e.y + i * alto + alto / 2 + e.tam * 0.35 }); r.textContent = l || "\u200b"; t.append(r); });
     forma = s("g", {}, s("rect", { x: e.x, y: e.y, width: e.w, height: e.h, fill: "transparent" }), t);
   }
-  return s("g", { "data-id": e.id, opacity: e.op ?? 1, transform: e.rot ? `rotate(${e.rot} ${e.x + e.w / 2} ${e.y + e.h / 2})` : null }, forma);
+  return s("g", { "data-id": e.id, opacity: e.op ?? 1, transform: e.rot ? `rotate(${e.rot} ${e.x + e.w / 2} ${e.y + e.h / 2})` : null }, dg, forma);
 }
 function dibujarDocumento(d) {
   const v = s("svg", { xmlns: NS, viewBox: `0 0 ${d.ancho} ${d.alto}`, width: d.ancho, height: d.alto });
-  if (d.fondo !== "none") v.append(s("rect", { class: "lienzo-fondo", width: d.ancho, height: d.alto, fill: d.fondo }));
+  if (d.fondo !== "none") {
+    const [id, n] = d.fondo2 ? degrade(d.fondo, d.fondo2, d.angulo) : [];
+    v.append(...(n ? [n] : []), s("rect", { class: "lienzo-fondo", width: d.ancho, height: d.alto, fill: n ? `url(#${id})` : d.fondo }));
+  }
   v.append(...d.elementos.map(dibujarElemento));
   return v;
 }
@@ -93,16 +116,6 @@ async function aImagen(d, ancho, tipo = "image/png", calidad) {
 // ------------------------------------------------------------------ plantillas
 const T = (x, y, w, texto, tam, mas = {}) => ({ tipo: "texto", x, y, w, h: tam * 1.2, texto, tam, peso: 700, color: "#ffffff", alin: "left", fuente: "Segoe UI", ...mas });
 const R = (x, y, w, h, color, mas = {}) => ({ tipo: "rect", x, y, w, h, color, ...mas });
-const PLANTILLAS = [
-  ["Anuncio", { ancho: 1080, alto: 1080, fondo: "#0f766e", elementos: [{ tipo: "elipse", x: 620, y: -220, w: 760, h: 760, color: "#0b5c56" }, T(90, 120, 700, "NUEVO", 34, { espacio: 8, color: "#5eead4" }), T(90, 420, 900, "Tu idea en una frase grande", 128, { peso: 800, alto_linea: 1 }), T(90, 850, 700, "Una línea que cuente por qué importa.", 40, { peso: 400 }), R(90, 960, 120, 10, "#5eead4", { radio: 5 })] }],
-  ["Historia", { ancho: 1080, alto: 1920, fondo: "#1c1f22", elementos: [R(90, 260, 900, 900, "#2dd4bf", { radio: 60 }), { tipo: "carita", x: 340, y: 510, w: 400, h: 400 }, T(90, 1260, 900, "Mirá esto", 150, { peso: 800, color: "#f4f3ef", alin: "center" }), T(140, 1470, 800, "Contá acá la novedad en dos renglones.", 48, { peso: 400, color: "#c9ccce", alin: "center" })] }],
-  ["Invitación", { ancho: 1080, alto: 1350, fondo: "#f4f3ef", elementos: [R(60, 60, 960, 1230, "none", { borde: 6, color_borde: "#1c1f22", radio: 40 }), T(140, 210, 800, "Estás invitado", 54, { color: "#1c1f22", alin: "center", peso: 400, fuente: "Georgia", cursiva: true }), T(100, 440, 880, "Mi cumple", 140, { color: "#e4572e", alin: "center", fuente: "Georgia" }), R(440, 680, 200, 8, "#1c1f22"), T(140, 790, 800, "[día y hora]\n[lugar]", 60, { color: "#1c1f22", alin: "center", peso: 600, alto_linea: 1.4 }), T(140, 1130, 800, "Confirmame antes del [fecha]", 34, { color: "#62686d", alin: "center", peso: 400 })] }],
-  ["Afiche", { ancho: 1240, alto: 1754, fondo: "#f2b134", elementos: [{ tipo: "elipse", x: 170, y: 520, w: 900, h: 900, color: "#e4572e" }, T(90, 110, 1060, "FERIA DE CIENCIAS", 190, { peso: 900, color: "#1c1f22", fuente: "Arial Black", alto_linea: 0.95 }), { tipo: "estrella", x: 470, y: 820, w: 300, h: 300, color: "#f4f3ef" }, T(90, 1520, 1060, "[fecha] · [lugar]", 60, { color: "#1c1f22" })] }],
-  ["Portada", { ancho: 1920, alto: 1080, fondo: "#1c1f22", elementos: [R(0, 0, 40, 1080, "#2dd4bf"), T(160, 360, 1500, "Título del trabajo", 150, { peso: 800, color: "#f4f3ef" }), T(165, 570, 1300, "De qué se trata, en una línea", 52, { peso: 400, color: "#9a9fa3" }), T(165, 900, 1300, "[tu nombre] · [materia]", 36, { peso: 600, color: "#2dd4bf" })] }],
-  ["Miniatura", { ancho: 1280, alto: 720, fondo: "#051a18", elementos: [{ tipo: "elipse", x: 760, y: 90, w: 620, h: 620, color: "#0f766e" }, { tipo: "carita", x: 860, y: 200, w: 330, h: 330 }, T(70, 150, 720, "LO PROBÉ Y PASÓ ESTO", 130, { peso: 900, fuente: "Impact", alto_linea: 1.05, espacio: 2 }), R(70, 590, 330, 14, "#5eead4", { radio: 7 })] }],
-  ["Logo", { ancho: 800, alto: 800, fondo: "#ffffff", elementos: [{ tipo: "elipse", x: 250, y: 150, w: 300, h: 300, color: "#0f766e" }, { tipo: "triangulo", x: 330, y: 215, w: 140, h: 140, color: "#5eead4", rot: 90 }, T(80, 520, 640, "marca", 130, { color: "#1c1f22", alin: "center", peso: 800, espacio: -4 })] }],
-  ["Frase", { ancho: 1080, alto: 1080, fondo: "#f4f3ef", elementos: [T(110, 90, 300, "“", 420, { color: "#2dd4bf", fuente: "Georgia", alto_linea: 0.9 }), T(120, 380, 840, "Escribí acá esa frase que te gusta.", 92, { color: "#1c1f22", fuente: "Georgia", peso: 600, alto_linea: 1.15 }), T(120, 900, 840, "— Quién la dijo", 40, { color: "#62686d", peso: 400 })] }],
-];
 const conIds = (d) => ({ ...d, elementos: d.elementos.map((e) => ({ rot: 0, op: 1, ...e, id: e.id || idNuevo() })) });
 const idNuevo = () => "e" + Math.random().toString(36).slice(2, 9);
 const miniDiseno = (d) => el("a", { className: "mini", href: `#/diseno/${d.id}` }, d.miniatura ? el("img", { src: d.miniatura, alt: "" }) : el("span", { className: "mini-vacia" }, icono("diseno", 26)), el("span", { textContent: d.nombre }));
@@ -117,33 +130,78 @@ async function guardarDisenoNuevo(datos, nombre, proyecto) {
   const { id } = await post("/api/disenos", { nombre, datos: d, miniatura, proyecto });
   ir(`#/diseno/${id}`);
 }
+const FORMATOS = [["Publicación", 1080, 1080], ["Historia", 1080, 1920], ["Afiche", 1240, 1754], ["Presentación", 1920, 1080], ["Miniatura", 1280, 720], ["Tarjeta", 1050, 600], ["Logo", 800, 800]];
+const DIBUJOS = "✨ 🎂 🎈 🎉 🎁 🎄 🔬 🧪 🚀 🌍 ⚽ 🏀 🏆 🎮 🎸 🎤 🎧 🎬 🎨 📷 📚 ✏️ 🎓 💡 🤖 💻 📱 🐶 🐱 🦊 🐼 🦋 🌱 🌻 🌵 🌊 🏖️ ☀️ 🌙 ⭐ 🔥 ❤️ 💍 🍕 🍔 🍰 ☕ 🧉 🍎 🛍️ 💸 🚗 🚲 ✈️ 🏠 👟 👕 💪 🧘 🍼".split(" ");
+// Muestras de la portada de Diseño: el mismo generador, con contenido de ejemplo.
+const MUESTRAS = [
+  ["Afiche", { titulo: "Feria de ciencias", bajada: "Experimentos, robots y volcanes que explotan de verdad.", detalles: ["[día y hora]", "[lugar]"], dibujo: "🌋" }, "rayos", "Sol", "Segoe UI", 3], ["Publicación", { arriba: "Taller gratis", titulo: "Aprendé a programar tu primer juego", detalles: ["[día y hora]"], boton: "Anotate", dibujo: "🎮" }, "gigante", "Noche", "Bahnschrift", 5],
+  ["Historia", { arriba: "Estás invitado", titulo: "Mi cumple", bajada: "Torta, música fuerte y guerra de globos de agua.", detalles: ["[día y hora]", "[lugar]"], dibujo: "🎂" }, "manchas", "Rosa", "Trebuchet MS", 7], ["Presentación", { arriba: "[tu nombre] · [materia]", titulo: "El océano que no conocemos", bajada: "Solo exploramos una parte chiquita del fondo del mar.", dibujo: "🐙" }, "mosaico", "Mar", "Georgia", 12],
+  ["Afiche", { arriba: "Una noche de", titulo: "Cine al aire libre", bajada: "Traé tu manta y algo para picar.", detalles: ["[día y hora]", "[lugar]"], dibujo: "🎬" }, "ventana", "Bosque", "Georgia", 9], ["Miniatura", { titulo: "Lo probé 30 días", dibujo: "🔥" }, "cinta", "Neón", "Impact", 4],
+  ["Publicación", { arriba: "Nos casamos", titulo: "Ana y Juan", bajada: "Queremos festejarlo con vos.", detalles: ["[día y hora]", "[lugar]"], dibujo: "💍" }, "marco", "Papel", "Palatino Linotype", 2], ["Afiche", { arriba: "Escuela abierta", titulo: "Torneo de ajedrez", detalles: ["[día y hora]", "[lugar]"], boton: "Inscribite", dibujo: "♟️" }, "entrada", "Tomate", "Segoe UI", 8],
+  ["Logo", { titulo: "Huella", bajada: "Paseo de perros", dibujo: "🐾" }, "sello", "Menta", "Segoe UI", 21], ["Presentación", { titulo: "Plan de ahorro", bajada: "Cómo juntar para lo que querés, mes a mes.", detalles: ["[tu nombre]"], dibujo: "💸" }, "aurora", "Uva", "Segoe UI", 6],
+];
+const buscarFormato = (n) => FORMATOS.find((f) => f[0] === n) || FORMATOS[0];
+const dibujoSuelto = (d) => { const v = dibujarDocumento(d); v.removeAttribute("width"); v.removeAttribute("height"); return v; };
+const lamina = (d, texto, hacer) => el("button", { type: "button", className: "lamina", style: { aspectRatio: `${d.ancho} / ${d.alto}`, "--r": d.ancho / d.alto }, title: texto, "aria-label": texto, onclick: hacer }, dibujoSuelto(d));
+const figuraFormato = ([, a, b]) => { const k = 20 / Math.max(a, b); return el("i", { className: "formato", style: { width: `${a * k}px`, height: `${b * k}px` } }); };
+
 function inicioDiseno(raiz, proyecto) {
-  const pedido = el("textarea", { rows: 2, placeholder: "Un afiche para la feria de ciencias, alegre, con mucho amarillo…", "aria-label": "Qué querés diseñar" });
-  const tamano = el("select", { "aria-label": "Tamaño" }, TAMANOS.map(([n, a, b], i) => el("option", { value: i, textContent: `${n} (${a} × ${b})` })));
-  const crear = el("button", { className: "btn primario", textContent: "Diseñar" });
-  const forma = el("form", { className: "redactor diseno-pedir" }, pedido, el("div", { className: "redactor-pie" }, tamano, el("span", { className: "espacio" }),
-    boton("En blanco", () => { const [n, a, b] = TAMANOS[tamano.value]; intentar(() => guardarDisenoNuevo({ ancho: a, alto: b, fondo: "#ffffff", elementos: [] }, n, proyecto)); }), crear));
+  let formato = FORMATOS[0], foto = null;
+  const pedido = el("textarea", { rows: 2, placeholder: "Un afiche para la feria de ciencias, alegre, con volcanes…", "aria-label": "Qué querés diseñar" });
+  const crear = el("button", { className: "btn primario", textContent: "Diseñar" }), archivo = el("input", { type: "file", accept: "image/*", hidden: true });
+  const formatos = el("div", { className: "formatos", role: "group", "aria-label": "Tamaño" }), chipFoto = el("span");
+  const pintarFormatos = () => formatos.replaceChildren(...FORMATOS.map((f) => el("button", { type: "button", "aria-pressed": String(f === formato), title: `${f[1]} × ${f[2]}`, onclick: () => { formato = f; pintarFormatos(); } }, figuraFormato(f), f[0])));
+  const pintarFoto = () => chipFoto.replaceChildren(foto ? el("span", { className: "adjunto senalado" }, el("img", { src: foto, alt: "", className: "foto-chica" }), "Tu foto", botonIcono("cerrar", "Sacar la foto", () => { foto = null; pintarFoto(); })) : "");
+  archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "image/jpeg"); pintarFoto(); }); };
+  const forma = el("form", { className: "redactor diseno-pedir" }, chipFoto, pedido, el("div", { className: "redactor-pie" }, botonIcono("imagen", "Usar una foto tuya", () => archivo.click()), archivo, el("span", { className: "espacio" }),
+    boton("En blanco", () => intentar(() => guardarDisenoNuevo({ ancho: formato[1], alto: formato[2], fondo: "#ffffff", elementos: [] }, formato[0], proyecto))), crear));
   pedido.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); forma.requestSubmit(); } };
   forma.onsubmit = (e) => {
     e.preventDefault();
-    const texto = pedido.value.trim(), [, ancho, alto] = TAMANOS[tamano.value];
+    const texto = pedido.value.trim();
     if (!texto) return pedido.focus();
-    crear.disabled = true; crear.textContent = "Diseñando…";
-    intentar(async () => { const { datos } = await post("/api/disenos/pedir", { pedido: texto, datos: { ancho, alto, fondo: "#ffffff", elementos: [] } }); await guardarDisenoNuevo(datos, texto[0].toUpperCase() + texto.slice(1, 60), proyecto); })
+    if (/\blogo(tipo)?\b/i.test(texto)) formato = buscarFormato("Logo");
+    crear.disabled = true; crear.textContent = "Pensando…";
+    const listo = (contenido) => opcionesDiseno(raiz, { contenido, formato, foto, proyecto });
+    (app.ia.lista ? post("/api/disenos/contenido", { pedido: texto, formato: formato[0] }).then((r) => listo(r.contenido), (x) => { aviso(`${x.message} Te armé opciones igual: cambiá los textos a mano.`, "alerta"); listo(contenidoDe(texto)); }) : Promise.resolve(listo(contenidoDe(texto))))
       .finally(() => { crear.disabled = false; crear.textContent = "Diseñar"; });
   };
+  pintarFormatos();
   const mios = el("div", { className: "minis" });
-  raiz.append(cabecera("Diseño", "Pedilo con palabras o empezá de una plantilla. Después movés y cambiás todo a mano."), forma,
-    app.config && !app.ia.lista ? tarjetaSinIA() : "",
-    el("h2", { textContent: "Plantillas" }), el("div", { className: "minis" }, PLANTILLAS.map(([n, d]) => {
-      const v = dibujarDocumento(conIds(structuredClone(d))); v.removeAttribute("width"); v.removeAttribute("height"); v.setAttribute("preserveAspectRatio", "xMidYMid meet");
-      return el("button", { type: "button", className: "mini", onclick: () => intentar(() => guardarDisenoNuevo(structuredClone(d), n, proyecto)) }, el("span", { className: "mini-vacia" }, v), el("span", { textContent: n }));
+  raiz.append(cabecera("Diseño", "Decí qué necesitás y elegí entre varias opciones. Después cambiás lo que quieras."), forma, formatos,
+    el("h2", { textContent: "Empezá de una de estas" }), el("div", { className: "laminas" }, MUESTRAS.map(([f, c, l, p, le, sem]) => {
+      const F1 = buscarFormato(f), primero = { lamina: l, paleta: PALETAS.find((x) => x.nombre === p), letra: LETRAS.find((x) => x.fuente === le), semilla: sem };
+      return lamina(armarLamina(primero, F1[1], F1[2], c), `${f}: ${c.titulo}`, () => opcionesDiseno(raiz, { contenido: c, formato: F1, foto, proyecto, primero }));
     })), el("h2", { textContent: "Tus diseños" }), mios);
   intentar(async () => {
     const { disenos } = await api("/api/disenos");
     if (disenos.length) mios.append(...disenos.map(miniDiseno)); else mios.replaceWith(el("p", { className: "tenue", textContent: "Lo que hagas se guarda solo y aparece acá." }));
   });
   return {};
+}
+
+// ------------------------------------------------------------------ opciones: el mismo contenido en muchas láminas, que cambian mientras escribís
+function opcionesDiseno(raiz, { contenido, formato, foto = null, proyecto = null, primero = null }) {
+  const c = { arriba: "", titulo: "", bajada: "", detalles: [], boton: "", dibujo: "✨", animo: "alegre", ...contenido };
+  let semilla = Math.floor(Math.random() * 1e9), paleta = null, espera = null, lista = [];
+  const logo = () => formato[0] === "Logo", hojas = el("div", { className: "laminas grandes" });
+  const combinarYa = () => { lista = combinar({ animo: c.animo, semilla, paleta, foto, logo: logo(), cuantas: 30 }); if (primero && !paleta) lista.unshift(primero); };
+  // De la lista larga, las primeras que quedan bien con estos textos (sin repetir composición de entrada).
+  const buenas = () => { const salen = [], hay = logo() || Math.abs(formato[1] / formato[2] - 0.95) < 0.3 ? 9 : 8; for (const o of lista) { const d = armarLamina(o, formato[1], formato[2], c, foto); if (d && (logo() || quedoBien(d))) salen.push(d); if (salen.length === hay) break; } return salen; };
+  const pintar = () => { hojas.style.setProperty("--min", formato[1] / formato[2] > 1.25 ? "330px" : formato[1] / formato[2] < 0.7 ? "168px" : "226px"); hojas.replaceChildren(...buenas().map((d) => { return lamina(d, "Usar esta", (e) => { hojas.classList.add("eligiendo"); e.currentTarget.classList.add("elegida"); intentar(() => guardarDisenoNuevo(d, c.titulo.slice(0, 60) || formato[0], proyecto)).finally(() => hojas.classList.remove("eligiendo")); }); })); };
+  const rehacer = () => { raiz.classList.toggle("es-logo", logo()); combinarYa(); pintar(); }, luego = () => { clearTimeout(espera); espera = setTimeout(pintar, 120); };
+  const campo = (id, etiqueta, ejemplo, filas) => { const i = el(filas ? "textarea" : "input", { value: id === "detalles" ? c.detalles.join("\n") : c[id], placeholder: ejemplo, ...(filas ? { rows: filas } : {}) }); i.oninput = () => { c[id] = id === "detalles" ? i.value.split("\n").slice(0, 5) : i.value; luego(); }; return el("label", { className: "prop" + (/arriba|detalles|boton/.test(id) ? " no-logo" : "") }, el("span", { textContent: etiqueta }), i); };
+  const dibujos = el("div", { className: "dibujos" }), colores = el("div", { className: "paletas" }), formatos = el("div", { className: "formatos" }), archivo = el("input", { type: "file", accept: "image/*", hidden: true }), bFoto = el("div", { className: "fila" });
+  const pintarDibujos = () => dibujos.replaceChildren(...[...new Set([c.dibujo, ...DIBUJOS])].map((d) => el("button", { type: "button", textContent: d, "aria-pressed": String(d === c.dibujo), "aria-label": `Dibujo ${d}`, onclick: () => { c.dibujo = d; $$("button", dibujos).forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === d))); pintar(); } })));
+  const pintarColores = () => colores.replaceChildren(el("button", { type: "button", className: "variados", "aria-pressed": String(!paleta), textContent: "Variados", onclick: () => { paleta = null; pintarColores(); rehacer(); } }), ...PALETAS.map((p) => el("button", { type: "button", title: p.nombre, "aria-label": `Colores ${p.nombre}`, "aria-pressed": String(paleta === p), onclick: () => { paleta = p; pintarColores(); rehacer(); } }, [p.fondo, p.fuerte, p.tinta].map((x) => el("i", { style: { background: x } })))));
+  const pintarFormatos = () => formatos.replaceChildren(...FORMATOS.map((f) => el("button", { type: "button", "aria-pressed": String(f === formato), onclick: () => { const antes = logo(); formato = f; primero = null; pintarFormatos(); antes !== logo() ? rehacer() : pintar(); } }, figuraFormato(f), f[0])));
+  const pintarFoto = () => bFoto.replaceChildren(boton(foto ? "Cambiar la foto" : "Usar una foto", () => archivo.click(), { ico: "imagen", clase: "btn chico" }), foto ? boton("Sacarla", () => { foto = null; pintarFoto(); rehacer(); }, { clase: "btn chico" }) : "", archivo);
+  archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "image/jpeg"); primero = null; pintarFoto(); rehacer(); }); };
+  pintarDibujos(); pintarColores(); pintarFormatos(); pintarFoto(); rehacer();
+  raiz.replaceChildren(el("a", { className: "volver", href: "#/diseno", onclick: (e) => { e.preventDefault(); raiz.classList.remove("vista-ancha", "es-logo"); raiz.replaceChildren(); inicioDiseno(raiz, proyecto); } }, icono("volver", 15), "Diseño"),
+    el("div", { className: "opciones-diseno" }, el("aside", { className: "tarjeta" }, campo("titulo", "Título", "Lo más importante", 2), campo("arriba", "Arriba del título", "Opcional"), campo("bajada", "Una frase", "Opcional", 2), campo("detalles", "Datos, uno por renglón", "Día, hora, lugar", 3), campo("boton", "Botón", "Opcional"), el("div", { className: "prop" }, el("span", { textContent: "Dibujo" }), dibujos), bFoto),
+      el("section", {}, el("div", { className: "opciones-cab" }, el("div", {}, el("h1", { textContent: "Elegí la que más te guste" }), el("p", { className: "tenue", textContent: "Cambiá los textos y mirá cómo quedan todas. Al tocar una, la terminás de editar." })), boton("Más opciones", () => { semilla++; primero = null; rehacer(); scrollTo({ top: 0 }); }, { ico: "rehacer", clase: "btn primario" })), formatos, colores, hojas)));
+  raiz.classList.add("vista-ancha"); raiz.scrollTop = 0; raiz.closest("main")?.scrollTo(0, 0);
 }
 
 // ------------------------------------------------------------------ editor
@@ -174,7 +232,8 @@ function editorDiseno(raiz, did) {
 
   // --- pintar
   function pintar(sinPaneles) {
-    const v = dibujarDocumento(doc);
+    const v = dibujarDocumento(doc), hoja = s("g", { "clip-path": "url(#corte-lienzo)" }, ...v.childNodes);   // lo que se sale de la hoja no se ve
+    v.append(s("clipPath", { id: "corte-lienzo" }, s("rect", { width: doc.ancho, height: doc.alto })), hoja);
     v.setAttribute("width", doc.ancho * zoom); v.setAttribute("height", doc.alto * zoom);
     v.classList.add("lienzo-svg");
     if (doc.fondo === "none") v.classList.add("transparente");
@@ -309,8 +368,46 @@ function editorDiseno(raiz, did) {
     ["texto", "Texto", () => { const e = agregar({ tipo: "texto", texto: "Tu texto", tam: Math.round(m() * 0.09), peso: 700, fuente: "Segoe UI", alin: "center", w: Math.round(doc.ancho * 0.7), h: 60, color: clarito(doc.fondo) ? "#1c1f22" : "#ffffff" }); escribir(e); }],
     ["rect", "Rectángulo", () => agregar({ tipo: "rect", radio: Math.round(m() * 0.03) })], ["elipse", "Círculo", () => agregar({ tipo: "elipse" })], ["triangulo", "Triángulo", () => agregar({ tipo: "triangulo" })],
     ["estrella", "Estrella", () => agregar({ tipo: "estrella", color: "#f2b134" })], ["linea", "Línea", () => agregar({ tipo: "linea", w: Math.round(doc.ancho * 0.4), h: Math.max(4, Math.round(m() * 0.008)) })],
+    ["corazon", "Formas", () => elegirAlgo("Formas", Object.entries(FIGURAS).map(([k, [n]]) => [n, dibujoSuelto({ ancho: 100, alto: 100, fondo: "none", elementos: [{ id: k, tipo: "forma", figura: k, x: 12, y: 12, w: 76, h: 76, color: "currentColor" }] }), () => agregar({ tipo: "forma", figura: k })]))],
+    ["emoji", "Dibujos", () => elegirAlgo("Dibujos", DIBUJOS.map((d) => [d, d, () => { const t = Math.round(m() * 0.28); agregar({ tipo: "texto", texto: d, tam: t, fuente: "Segoe UI Emoji", peso: 400, alin: "center", w: Math.round(t * 1.5), h: t, color: "#1c1f22" }); }]))],
     ["imagen", "Foto", () => fotos.click()], ["robot", "Carita de Timai", () => agregar({ tipo: "carita" })],
   ];
+  function elegirAlgo(titulo, cosas) {
+    const d = el("dialog", { className: "cuadro ancho elegir-algo", onclose: () => d.remove(), onclick: (e) => { if (e.target === d) d.close(); } });
+    d.append(el("header", {}, el("h2", { textContent: titulo }), botonIcono("cerrar", "Cerrar", () => d.close())), el("div", {}, cosas.map(([n, que, hacer]) => el("button", { type: "button", title: n, "aria-label": n, onclick: () => { d.close(); hacer(); } }, que))));
+    document.body.append(d); d.showModal();
+  }
+  // --- colores de todo el diseño: cambiar uno lo cambia en todas partes
+  const CAMPOS_COLOR = ["color", "color2", "color_borde"];
+  function coloresUsados() {
+    const n = new Map(), suma = (x) => /^#/.test(x || "") && n.set(x, (n.get(x) || 0) + 1);
+    suma(doc.fondo); suma(doc.fondo2); for (const e of doc.elementos) if (e.fuente !== "Segoe UI Emoji" && e.tipo !== "imagen" && e.tipo !== "carita") for (const k of CAMPOS_COLOR) if (k !== "color_borde" || e.borde) suma(e[k]);
+    return [...n].sort((a, b) => b[1] - a[1]).map(([x]) => x).slice(0, 8);
+  }
+  function cambiarColores(mapa) {
+    const v = (x) => mapa[x] || x;
+    doc.fondo = v(doc.fondo); if (doc.fondo2) doc.fondo2 = v(doc.fondo2);
+    for (const e of doc.elementos) for (const k of CAMPOS_COLOR) if (e[k]) e[k] = v(e[k]);
+    if (doc.paleta) doc.paleta = doc.paleta.map(v);
+  }
+  /** Después de cambiar colores: el texto que quedó sin contraste con lo que tiene atrás pasa a uno que se lea. */
+  function queSeLea(p) {
+    doc.elementos.forEach((e, i) => {
+      if (e.tipo !== "texto" || e.fuente === "Segoe UI Emoji" || !/^#/.test(e.color)) return;
+      const x = e.x + e.w / 2, y = e.y + e.h / 2, atras = doc.elementos.slice(0, i).reverse().find((q) => ["rect", "elipse", "forma"].includes(q.tipo) && q.color !== "none" && q.color2 !== "none" && (q.op ?? 1) > 0.5 && !["rayos", "puntos", "anillos", "rayas"].includes(q.figura) && x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h)?.color || doc.fondo;
+      if (/^#/.test(atras) && contraste(e.color, atras) < 3) e.color = seLee(atras, p.tinta, p.fondo, "#ffffff", "#14171a");
+    });
+  }
+  function panelColores() {
+    const usados = coloresUsados(), P = [el("h2", { textContent: "Colores del diseño" }), el("div", { className: "colores-diseno" }, usados.map((x) => { let de = x; const i = el("input", { type: "color", value: x, title: "Cambiarlo en todo el diseño", "aria-label": `Color ${x}` }); i.onfocus = recordar; i.oninput = () => { cambiarColores({ [de]: i.value }); de = i.value; pintar(true); guardarLuego(); }; return i; }))];
+    if (doc.paleta?.length === 4) P.push(el("div", { className: "paletas" }, PALETAS.map((p) => el("button", { type: "button", title: p.nombre, "aria-label": `Colores ${p.nombre}`, onclick: () => {
+      const [f, , a] = doc.paleta, nuevo = [p.fondo, p.tinta, p.fuerte, p.suave]; recordar();
+      cambiarColores(Object.fromEntries(usados.map((x) => { const n = doc.paleta.indexOf(x); return [x, n >= 0 ? nuevo[n] : x === mezclar(a, f, 0.45) ? mezclar(p.fuerte, p.fondo, 0.45) : x === mezclar(f, a, 0.62) ? mezclar(p.fondo, p.fuerte, 0.62) : x]; })));
+      doc.paleta = nuevo; queSeLea(p); cambio();
+    } }, [p.fondo, p.fuerte, p.tinta].map((x) => el("i", { style: { background: x } }))))));
+    if (doc.contenido?.titulo) P.push(boton("Ver otras opciones", () => intentar(async () => { await guardar(); const f = FORMATOS.find((x) => x[1] === doc.ancho && x[2] === doc.alto) || ["A medida", doc.ancho, doc.alto], n = el("div", { className: "vista vista-opciones" }); const foto = doc.elementos.find((e) => e.tipo === "imagen" && e.src)?.src || null, k = doc.contenido, pr = meta.proyecto_id; raiz.classList.remove("vista-diseno"); raiz.replaceChildren(); opcionesDiseno(raiz, { contenido: k, formato: f, foto, proyecto: pr }); }), { ico: "rehacer", clase: "btn chico" }));
+    return P;
+  }
   fotos.onchange = () => { const f = fotos.files[0]; fotos.value = ""; if (f) sumarFoto(f); };
   const sumarFoto = (f) => intentar(async () => {
     const src = await achicarImagen(f, 1600, /png|webp|gif/.test(f.type) ? "image/png" : "image/jpeg"), img = new Image();
@@ -347,9 +444,9 @@ function editorDiseno(raiz, did) {
     const e = uno(), varios = elegidos(), P = [];
     const pon = (k) => (v) => { for (const x of elegidos()) x[k] = v; };
     if (!varios.length) {
-      P.push(el("h2", { textContent: "Lienzo" }), campoColor("Fondo", doc.fondo, (v) => (doc.fondo = v), true), el("div", { className: "prop-fila" }, campoNumero("Ancho", doc.ancho, (v) => { doc.ancho = Math.round(v); }, { min: 16, max: 6000 }), campoNumero("Alto", doc.alto, (v) => { doc.alto = Math.round(v); }, { min: 16, max: 6000 })));
+      P.push(el("h2", { textContent: "Lienzo" }), campoColor("Fondo", doc.fondo, (v) => (doc.fondo = v), true), el("div", { className: "prop-fila" }, campoNumero("Ancho", doc.ancho, (v) => { doc.ancho = Math.round(v); }, { min: 16, max: 6000 }), campoNumero("Alto", doc.alto, (v) => { doc.alto = Math.round(v); }, { min: 16, max: 6000 })), ...panelColores());
     } else {
-      P.push(el("h2", { textContent: e ? NOMBRES[e.tipo] : `${varios.length} elementos` }),
+      P.push(el("h2", { textContent: e ? (e.tipo === "forma" ? FIGURAS[e.figura]?.[0] : e.fuente === "Segoe UI Emoji" ? "Dibujo" : NOMBRES[e.tipo]) : `${varios.length} elementos` }),
         grupo(botonIcono("copiar", "Duplicar (Ctrl+D)", () => pegar(varios)), botonIcono("arriba", "Traer adelante", () => capa("frente")), botonIcono("abajo", "Mandar atrás", () => capa("fondo")),
           botonIcono("candado", varios[0].fijo ? "Soltar" : "Fijar en su lugar", () => { recordar(); const f = !varios[0].fijo; varios.forEach((x) => { if (f) x.fijo = true; else delete x.fijo; }); cambio(); }, "btn-icono" + (varios[0].fijo ? " activo" : "")), botonIcono("tacho", "Borrar (Supr)", borrar)));
       if (e?.tipo === "texto") {
@@ -361,8 +458,12 @@ function editorDiseno(raiz, did) {
           grupo(boton3("Negrita", e.peso >= 700, () => (e.peso = e.peso >= 700 ? 400 : 800)), boton3("Cursiva", e.cursiva, () => (e.cursiva = !e.cursiva))),
           grupo(...[["left", "Izquierda"], ["center", "Centro"], ["right", "Derecha"]].map(([v, n]) => boton3(n, (e.alin || "left") === v, () => (e.alin = v)))));
       }
-      if (e && !["imagen", "carita"].includes(e.tipo)) P.push(campoColor("Color", e.color, pon("color"), ["rect", "elipse", "triangulo", "estrella"].includes(e.tipo)));
-      if (e && ["rect", "elipse", "triangulo", "estrella", "texto"].includes(e.tipo)) { P.push(campoNumero("Borde", e.borde || 0, (v) => { e.borde = v; e.color_borde ||= "#1c1f22"; }, { max: Math.round(m() * 0.05), barra: true })); if (e.borde) P.push(campoColor("Color del borde", e.color_borde, pon("color_borde"))); }
+      if (e && !["imagen", "carita"].includes(e.tipo)) P.push(campoColor("Color", e.color, pon("color"), ["rect", "elipse", "triangulo", "estrella", "forma"].includes(e.tipo)));
+      if (e && ["rect", "elipse", "triangulo", "estrella", "texto", "forma"].includes(e.tipo)) { P.push(campoNumero("Borde", e.borde || 0, (v) => { e.borde = v; e.color_borde ||= "#1c1f22"; }, { max: Math.round(m() * 0.05), barra: true })); if (e.borde) P.push(campoColor("Color del borde", e.color_borde, pon("color_borde"))); }
+      if (e && ["rect", "elipse", "triangulo", "forma"].includes(e.tipo) && e.color !== "none") {
+        P.push(grupo(el("button", { type: "button", className: "btn chico", textContent: "Degradé", "aria-pressed": String(!!e.color2), onclick: () => { recordar(); if (e.color2) { delete e.color2; delete e.angulo; } else Object.assign(e, { color2: mezclar(e.color, clarito(e.color) ? "#000000" : "#ffffff", 0.45), angulo: 0 }); cambio(); } })));
+        if (e.color2) P.push(campoColor("Hasta", e.color2, pon("color2"), true), campoNumero("Dirección", e.angulo || 0, pon("angulo"), { min: 0, max: 360, barra: true, paso: 5 }));
+      }
       if (e && ["rect", "imagen"].includes(e.tipo)) P.push(campoNumero("Puntas redondeadas", e.radio || 0, pon("radio"), { max: Math.round(Math.min(e.w, e.h) / 2), barra: true }));
       P.push(campoNumero("Transparencia", 1 - (varios[0].op ?? 1), (v) => varios.forEach((x) => (x.op = Math.round((1 - v) * 100) / 100)), { max: 0.95, paso: 0.05, barra: true }));
       if (e) P.push(el("div", { className: "prop-fila" }, campoNumero("X", e.x, pon("x"), { min: -4000, max: 8000 }), campoNumero("Y", e.y, pon("y"), { min: -4000, max: 8000 }), campoNumero("Giro", e.rot || 0, pon("rot"), { min: -360, max: 360 })));

@@ -122,13 +122,13 @@ class Nucleo:
 
     def aplicar_cerebro(self):
         tipo = self.config.get("cerebro").get("tipo")
-        self.cerebro = (CerebroIA(ia.desde_config(self.config, self.relay)) if tipo in ("gemini", "otra", "nube") else
+        self.cerebro = (CerebroIA(ia.desde_config(self.config, self.relay)) if tipo in ("auto", "gemini", "otra", "nube") else
                         crear_cerebro(self.config.get("cerebro"), self.config.get("groq"), self._guardar_modelo_groq))
 
     def proveedor(self):
         """La IA elegida en Ajustes (ver ia.py), o None si no hay ninguna lista para usar."""
         p = ia.desde_config(self.config, self.relay)
-        return None if p is None or (p.tipo in ("groq", "gemini", "nube", "otra") and p.falta()) else p
+        return None if p is None or p.falta() else p
 
     def _guardar_modelo_groq(self, modelo):
         self.config.actualizar({"groq": {"modelo_chat": modelo}})

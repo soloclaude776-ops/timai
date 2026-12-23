@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Timai Print · Admin</title>
+  <title>Timai · Administrador</title>
   <meta name="theme-color" content="#0f766e">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="estilo.css?v=1">
@@ -12,10 +12,54 @@
 <header class="barra">
   <img src="icono.svg" alt="" class="mini-logo">
   <b style="flex:1">Panel de administrador</b>
-  <a class="btn chico" href="/">Volver a la app</a>
+  <a class="btn chico" href="/">Ir a la app</a>
+  <button class="btn chico" id="salir" hidden>Salir</button>
 </header>
-<main class="contenido" style="max-width:1000px">
+
+<section id="entrar" class="vista centro" hidden>
+  <div class="caja">
+    <img src="icono.svg" alt="" class="logo">
+    <h1>Administrador</h1>
+    <p class="tenue">Entrá con tu cuenta de Timai, la misma de la app.</p>
+    <form id="f-entrar" class="form">
+      <label>Email <input type="email" id="e-email" autocomplete="username" required></label>
+      <label>Contraseña <input type="password" id="e-clave" autocomplete="current-password" required></label>
+      <p id="e-error" class="error" role="alert"></p>
+      <button class="btn primario">Entrar</button>
+    </form>
+  </div>
+</section>
+
+<main id="panel" class="contenido" style="max-width:1000px" hidden>
   <p id="error" class="error"></p>
+
+  <section class="tarjeta" id="ia">
+    <div class="cab"><h2>IA de Timai</h2><span class="estado-ia" id="ia-estado">—</span></div>
+    <p class="tenue" id="ia-explica"></p>
+    <form id="f-ia" class="form ia-clave">
+      <label>Clave de Groq <input type="password" id="ia-clave" placeholder="gsk_…" autocomplete="off" spellcheck="false"></label>
+      <button class="btn primario">Conectar</button>
+    </form>
+    <details id="ia-pasos"><summary>Cómo consigo la clave gratis</summary>
+      <ol>
+        <li>Entrá a <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> con la cuenta de un adulto de la familia.</li>
+        <li>Tocá «Create API Key», ponele «Timai» y copiá la clave. Empieza con <b>gsk_</b>.</li>
+        <li>Pegala acá y tocá «Conectar». Listo: todas las cuentas usan esa IA.</li>
+      </ol>
+      <p class="tenue">Es Groq, con Q. No hace falta poner tarjeta: si se llega al tope gratis, la IA espera y no cobra nada.</p>
+    </details>
+    <div id="ia-uso" hidden>
+      <div class="numeros-ia" id="ia-numeros"></div>
+      <h3>Mensajes por día</h3>
+      <div class="barras-ia" id="ia-dias"></div>
+      <div class="v-grupos"><div><h3>Quiénes la usaron hoy</h3><ul id="ia-quienes"></ul></div>
+        <div><h3>Mensajes por cuenta y por día</h3>
+          <form id="f-tope" class="fila"><input id="ia-tope" inputmode="numeric" aria-label="Tope por cuenta y por día"><button class="btn chico">Guardar</button></form>
+          <p class="tenue chica">Es para que alcance para todos. Tu cuenta no tiene tope.</p></div></div>
+      <div class="fila ia-botones"><button class="btn" id="ia-probar">Probar ahora</button><button class="btn" id="ia-pausa"></button><button class="btn peligro" id="ia-borrar">Quitar la clave</button></div>
+    </div>
+    <p id="ia-respuesta" class="burbuja-ia" hidden></p>
+  </section>
 
   <section class="tarjeta">
     <div class="cab"><h2>Modo de cobro</h2><span class="etiqueta" id="modo-actual">—</span></div>
@@ -75,6 +119,22 @@
   </section>
 </main>
 <style>
+  .estado-ia{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
+  .estado-ia::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--tenue)}
+  .estado-ia.bien::before{background:var(--ok)} .estado-ia.mal::before{background:var(--alerta)}
+  .ia-clave{flex-direction:row;align-items:flex-end;margin-top:8px} .ia-clave label{flex:1} .ia-clave .btn{min-height:46px}
+  #ia-pasos{margin-top:12px;font-size:14px} #ia-pasos summary{cursor:pointer;color:var(--acento);font-weight:600} #ia-pasos li{margin:4px 0}
+  .numeros-ia{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+  .numeros-ia > div{border:1px solid var(--borde);border-radius:12px;padding:12px 14px} .numeros-ia b{display:block;font-size:26px;line-height:1.1}
+  .numeros-ia small{color:var(--tenue)} .medidor{height:6px;border-radius:3px;background:var(--borde);margin-top:8px;overflow:hidden} .medidor i{display:block;height:100%;background:var(--acento);border-radius:3px}
+  #ia h3{font-size:14px;margin:14px 0 6px}
+  .barras-ia{display:flex;gap:4px;height:118px;border-bottom:1px solid var(--borde)}
+  .barras-ia div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;min-width:0}
+  .barras-ia i{width:min(24px,80%);background:var(--acento);border-radius:4px 4px 0 0} .barras-ia div:hover i{opacity:.75}
+  .barras-ia b{font-size:12px;font-weight:600} .barras-ia small{position:absolute;top:100%;margin-top:4px;font-size:11px;color:var(--tenue);white-space:nowrap}
+  .barras-ia + .v-grupos{margin-top:34px} .chica{font-size:13px} #f-tope input{width:90px;flex:none} #f-tope .btn{flex:none}
+  .ia-botones .btn{flex:none} .burbuja-ia{background:var(--acento-suave);border-radius:14px;padding:12px 14px;margin:12px 0 0;white-space:pre-wrap}
+  @media (max-width:560px){.ia-clave{flex-direction:column;align-items:stretch}}
   .barras{display:flex;align-items:flex-end;gap:3px;height:90px;margin:10px 0 16px}
   .barras span{flex:1;background:#0f766e;border-radius:3px 3px 0 0;min-height:2px;position:relative}
   .barras span:hover::after{content:attr(title);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;background:#111;color:#fff;padding:2px 5px;border-radius:4px}
@@ -91,6 +151,6 @@
   .i-acciones{display:flex;gap:8px;margin-top:6px}
 </style>
 <div id="avisos" class="avisos"></div>
-<script src="admin.js?v=4"></script>
+<script src="admin.js?v=6"></script>
 </body>
 </html>

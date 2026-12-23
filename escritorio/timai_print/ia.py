@@ -4,7 +4,8 @@
 - gemini:  Google Gemini (clave gratis del usuario; acepta fotos).
 - otra:    cualquier servidor compatible: Ollama, LM Studio, OpenRouter, etc.
 - nube:    «IA de Timai», incluida con la cuenta (pasa por el servidor de Timai; ver relay/app/ia.py).
-- timai:   el modelo propio (modelo\\servidor.py, formato Ollama).
+- auto:    la de Timai y, si no está o llegó a su tope, la clave propia que haya cargada. Es la opción normal.
+- timai:   el modelo propio (modelo\\servidor.py, formato Ollama). Aprende todavía: vive en el Laboratorio.
 
 `Proveedor.transmitir()` va entregando el texto a medida que llega; `completar()` lo devuelve entero.
 """
@@ -58,6 +59,8 @@ class Proveedor:
         self.tipo, self.etiqueta, self.url, self.clave = tipo, etiqueta, (url or "").rstrip("/"), clave
         self.modelo, self.contexto, self.max_tokens, self.imagenes = modelo, contexto, max_tokens, imagenes
         self.al_cambiar, self.exige_clave = al_cambiar, exige_clave
+        self.fin = None      # por qué terminó la última respuesta ("length" = quedó cortada)
+        self.restan = None   # mensajes que quedan hoy, si hay tope
 
     # ---------------------------------------------------------------- estado
     def falta(self):
@@ -104,7 +107,8 @@ class Proveedor:
         c = {"model": self.modelo, "messages": mensajes, "stream": True, "temperature": 0.6}
         tope = min(max_tokens or self.max_tokens, self.max_tokens)
         if self.tipo == "groq":
-            c["max_completion_tokens"] = tope
+            entrada = sum(len(m["content"]) // 3 + 8 for m in mensajes if isinstance(m["content"], str))
+            c["max_completion_tokens"] = max(400, min(tope, 7600 - entrada))   # el plan gratis cuenta entrada + salida
             if "gpt-oss" in self.modelo:
                 c["reasoning_effort"] = "high" if pensar else "low"
         else:
@@ -116,6 +120,7 @@ class Proveedor:
     def transmitir(self, mensajes, max_tokens=None, pensar=False, parar: threading.Event | None = None):
         if self.falta():
             raise ErrorIA(self.falta())
+        self.fin = None
         try:
             if not self.modelo:
                 self._elegir()
@@ -186,7 +191,9 @@ class Proveedor:
                     continue
                 if d.get("error"):
                     raise ErrorIA(f"{self.etiqueta}: {d['error'].get('message', 'error')}"[:300])
-                trozo = (d.get("choices") or [{}])[0].get("delta", {}).get("content")
+                opcion = (d.get("choices") or [{}])[0]
+                self.fin = opcion.get("finish_reason") or self.fin
+                trozo = (opcion.get("delta") or {}).get("content")
                 if trozo:
                     yield trozo
 
@@ -205,40 +212,81 @@ class _Esperar(Exception):
 
 
 class ProveedorNube(Proveedor):
-    """IA de Timai: el servidor de Timai pone la clave. Se activa sola cuando el servidor la tenga conectada."""
+    """IA de Timai: el servidor de Timai pone la clave. Se activa sola cuando el administrador la conecta."""
 
     def __init__(self, relay):
-        super().__init__("nube", "IA de Timai", "https://-", "", "", contexto=12000, max_tokens=2500, exige_clave=False)
+        super().__init__("nube", "IA de Timai", "https://-", "", "", contexto=18000, max_tokens=6000, exige_clave=False)
         self.relay = relay
 
     def falta(self):
         if not self.relay.token:
-            return "Para usar la IA de Timai hay que iniciar sesión."
+            return "Para usar la IA de Timai iniciá sesión con tu cuenta."
         if not self.relay.funciones().get("ia_nube"):
-            return "La IA de Timai todavía está en el laboratorio. Mientras tanto usá Gemini o Groq con una clave gratis."
+            return "La IA de Timai todavía no está conectada."
         return None
 
     def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None):
         if self.falta():
             raise ErrorIA(self.falta())
+        self.fin = None
         try:
-            with self.relay.abrir("/api/ia/chat", {"mensajes": mensajes, "max_tokens": max_tokens, "pensar": pensar}) as r:
-                resto = b""
-                while not (parar and parar.is_set()):
-                    trozo = r.read1(2048)
-                    if not trozo:
-                        break
-                    resto += trozo
-                    try:
-                        texto, resto = resto.decode("utf-8"), b""
-                    except UnicodeDecodeError as e:   # una letra con tilde partida al medio
-                        texto, resto = resto[:e.start].decode("utf-8"), resto[e.start:]
-                    if texto:
-                        yield texto
+            with self.relay.abrir("/api/ia/chat", {"mensajes": mensajes, "max_tokens": max_tokens, "pensar": pensar, "formato": 2}, timeout=120) as r:
+                for linea in r:
+                    if parar and parar.is_set():
+                        return
+                    d = json.loads(linea)
+                    if d.get("error"):
+                        raise ErrorIA(d["error"])
+                    if d.get("v"):
+                        yield d["v"]
+                    elif "fin" in d:
+                        self.fin, self.restan = d["fin"], d.get("restan")
         except urllib.error.HTTPError as e:
             raise ErrorIA(_detalle(e) or f"El servidor de Timai respondió {e.code}.")
+        except ValueError:
+            raise ErrorIA("El servidor de Timai contestó algo raro. Probá de nuevo.")
         except OSError as e:
             raise ErrorIA(f"No llego al servidor de Timai ({getattr(e, 'reason', e)}).")
+
+
+class ProveedorAuto(Proveedor):
+    """Usa la IA de Timai y, si no está o falla antes de empezar a contestar, la clave propia que haya cargada."""
+
+    def __init__(self, opciones):
+        super().__init__("auto", "", "https://-", "", "", exige_clave=False)
+        self.opciones, self._usada = opciones, None
+
+    def _listas(self, con_fotos=False):
+        return [p for p in self.opciones if not p.falta() and (p.imagenes or not con_fotos)]
+
+    def falta(self):
+        return None if self._listas() else self.opciones[0].falta()
+
+    def _actual(self):
+        return self._usada or next(iter(self._listas()), self.opciones[0])
+
+    etiqueta = property(lambda self: self._actual().etiqueta, lambda self, v: None)
+    contexto = property(lambda self: self._actual().contexto, lambda self, v: None)
+    max_tokens = property(lambda self: self._actual().max_tokens, lambda self, v: None)
+    imagenes = property(lambda self: any(p.imagenes for p in self._listas()), lambda self, v: None)
+    fin = property(lambda self: self._actual().fin, lambda self, v: None)
+    restan = property(lambda self: self._actual().restan, lambda self, v: None)
+
+    def transmitir(self, mensajes, max_tokens=None, pensar=False, parar=None):
+        con_fotos, error = any(isinstance(m["content"], list) for m in mensajes), None
+        for p in self._listas(con_fotos):
+            self._usada, empezo = p, False
+            try:
+                for trozo in p.transmitir(mensajes, max_tokens, pensar, parar):
+                    empezo = True
+                    yield trozo
+                return
+            except ErrorIA as e:
+                if empezo:
+                    raise
+                error = error or e
+                log.info("%s no pudo (%s): pruebo la siguiente", p.etiqueta, e)
+        raise error or ErrorIA(self.falta() or "Para mirar fotos hace falta Gemini, con una clave gratis, en Ajustes → IA.")
 
 
 class ProveedorOllama(Proveedor):
@@ -256,13 +304,15 @@ class ProveedorOllama(Proveedor):
     espera = 60
 
 
-def desde_config(config, relay=None):
+def desde_config(config, relay=None, tipo=None):
     """El proveedor elegido en Ajustes, o None si se usan solo los comandos fijos."""
     cerebro, ia, g = config.get("cerebro"), config.get("ia"), config.get("groq")
-    tipo = cerebro.get("tipo", "comandos")
+    tipo = tipo or cerebro.get("tipo", "auto")
+    if tipo == "auto" and relay is not None:
+        return ProveedorAuto([desde_config(config, relay, t) for t in ("nube", "groq", "gemini")])
     if tipo == "groq":
         return Proveedor("groq", "Groq", groq.BASE, g.get("clave"), g.get("modelo_chat") or groq.PREFERIDOS[0],
-                         contexto=13000, max_tokens=3500,
+                         contexto=18000, max_tokens=6000,
                          al_cambiar=lambda m: config.actualizar({"groq": {"modelo_chat": m}}))
     if tipo == "gemini":
         return Proveedor("gemini", "Gemini", GEMINI, ia.get("gemini_clave"), ia.get("gemini_modelo") or "",

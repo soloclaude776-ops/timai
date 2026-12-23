@@ -11,10 +11,13 @@ Vistas.codigo = {
 function elegirProyecto(raiz) {
   const nuevo = async () => { const p = await crearProyecto(); if (p) ir(`#/codigo/${p.id}`); };
   const grilla = el("div", { className: "grilla" });
-  raiz.append(cabecera("Código", "Timai escribe y cambia archivos de una carpeta tuya. Vos revisás cada cambio y lo probás al lado.", boton("Proyecto nuevo", nuevo, { ico: "mas", clase: "btn primario" })), grilla);
+  raiz.append(cabecera("Código", "Timai escribe y cambia archivos de una carpeta tuya. Vos revisás cada cambio y lo probás al lado.", boton("Proyecto nuevo", nuevo, { ico: "mas", clase: "btn primario" })), grilla,
+    el("section", { className: "inicio-abajo" }, el("header", {}, el("h2", { textContent: "Empezá de uno que ya anda" })), el("p", { className: "tenue", textContent: "Se copia en una carpeta tuya, con el código para mirar, tocar y aprender." }),
+      el("div", { className: "galeria" }, EJEMPLOS.map(([id, t, d]) => el("button", { type: "button", className: "obra", onclick: (e) => { const b = e.currentTarget; b.disabled = true; intentar(async () => { const { proyecto } = await post("/api/proyectos", { ejemplo: id }); ir(`#/codigo/${proyecto.id}`); }).finally(() => (b.disabled = false)); } },
+        el("img", { src: `ejemplos/${id}.webp`, alt: "", loading: "lazy" }), el("span", {}, el("b", { textContent: t }), el("small", { textContent: d })))))));
   intentar(async () => {
     const { proyectos } = await api("/api/proyectos");
-    if (!proyectos.length) return grilla.replaceWith(vacio("codigo", "Empezá tu primer programa", "Creá un proyecto y pedile a Timai, por ejemplo: «hacé una página con un cronómetro».", boton("Crear proyecto", nuevo, { clase: "btn primario" })));
+    if (!proyectos.length) return grilla.remove();
     grilla.append(...proyectos.map((p) => el("a", { className: "tarjeta enlace", href: `#/codigo/${p.id}` }, icono("codigo", 22), el("h3", { textContent: p.nombre }), el("p", { className: "tenue dos ruta", textContent: p.carpeta }), el("small", { className: "tenue", textContent: hace(p.tocado) }))));
   });
 }
@@ -72,6 +75,9 @@ function taller(raiz, pid, cid) {
   const fichas = el("div", { className: "fichas", role: "tablist" });
   const editor = new Editor((v) => { const a = abiertos.get(actual); if (a) { a.texto = v; pintarFichas(); } });
   const prueba = marco({});
+  let senalado = null;
+  const senalar = (x) => { senalado = x; hilo.red.arriba(x ? el("span", { className: "adjunto senalado" }, icono("senalar", 15), el("span", { textContent: x.nombre }), botonIcono("cerrar", "Soltar", () => senalar(null))) : null); if (x) hilo.red.foco(); };
+  const bSenalar = el("button", { type: "button", className: "btn chico", hidden: true, "aria-pressed": "false", title: "Tocá una parte de la página y decile a Timai qué cambiar", onclick: () => { const si = bSenalar.getAttribute("aria-pressed") !== "true"; bSenalar.setAttribute("aria-pressed", String(si)); prueba.contentWindow?.postMessage({ timai: "senalar", si }, "*"); } }, icono("senalar", 16), el("span", { textContent: "Señalar" }));
   const quejas = el("div", { className: "panel-error", hidden: true });
   const nada = vacio("codigo", "Elegí un archivo", "O pedile algo a Timai a la derecha: arma los archivos y vos los aceptás.");
   const dif = el("div", { className: "dif-caja", hidden: true });
@@ -83,7 +89,7 @@ function taller(raiz, pid, cid) {
 
   const panelArchivos = el("aside", { className: "archivos" }, el("header", {}, nombre, el("span", { className: "espacio" }),
     botonIcono("mas", "Archivo nuevo", () => archivoNuevo()), botonIcono("carpeta", "Abrir la carpeta en Windows", () => intentar(() => post(`${base}/mostrar`)))), arbol);
-  const centro = el("section", { className: "mesa" }, el("header", {}, fichas, el("span", { className: "espacio" }), bDeshacer, bGuardar, el("div", { className: "opciones" }, bCodigo, bVista)), quejas, zona);
+  const centro = el("section", { className: "mesa" }, el("header", {}, fichas, el("span", { className: "espacio" }), bSenalar, bDeshacer, bGuardar, el("div", { className: "opciones" }, bCodigo, bVista)), quejas, zona);
 
   // --- charla con Timai
   let preguntar = false;
@@ -92,7 +98,7 @@ function taller(raiz, pid, cid) {
   const alCambiar = (c, nueva) => { cid = c.id; if (nueva) history.replaceState(null, "", `#/codigo/${pid}/${c.id}`); titulo.replaceChildren(el("span", { textContent: c.titulo }), icono("abajo", 15)); };
   const hilo = new Hilo({
     tipo: "codigo", proyecto: pid, alCambiar, pintarCambios, antes: guardarTodo,
-    extra: () => ({ abierto: actual, modo: preguntar ? "preguntar" : "cambiar" }), alEmpezar: () => { bienvenida.hidden = true; },
+    extra: () => { const d = { abierto: actual, modo: preguntar ? "preguntar" : "cambiar", senalado: senalado?.html }; senalar(null); return d; }, alEmpezar: () => { bienvenida.hidden = true; },
     redactor: { ejemplo: "Pedile un cambio a Timai…", extras: [bModo], compacto: true },
   });
   const titulo = el("button", { type: "button", className: "titulo-charla", onclick: () => menuCharlas() }, el("span", { textContent: "Charla nueva" }), icono("abajo", 15));
@@ -179,6 +185,7 @@ function taller(raiz, pid, cid) {
     modo = m;
     bCodigo.setAttribute("aria-pressed", String(m === "codigo")); bVista.setAttribute("aria-pressed", String(m === "vista"));
     nada.hidden = m === "vista" || !!actual || !dif.hidden; editor.nodo.hidden = m === "vista" || !actual || !dif.hidden; prueba.hidden = m !== "vista" || !dif.hidden;
+    bSenalar.hidden = m !== "vista";
     if (m === "vista") probar(); else { prueba.removeAttribute("src"); servido = ""; quejas.hidden = true; }
   }
   function probar() {
@@ -190,7 +197,9 @@ function taller(raiz, pid, cid) {
     prueba.src = `${servido}?t=${Date.now()}`;
   }
   const oir = (ev) => {
-    if (ev.data?.timai !== "error" || ev.source !== prueba.contentWindow) return;
+    if (ev.source !== prueba.contentWindow) return;
+    if (ev.data?.timai === "elegido") { bSenalar.setAttribute("aria-pressed", "false"); if (ev.data.html) senalar({ html: String(ev.data.html).slice(0, 700), nombre: String(ev.data.nombre).slice(0, 40) }); return; }
+    if (ev.data?.timai !== "error") return;
     const t = String(ev.data.texto).slice(0, 300);
     quejas.replaceChildren(el("span", { textContent: `La página dio un error: ${t}` }), boton("Que Timai lo arregle", () => { quejas.hidden = true; hilo.enviar(`Al probar ${paginaDePrueba()} aparece este error: ${t}. Arreglalo.`); }, { clase: "btn chico" }));
     quejas.hidden = false;
@@ -245,7 +254,7 @@ function taller(raiz, pid, cid) {
     $("span", nombre).textContent = proyecto.nombre;
     await leerArbol();
     const primero = archivos.find((a) => a.ruta === "index.html") || archivos.find((a) => !a.carpeta && /\.(html?|js|py|css|md|txt)$/i.test(a.ruta));
-    if (primero) await abrir(primero.ruta); else ponerModo("codigo");
+    if (primero) { await abrir(primero.ruta); if (SE_VE(primero.ruta)) ponerModo("vista"); } else ponerModo("codigo");
     if (cid) { bienvenida.hidden = true; await hilo.cargar(cid); alCambiar(hilo.charla); } else hilo.red.foco();
   });
   pintarFichas(); ponerModo("codigo");

@@ -1,7 +1,17 @@
 "use strict";
 // Proyectos: juntan charlas, instrucciones, una carpeta de la PC y diseños.
 
-async function crearProyecto() {
+// Para no arrancar de una hoja en blanco: cada una ya trae escrito qué tiene que saber Timai.
+const PLANTILLAS = [
+  ["libro", "Estudiar para una prueba", "Te explica, te toma y te arma tarjetas.", { nombre: "Prueba de ", instrucciones: "Estoy estudiando para una prueba. Explicame corto y con ejemplos, después haceme preguntas de a una y corregime. Cuando ayude, usá cuestionarios, tarjetas o gráficos." }],
+  ["grafico", "Feria de ciencias", "La idea, el experimento, el afiche.", { nombre: "Feria de ciencias", instrucciones: "Es un proyecto para la feria de ciencias. Ayudame con la pregunta, la hipótesis, los materiales, los pasos seguros y cómo contarlo. No inventes resultados: los mido yo." }],
+  ["globo", "Mi página web", "Pantallas, textos y colores juntos.", { nombre: "Mi página", instrucciones: "Estoy haciendo una página web. Mantené siempre los mismos colores, letras y tono. Que se vea bien en el celular." }],
+  ["juego", "Un videojuego", "Reglas, niveles y personajes.", { nombre: "Mi juego", instrucciones: "Estoy haciendo un juego para jugar en el navegador. Acordate de las reglas y los personajes que vamos definiendo. Un cambio por vez, así lo pruebo." }],
+  ["impresora", "Algo para imprimir en 3D", "Medidas, ideas y ajustes.", { nombre: "Pieza 3D", instrucciones: "Estoy diseñando una pieza para imprimir en 3D. Preguntame las medidas que falten, pensá en las tolerancias y avisame si algo va a necesitar soportes." }],
+  ["corazon", "Un cumpleaños", "Invitación, lista y presupuesto.", { nombre: "Cumpleaños", instrucciones: "Estoy organizando un cumpleaños. Ayudame con la invitación, la lista de cosas, los horarios y el presupuesto. Preguntame cuántos somos antes de calcular." }],
+];
+
+async function crearProyecto(base = {}) {
   let carpeta = "";
   const donde = el("small", { textContent: "Se crea una carpeta nueva en Documentos\\Timai." });
   const cuerpo = el("div", { className: "campo" }, el("span", { textContent: "Carpeta" }), donde,
@@ -10,8 +20,8 @@ async function crearProyecto() {
       if (r.carpeta) { carpeta = r.carpeta; donde.textContent = r.carpeta; }
     }), { ico: "carpeta", clase: "btn chico" }));
   const r = await dialogo({ titulo: "Proyecto nuevo", aceptar: "Crear", cuerpo, campos: [
-    { id: "nombre", etiqueta: "Nombre", ejemplo: "Feria de ciencias" },
-    { id: "instrucciones", etiqueta: "¿Qué tiene que saber Timai de este proyecto? (opcional)", tipo: "largo", filas: 3, ejemplo: "Es para 2° de liceo. Respondé corto y con ejemplos." }] });
+    { id: "nombre", etiqueta: "Nombre", valor: base.nombre, ejemplo: "Feria de ciencias" },
+    { id: "instrucciones", etiqueta: "¿Qué tiene que saber Timai de este proyecto? (opcional)", tipo: "largo", filas: base.instrucciones ? 5 : 3, valor: base.instrucciones, ejemplo: "Es para 2° de liceo. Respondé corto y con ejemplos." }] });
   if (!r) return null;
   if (!r.nombre) { aviso("Ponele un nombre al proyecto.", "alerta"); return null; }
   return intentar(async () => (await post("/api/proyectos", { ...r, carpeta })).proyecto);
@@ -27,12 +37,13 @@ Vistas.proyectos = {
 };
 
 function listaProyectos(raiz) {
-  const nuevo = async () => { const p = await crearProyecto(); if (p) ir(`#/proyectos/${p.id}`); };
+  const nuevo = async (base) => { const p = await crearProyecto(base); if (p) ir(`#/proyectos/${p.id}`); };
   const grilla = el("div", { className: "grilla" });
-  raiz.append(cabecera("Proyectos", "Todo lo de un tema en un solo lugar: charlas, archivos y diseños.", boton("Proyecto nuevo", nuevo, { ico: "mas", clase: "btn primario" })), grilla);
+  raiz.append(cabecera("Proyectos", "Todo lo de un tema en un solo lugar: charlas, archivos y diseños.", boton("Proyecto nuevo", () => nuevo(), { ico: "mas", clase: "btn primario" })), grilla,
+    el("section", { className: "inicio-abajo" }, el("header", {}, el("h2", { textContent: "Empezá con uno ya pensado" })), el("div", { className: "ideas-grandes" }, PLANTILLAS.map(([i, t, d, b]) => el("button", { type: "button", onclick: () => nuevo(b) }, el("i", {}, icono(i, 21)), el("span", {}, el("b", { textContent: t }), el("small", { textContent: d })))))));
   intentar(async () => {
     const { proyectos } = await api("/api/proyectos");
-    if (!proyectos.length) return grilla.replaceWith(vacio("proyectos", "Todavía no hay proyectos", "Creá uno para un trabajo, una página o una idea. Timai se acuerda de sus instrucciones y lee sus archivos.", boton("Crear el primero", nuevo, { clase: "btn primario" })));
+    if (!proyectos.length) return grilla.remove();
     grilla.append(...proyectos.map((p) => el("a", { className: "tarjeta enlace", href: `#/proyectos/${p.id}` }, icono("proyectos", 22), el("h3", { textContent: p.nombre }),
       el("p", { className: "tenue dos", textContent: p.instrucciones || p.carpeta }),
       el("small", { className: "tenue", textContent: `${p.charlas} ${p.charlas === 1 ? "charla" : "charlas"} · ${p.disenos} ${p.disenos === 1 ? "diseño" : "diseños"} · ${hace(p.tocado)}` }))));

@@ -25,7 +25,7 @@ from . import cuentas, db, ia, push, tareas
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -180,6 +180,28 @@ def salud():
     return {"ok": True, "version": VERSION, "equipos_conectados": len(hub.equipos)}
 
 
+_fallos = {}   # (ip, email) o ip -> [cuándo falló]
+
+
+def _entrar_con_freno(req, email, clave):
+    """cuentas.login, pero frena a quien prueba contraseñas: 8 por email o 40 en total cada 10 minutos por conexión."""
+    ip = req.client.host if req.client else "?"   # uvicorn ya toma la dirección real que le pasa nginx
+    llaves, ahora = [((ip, email.lower()[:200]), 8), (ip, 40)], time.time()
+    for k in [k for k, v in _fallos.items() if ahora - v[-1] > 600]:
+        _fallos.pop(k, None)
+    for k, tope in llaves:
+        if len([t for t in _fallos.get(k, []) if ahora - t < 600]) >= tope:
+            raise HTTPException(429, "Muchos intentos seguidos. Esperá 10 minutos y probá de nuevo.")
+    try:
+        uid = cuentas.login(email, clave)
+    except cuentas.ErrorCuenta:
+        for k, _ in llaves:
+            _fallos.setdefault(k, []).append(ahora)
+        raise
+    _fallos.pop(llaves[0][0], None)
+    return uid
+
+
 @app.post("/api/registro")
 async def registro(req: Request):
     d = await req.json()
@@ -191,7 +213,7 @@ async def registro(req: Request):
 @app.post("/api/login")
 async def login(req: Request):
     d = await req.json()
-    uid = await run_in_threadpool(cuentas.login, d.get("email"), d.get("clave"))
+    uid = await run_in_threadpool(_entrar_con_freno, req, str(d.get("email") or "").strip(), str(d.get("clave") or ""))
     return {"token": cuentas.crear_sesion(uid), "cuenta": cuentas.estado_cuenta(cuentas.usuario(uid))}
 
 
@@ -202,7 +224,7 @@ async def entrar(req: Request):
     email, clave = (d.get("email") or "").strip(), d.get("clave") or ""
     if await run_in_threadpool(cuentas.existe_email, email):
         try:
-            uid = await run_in_threadpool(cuentas.login, email, clave)
+            uid = await run_in_threadpool(_entrar_con_freno, req, email, clave)
         except cuentas.ErrorCuenta:
             raise cuentas.ErrorCuenta("La contraseña no es correcta para ese email.")
     else:
@@ -235,12 +257,12 @@ async def vincular(req: Request):
         if d.get("crear"):
             uid = await run_in_threadpool(cuentas.registrar, email, clave)
         else:
-            uid = await run_in_threadpool(cuentas.login, email, clave)
+            uid = await run_in_threadpool(_entrar_con_freno, req, email, clave)
     except cuentas.ErrorCuenta as e:
         # «Crear cuenta» con un email que ya existe: si la contraseña coincide, se vincula igual.
         if d.get("crear") and "Ya hay una cuenta" in str(e):
             try:
-                uid = await run_in_threadpool(cuentas.login, email, clave)
+                uid = await run_in_threadpool(_entrar_con_freno, req, email, clave)
             except cuentas.ErrorCuenta:
                 raise cuentas.ErrorCuenta("Ese email ya tiene cuenta, pero la contraseña no coincide. "
                                           "Tocá «Entrar» con la contraseña de esa cuenta.")
@@ -325,6 +347,29 @@ async def admin_ajustes(req: Request):
             db.guardar_ajuste(clave, valor)
     await _avisar_cuentas_a_todos()
     return {"ok": True, "ajustes": {k: v for k, v in db.todos_los_ajustes().items() if not k.startswith("_")}}
+
+
+@app.get("/api/admin/ia")
+def admin_ia(req: Request):
+    _admin(req)
+    return ia.estado()
+
+
+@app.post("/api/admin/ia")
+async def admin_ia_cambiar(req: Request):
+    """Conecta la clave de Groq, la prende o la apaga, y cambia el tope por cuenta."""
+    await run_in_threadpool(_admin, req)
+    d = await _json(req)
+    if d.get("clave"):
+        await run_in_threadpool(ia.conectar, d["clave"])
+    await run_in_threadpool(ia.configurar, d)
+    return await run_in_threadpool(ia.estado)
+
+
+@app.post("/api/admin/ia/probar")
+def admin_ia_probar(req: Request):
+    _admin(req)
+    return ia.probar()
 
 
 @app.post("/api/admin/usuarios/{uid}/pagado")
@@ -666,10 +711,9 @@ async def _tarea_con_ia(f):
         ultimo = (r or {}).get("texto")
     if ia.lista("IA"):
         try:
-            ia.contar(f["usuario_id"], "IA", 40)
             return {"ok": True, "avisar": True, "texto": await run_in_threadpool(ia.completar, [
                 {"role": "system", "content": "Sos Timai. Respondé en español rioplatense, corto y listo para leer."},
-                {"role": "user", "content": pedido}])}
+                {"role": "user", "content": pedido}], 1200, await run_in_threadpool(cuentas.usuario, f["usuario_id"]))}
         except ia.ErrorIA as e:
             return {"ok": False, "texto": str(e), "avisar": True}
     if any(v["usuario_id"] == f["usuario_id"] for v in hub.equipos.values()):
@@ -739,8 +783,7 @@ async def _json(req, tope=80_000):
 
 @app.get("/api/funciones")
 def ver_funciones(req: Request):
-    _dueno(req)
-    return ia.funciones()
+    return ia.funciones(_dueno(req))
 
 
 @app.get("/api/tareas")
@@ -779,13 +822,15 @@ async def accion_tarea(tid: int, que: str, req: Request):
 async def ia_chat(req: Request):
     u = await run_in_threadpool(_dueno, req)
     _exigir_pago(u)
-    if not ia.lista("IA"):
-        raise HTTPException(503, "La IA de Timai todavía está en el laboratorio.")
+    if not await run_in_threadpool(ia.lista, "IA"):
+        raise HTTPException(503, "La IA de Timai todavía no está conectada.")
     d = await _json(req)
-    mensajes = ia.leer_mensajes(d.get("mensajes"))
-    ia.contar(u["id"], "IA", 40)
-    return StreamingResponse(await run_in_threadpool(ia.charlar, mensajes, d.get("max_tokens")),
-                             media_type="text/plain; charset=utf-8", headers={"X-Accel-Buffering": "no"})
+    trozos = await run_in_threadpool(ia.charlar, u, ia.leer_mensajes(d.get("mensajes")), d.get("max_tokens"), bool(d.get("pensar")))
+    if d.get("formato") == 2:
+        return StreamingResponse((json.dumps(t, ensure_ascii=False) + "\n" for t in trozos), media_type="application/x-ndjson",
+                                 headers={"X-Accel-Buffering": "no"})
+    return StreamingResponse((t["v"].encode() for t in trozos if t.get("v")), media_type="text/plain; charset=utf-8",   # Timai Desktop 0.3
+                             headers={"X-Accel-Buffering": "no"})
 
 
 @app.post("/api/ia/imagen")
@@ -798,7 +843,7 @@ async def ia_imagen(req: Request):
     pedido = str(d.get("pedido") or "").strip()[:1000]
     if not pedido:
         raise HTTPException(400, "Contame qué dibujo.")
-    ia.contar(u["id"], "IMG", 10)
+    ia.contar_imagen(u["id"])
     return {"imagen": await run_in_threadpool(ia.imagen, pedido, d.get("forma"))}
 
 

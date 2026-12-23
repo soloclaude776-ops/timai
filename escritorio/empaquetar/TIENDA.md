@@ -20,9 +20,10 @@ tiene pagos fuera de la Store), descripción en español con 6 capturas y opcion
    Comparte el nombre y el email del editor con IARC. Tener en cuenta: la IA genera texto, el usuario crea una cuenta
    con email, no hay chat entre usuarios, ni violencia, ni apuestas, ni ubicación compartida.
 3. **Información adicional sobre pruebas** → crear en la app una cuenta solo para los revisores, escribirla ahí y agregar:
-   > La app pide cuenta: usar la de prueba de arriba. Para probar el chat con IA hace falta una clave gratis de Google
-   > Gemini o Groq en Ajustes → IA. Sin clave se pueden probar Proyectos, Tareas, el editor de Diseño y las
-   > órdenes fijas (por ejemplo «cuánto es 5 por 5»). La sección Impresora 3D necesita una Bambu Lab A1 en la red.
+   > La app pide cuenta: usar la de prueba de arriba. La IA ya viene incluida con la cuenta, con un tope de mensajes por
+   > día. Si se llega al tope, se pueden probar igual las páginas de ejemplo del inicio, Diseño, Código, Proyectos, Tareas
+   > y las órdenes fijas (por ejemplo «cuánto es 5 por 5»). La sección Impresora 3D necesita una Bambu Lab A1 en la red.
+   Antes de enviar: la clave de Groq tiene que estar puesta en el panel de administrador (`timaitec.com/admin`).
 4. **Enviar para certificación.** Cuando la aprueben, cambiar el botón de descarga de timaitec.com por el de la Store.
 
 ## Versiones nuevas

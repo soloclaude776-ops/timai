@@ -131,6 +131,15 @@ class Almacen:
         self._hacer("UPDATE charlas SET tocado=? WHERE id=?", time.time(), cid)
         return mid
 
+    def cambiar_mensaje(self, mid, texto, extra=None):
+        self._hacer("UPDATE mensajes SET texto=?, extra=? WHERE id=?", texto, json.dumps(extra, ensure_ascii=False) if extra else None, mid)
+
+    def con_paginas(self, limite=6):
+        """Los últimos mensajes con una página o un dibujo, uno por charla."""
+        return self._leer("SELECT m.charla_id AS charla, m.texto, m.creado FROM mensajes m JOIN charlas c ON c.id=m.charla_id "
+                          "WHERE m.id IN (SELECT MAX(id) FROM mensajes WHERE rol='timai' AND (texto LIKE '%```html%' OR texto LIKE '%```svg%') "
+                          "GROUP BY charla_id) AND c.tipo='chat' ORDER BY m.id DESC LIMIT ?", limite)
+
     def cortar_desde(self, cid, mid):
         """Borra un mensaje y todo lo que vino después (para rehacer o editar)."""
         self._hacer("DELETE FROM mensajes WHERE charla_id=? AND id>=?", cid, mid)

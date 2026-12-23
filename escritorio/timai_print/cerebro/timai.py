@@ -103,6 +103,9 @@ class CerebroIA(CerebroLLM):
     def disponible(self):
         return self.proveedor.probar()
 
+    def interpretar(self, texto, contexto):
+        return self.comandos.interpretar(texto, contexto) if self.proveedor.falta() else super().interpretar(texto, contexto)
+
     def _completar(self, mensajes):
         return self.proveedor.completar(mensajes, max_tokens=1200)
 

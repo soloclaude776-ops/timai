@@ -8,9 +8,32 @@ let datos = null;
 async function api(ruta, opciones = {}) {
   const r = await fetch(ruta, { ...opciones, headers: { ...(opciones.headers || {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail || r.statusText);
+  if (r.status === 401) { pedirEntrar("Tu sesión venció. Entrá de nuevo."); throw new Error("Tu sesión venció."); }
+  if (!r.ok) throw Object.assign(new Error(typeof j.detail === "string" ? j.detail : "No se pudo. Probá de nuevo."), { codigo: r.status });
   return j;
 }
+
+// ---------------------------------------------------------------- entrar
+function pedirEntrar(msg = "") {
+  token = null;
+  try { localStorage.removeItem("token"); } catch (e) {}
+  $("#panel").hidden = $("#salir").hidden = true; $("#entrar").hidden = false;
+  $("#e-error").textContent = msg; $("#e-email").focus();
+}
+$("#f-entrar").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const b = $("#f-entrar .btn"); b.disabled = true; $("#e-error").textContent = "";
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: $("#e-email").value, clave: $("#e-clave").value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Muchos intentos seguidos. Esperá un minuto.");
+    token = j.token; $("#e-clave").value = "";
+    try { localStorage.setItem("token", token); } catch (e) {}
+    await cargar();
+  } catch (e) { $("#e-error").textContent = e.message; }
+  b.disabled = false;
+};
+$("#salir").onclick = async () => { try { await api("/api/logout", { method: "POST" }); } catch (e) {} pedirEntrar(); };
 function aviso(t, n = "ok") { const a = el("div", { className: `aviso ${n}`, textContent: t }); $("#avisos").append(a); setTimeout(() => a.remove(), 4000); }
 
 const fecha = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString("es-AR") : "—");
@@ -75,11 +98,60 @@ $("#f-ajustes").onsubmit = (ev) => {
 $("#buscar").oninput = pintarUsuarios;
 
 async function cargar() {
-  if (!token) { location.href = "/"; return; }
-  try { datos = await api("/api/admin"); pintar(); $("#error").textContent = ""; }
-  catch (e) { $("#error").textContent = e.message + " (entrá con la cuenta de administrador)"; }
+  if (!token) return pedirEntrar();
+  try { datos = await api("/api/admin"); }
+  catch (e) {
+    if (e.codigo === 403) return pedirEntrar("Esa cuenta no es la del administrador.");
+    if (token) { $("#panel").hidden = false; $("#error").textContent = e.message; }
+    return;
+  }
+  $("#entrar").hidden = true; $("#panel").hidden = $("#salir").hidden = false; $("#error").textContent = "";
+  pintar(); cargarIA(); cargarVisitas(); cargarIdeas(); cargarEspera();
 }
-cargar();
+
+
+// ---------------------------------------------------------------- IA de Timai
+let ia = null;
+async function cargarIA() { try { pintarIA(await api("/api/admin/ia")); } catch (e) { $("#ia-explica").textContent = e.message; } }
+function pintarIA(d) {
+  ia = d;
+  const anda = d.conectada && d.activa;
+  $("#ia-estado").className = "estado-ia " + (anda ? "bien" : "mal");
+  $("#ia-estado").textContent = anda ? "Funcionando" : d.conectada ? "En pausa" : d.a_mano ? "Conectada desde el servidor" : "Sin conectar";
+  $("#ia-explica").textContent = d.conectada ? `Todas las cuentas de Timai usan tu clave (termina en ${d.final}). Está guardada cifrada y nadie la puede ver.`
+    : d.ilegible ? "Hay una clave guardada, pero este servidor no la puede abrir. Pegala de nuevo."
+    : "Pegá tu clave de Groq y todos los que usen Timai van a tener la IA incluida, sin configurar nada.";
+  $("#f-ia .btn").textContent = d.conectada ? "Cambiar la clave" : "Conectar";
+  $("#ia-pasos").open = !d.conectada; $("#ia-uso").hidden = !d.conectada;
+  if (!d.conectada) return;
+  $("#ia-pausa").textContent = d.activa ? "Pausar" : "Volver a prender";
+  $("#ia-tope").value = d.diario;
+  const numero = (n, t, medida) => el("div", {}, el("b", { textContent: n }), el("small", { textContent: t }), medida == null ? null : el("div", { className: "medidor" }, el("i", { style: `width:${medida}%` })));
+  $("#ia-numeros").replaceChildren(numero(d.hoy.pedidos, "mensajes hoy"), numero(d.hoy.personas, d.hoy.personas === 1 ? "persona hoy" : "personas hoy"),
+    ...d.modelos.map((m) => (m.restan == null ? numero("—", `${m.nombre}: se ve después del primer mensaje`) : numero(m.restan, `pedidos gratis le quedan a ${m.nombre}` + (m.tope ? `, de ${m.tope} por día` : ""), m.tope ? (m.restan / m.tope) * 100 : null))));
+  const max = Math.max(1, ...d.dias.map((x) => x[1]));
+  $("#ia-dias").replaceChildren(...d.dias.map(([dia, n], i) => el("div", { title: `${dia.split("-").reverse().slice(0, 2).join("/")}: ${n} mensajes` },
+    n && (n === max || i === d.dias.length - 1) ? el("b", { textContent: n }) : null, el("i", { style: `height:${n ? Math.max(3, (n / max) * 92) : 0}px` }),
+    i % 3 === 1 ? el("small", { textContent: i === d.dias.length - 1 ? "hoy" : dia.split("-").reverse().slice(0, 2).join("/") }) : null)));
+  $("#ia-quienes").replaceChildren(...(d.quienes.length ? d.quienes : [["Nadie todavía", ""]]).map(([q, n]) => el("li", {}, el("span", { textContent: q, title: q }), el("b", { textContent: n }))));
+}
+async function cambiarIA(cuerpo, msg) { const d = await api("/api/admin/ia", { method: "POST", body: JSON.stringify(cuerpo) }); pintarIA(d); aviso(msg); }
+async function probarIA() {
+  const r = $("#ia-respuesta"); r.hidden = false; r.textContent = "Preguntándole…";
+  try { const d = await api("/api/admin/ia/probar", { method: "POST" }); r.textContent = `${d.texto.replace(/\[ideas:[^\]]*\]?/gi, "").replace(/\*\*/g, "").trim()}\n(contestó en ${d.segundos} s)`; cargarIA(); } catch (e) { r.textContent = e.message; }
+}
+const conBoton = (b, fn) => async (ev) => { ev?.preventDefault(); b.disabled = true; try { await fn(); } catch (e) { aviso(e.message, "error"); } b.disabled = false; };
+$("#f-ia").onsubmit = conBoton($("#f-ia .btn"), async () => {
+  const clave = $("#ia-clave").value.trim();
+  if (!clave) throw new Error("Pegá primero la clave.");
+  await cambiarIA({ clave }, "¡Conectada! Ya la usan todos.");
+  $("#ia-clave").value = "";
+  await probarIA();
+});
+$("#f-tope").onsubmit = conBoton($("#f-tope .btn"), () => cambiarIA({ diario: $("#ia-tope").value }, "Tope guardado."));
+$("#ia-probar").onclick = conBoton($("#ia-probar"), probarIA);
+$("#ia-pausa").onclick = conBoton($("#ia-pausa"), () => cambiarIA({ activa: !ia.activa }, ia.activa ? "IA en pausa." : "IA prendida."));
+$("#ia-borrar").onclick = conBoton($("#ia-borrar"), async () => { if (confirm("¿Quitar la clave? Todos se quedan sin la IA incluida hasta que pongas otra.")) { await cambiarIA({ borrar: true }, "Clave quitada."); $("#ia-respuesta").hidden = true; } });
 
 
 // ---------------------------------------------------------------- visitas de la web
@@ -103,7 +175,6 @@ async function cargarVisitas() {
   } catch (e) { $("#v-resumen").textContent = "sin datos"; }
 }
 $("#v-dias").onchange = cargarVisitas;
-if (token) cargarVisitas();
 
 
 // ---------------------------------------------------------------- buzón de ideas
@@ -126,7 +197,6 @@ async function cargarIdeas() {
     }));
   } catch (e) { $("#i-resumen").textContent = "sin datos"; }
 }
-if (token) cargarIdeas();
 
 
 // ---------------------------------------------------------------- lista de espera
@@ -141,4 +211,5 @@ async function cargarEspera() {
       el("ul", {}, ...emails.map((m) => el("li", {}, el("span", { textContent: m, title: m })))))));
   } catch (e) { $("#e-resumen").textContent = "sin datos"; }
 }
-if (token) cargarEspera();
+
+cargar();

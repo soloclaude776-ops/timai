@@ -5,7 +5,7 @@ const enCurso = new Map();   // charla -> Flujo: una respuesta sigue aunque camb
 
 // ------------------------------------------------------------------ respuesta que va llegando
 class Flujo {
-  constructor(cuerpo) { this.cuerpo = cuerpo; this.texto = ""; this.oyente = null; this.final = null; this.cid = cuerpo.charla || null; }
+  constructor(cuerpo) { this.cuerpo = cuerpo; this.texto = cuerpo.previo || ""; delete cuerpo.previo; this.oyente = null; this.final = null; this.cid = cuerpo.charla || null; }
   async correr() {
     try {
       const r = await fetch("/api/charla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.cuerpo) });
@@ -29,7 +29,7 @@ class Flujo {
     return this.final;
   }
   llegar(x) {
-    if (x.t === "inicio") { this.cid = x.charla.id; this.charla = x.charla; this.mensaje = x.mensaje; enCurso.set(this.cid, this); }
+    if (x.t === "inicio") { this.cid = x.charla.id; this.charla = x.charla; this.mensaje = x.mensaje; if (x.texto) this.texto = x.texto; enCurso.set(this.cid, this); }
     else if (x.t === "texto") this.texto += x.v;
     else if (x.t === "leidos") this.leidos = x.archivos;
     else if (x.t === "fin" || x.t === "error") this.final = x;
@@ -69,7 +69,8 @@ function redactor({ ejemplo = "Escribile a Timai…", alEnviar, alFrenar, extras
   bPensar.onclick = () => bPensar.setAttribute("aria-pressed", String(bPensar.getAttribute("aria-pressed") !== "true"));
   const bMic = botonIcono("mic", "Hablarle a Timai", () => hablar());
   const bEnviar = el("button", { type: "submit", className: "enviar", title: "Enviar (Enter)", "aria-label": "Enviar" }, icono("enviar", 20));
-  const forma = el("form", { className: "redactor" + (compacto ? " compacto" : "") }, lista, texto,
+  const arriba = el("div", { className: "redactor-arriba" });
+  const forma = el("form", { className: "redactor" + (compacto ? " compacto" : "") }, arriba, lista, texto,
     el("div", { className: "redactor-pie" }, botonIcono("clip", "Agregar fotos o archivos", () => archivos.click()), pensar ? bPensar : null, extras,
       el("span", { className: "espacio" }), bMic, bEnviar), archivos);
   let adjuntos = [], ocupado = false;
@@ -121,6 +122,7 @@ function redactor({ ejemplo = "Escribile a Timai…", alEnviar, alFrenar, extras
   return {
     nodo: forma,
     ocupado(v) { ocupado = v; estado(); },
+    arriba(...n) { arriba.replaceChildren(...n.filter(Boolean)); },
     foco() { texto.focus(); },
     poner(t) { texto.value = t; crecer(texto); estado(); texto.focus(); texto.setSelectionRange(t.length, t.length); },
   };
@@ -184,6 +186,7 @@ class Hilo {
   async enviar(texto, { adjuntos = [], pensar = false, voz = false, desde = null } = {}) {
     if (this.flujo) { aviso("Esperá a que termine de responder, o frenalo.", "alerta"); return null; }
     if (this.o.antes) await this.o.antes();
+    $$(".sugerencias, .seguir-corte", this.lista).forEach((n) => n.remove());
     const propio = { rol: "yo", texto, extra: adjuntos.length ? { adjuntos } : {} };
     this.lista.append(this.pintar(propio));
     const f = new Flujo({ charla: this.charla?.id, proyecto: this.o.proyecto, tipo: this.o.tipo, texto, adjuntos, pensar, desde, ...(this.o.extra?.() || {}) });
@@ -191,10 +194,21 @@ class Hilo {
     this.engancharse(f);
     this.bajar(true);
     this.o.alEmpezar?.();
-    const x = await f.correr();
+    let x = await f.correr();
+    for (let i = 0; i < 2 && x?.cortado && x.mensaje && ultimaPagina(x.texto)?.cerrada === false; i++) x = await this.seguir(x.mensaje);   // una página a medias no sirve: la termina sola
     if (voz && x?.texto && Voz.cfg.responder_hablando && !x.confirmar) await Voz.hablar(x.datos?.makerworld ? x.texto.split("\n").pop() : x.texto);
     return x;
   }
+  // Sigue una respuesta que se cortó por larga, en el mismo mensaje.
+  async seguir(id) {
+    const n = $$(".msj.timai", this.lista).find((x) => x.m?.id === id);
+    if (this.flujo || !n) return null;
+    const f = new Flujo({ charla: this.charla.id, seguir: id, previo: n.m.texto });
+    n.remove();
+    this.engancharse(f);
+    return f.correr();
+  }
+  get paginas() { return $$(".msj.timai", this.lista).map((n) => n.m && ultimaPagina(n.m.texto)).filter((p) => p?.cerrada); }
   engancharse(f) {
     this.flujo = f;
     f.oyente = this;
@@ -212,6 +226,9 @@ class Hilo {
       this.o.alCambiar?.(x.charla, nueva);
     } else if (x.t === "texto") {
       this.pendiente ||= setTimeout(() => { this.pendiente = null; if (this.flujo === f) this.pintarVivo(); }, 60);
+    } else if (x.t === "estado") {
+      this.vivo.cuerpo.append(el("div", { className: "pensando", role: "status" }, el("i"), el("i"), el("i"), el("span", { textContent: x.texto })));
+      this.bajar();
     } else if (x.t === "leidos" && x.archivos.length) {
       const s = $(".pensando span", this.vivo.nodo);
       if (s) s.textContent = `Leyendo ${x.archivos.slice(0, 3).join(", ")}${x.archivos.length > 3 ? ` y ${x.archivos.length - 3} más` : ""}…`;
@@ -237,7 +254,11 @@ class Hilo {
       const { texto, archivos } = resumirCodigo(f.texto);
       cuerpo.replaceChildren(markdown(texto), ...archivos.map((a) => el("div", { className: "escribiendo" + (a.listo ? " listo" : "") }, icono(a.listo ? "tilde" : "lapiz", 16),
         el("b", { textContent: a.ruta }), el("small", { textContent: a.tipo === "cambio" ? "cambio" : `${a.renglones} renglones` }))));
-    } else cuerpo.replaceChildren(markdown(f.texto));
+    } else {
+      cuerpo.replaceChildren(markdown(f.texto, { fichas: !!this.o.alVer, vivo: true, alVer: this.o.alVer }));
+      const p = ultimaPagina(f.texto);
+      if (p) this.o.alHacer?.(p);
+    }
     cuerpo.classList.add("llegando");
     this.bajar();
   }
@@ -262,7 +283,7 @@ class Hilo {
     const { nodo, cuerpo } = this.armarNodo();
     const x = m.extra || {};
     nodo.m = m;
-    cuerpo.append(markdown(m.texto || "", { alVer: this.o.alVer }));
+    cuerpo.append(markdown(m.texto || "", { alVer: this.o.alVer, fichas: !!this.o.alVer, corre: ultimo }));
     if (x.memoria) cuerpo.append(el("div", { className: "nota-memoria" }, icono("pin", 15), el("span", { textContent: `Lo voy a recordar: ${x.memoria}` }), el("a", { href: "#/ajustes/memoria", textContent: "Ver" })));
     if (x.sin_ia) cuerpo.append(tarjetaSinIA());
     this.pintarDatos(cuerpo, x.datos);
@@ -274,7 +295,9 @@ class Hilo {
     cuerpo.append(el("div", { className: "msj-acciones" }, botonIcono("copiar", "Copiar", () => copiar(m.texto)), leer,
       botonIcono("rehacer", "Rehacer la respuesta", () => this.rehacer(nodo)),
       x.ia ? botonIcono("bandera", "Avisar que esta respuesta está mal", () => reportar(m.texto)) : null,
-      x.ia ? el("small", { className: "tenue", textContent: `${x.ia} · puede equivocarse` }) : null));
+      x.ia ? el("small", { className: "tenue", textContent: `${x.ia} · puede equivocarse${x.restan != null && x.restan <= 5 ? ` · ${x.restan ? `te quedan ${x.restan}` : "era la última"} de hoy` : ""}` }) : null));
+    if (x.cortado && ultimo) cuerpo.append(el("div", { className: "seguir-corte" }, el("span", { className: "tenue", textContent: "Quedó cortada por larga." }), boton("Seguir", () => this.seguir(m.id), { ico: "seguir", clase: "btn chico" })));
+    if (ultimo && x.ideas?.length) cuerpo.append(el("div", { className: "sugerencias" }, x.ideas.map((i) => el("button", { type: "button", className: "ficha", onclick: () => this.enviar(i) }, icono("adelante", 14), el("span", { textContent: i })))));
     return nodo;
   }
   pintarDatos(cuerpo, datos) {
@@ -335,65 +358,25 @@ async function reportar(texto) {
 }
 
 function tarjetaSinIA() {
-  return el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: "Conectá una IA gratis" }),
-    el("p", { textContent: "Con una clave gratis de Groq o de Google Gemini, Timai charla de cualquier tema, programa y diseña. Se hace una sola vez y tarda dos minutos." })),
-    el("a", { className: "btn primario", href: "#/ajustes/ia", textContent: "Conectar" }));
+  const jefe = app.ia.admin, url = `${app.cuenta?.url || ""}/admin`;
+  return el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: jefe ? "Falta la clave de la IA" : "La IA de Timai todavía no está prendida" }),
+    el("p", { textContent: jefe ? "Ponela una vez en el panel de administrador y les anda a todos. La de Groq es gratis." : "Mientras tanto podés usar una clave gratis tuya, de Groq o de Google Gemini. Se hace una sola vez." })),
+    jefe ? el("a", { className: "btn primario", href: url, target: "_blank", rel: "noopener", textContent: "Abrir el panel" }) : el("a", { className: "btn primario", href: "#/ajustes/ia", textContent: "Conectar" }));
 }
 
-// ------------------------------------------------------------------ vista previa al costado
-// La página corre aislada y sin internet: lo que haga la IA adentro no sale de ahí.
-const AISLAR = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">`;
-const VIGIA = `<script>addEventListener("error",e=>parent.postMessage({timai:"error",texto:e.message+(e.lineno?" (renglón "+e.lineno+")":"")},"*"));addEventListener("unhandledrejection",e=>parent.postMessage({timai:"error",texto:String(e.reason)},"*"))</` + "script>";
-function paraVer(codigo, lengua) {
-  const html = /^svg$/i.test(lengua) || /^\s*<svg/i.test(codigo) ? `<body style="margin:0;display:grid;place-items:center;min-height:100vh">${codigo}</body>` : codigo;
-  return "<!doctype html>" + AISLAR + VIGIA + html.replace(/^\s*<!doctype[^>]*>/i, "");
-}
-class PanelVista {
-  constructor(alArreglar) {
-    this.alArreglar = alArreglar;
-    this.cuerpo = el("div", { className: "panel-cuerpo" });
-    this.modo = "vista";
-    const bVista = el("button", { type: "button", textContent: "Vista", onclick: () => this.poner("vista") });
-    const bCodigo = el("button", { type: "button", textContent: "Código", onclick: () => this.poner("codigo") });
-    this.modos = { vista: bVista, codigo: bCodigo };
-    this.error = el("div", { className: "panel-error", hidden: true });
-    this.nodo = el("aside", { className: "panel", hidden: true, "aria-label": "Vista previa" },
-      el("header", {}, el("div", { className: "opciones" }, bVista, bCodigo), el("span", { className: "espacio" }),
-        botonIcono("rehacer", "Volver a cargar", () => this.poner("vista")), botonIcono("copiar", "Copiar el código", () => copiar(this.codigo)),
-        botonIcono("bajar", "Descargar", () => descargar(/^svg$/i.test(this.lengua) ? "timai.svg" : "timai.html", this.codigo, /^svg$/i.test(this.lengua) ? "image/svg+xml" : "text/html")),
-        botonIcono("cerrar", "Cerrar", () => this.cerrar())), this.error, this.cuerpo);
-    this.oir = (ev) => {
-      if (ev.data?.timai !== "error" || ev.source !== $("iframe", this.cuerpo)?.contentWindow) return;
-      const t = String(ev.data.texto).slice(0, 300);
-      this.error.replaceChildren(el("span", { textContent: `La página dio un error: ${t}` }), boton("Que Timai lo arregle", () => { this.error.hidden = true; this.alArreglar?.(t); }, { clase: "btn chico" }));
-      this.error.hidden = false;
-    };
-    addEventListener("message", this.oir);
-  }
-  abrir(codigo, lengua = "html") { this.codigo = codigo; this.lengua = lengua; this.nodo.hidden = false; this.poner("vista"); }
-  poner(modo) {
-    this.modo = modo;
-    this.error.hidden = true;
-    for (const [k, b] of Object.entries(this.modos)) b.setAttribute("aria-pressed", String(k === modo));
-    if (modo === "vista") this.cuerpo.replaceChildren(marco({ srcdoc: paraVer(this.codigo, this.lengua) }));
-    else { const c = el("code"); pintarCodigo(c, this.codigo, this.lengua); this.cuerpo.replaceChildren(el("pre", {}, c)); }
-  }
-  cerrar() { this.nodo.hidden = true; this.cuerpo.replaceChildren(); }
-  soltar() { removeEventListener("message", this.oir); }
-}
-const ultimoHTML = (texto) => { const m = [...texto.matchAll(/```(html|svg)\s*\n([\s\S]*?)```/gi)].pop(); return m ? { codigo: m[2], lengua: m[1] } : null; };
-
-// ------------------------------------------------------------------ sección Chat (también es el inicio)
-const IDEAS = [
-  ["Explicame un tema", "Explicame como si tuviera que rendirlo mañana: "], ["Hacé un juego", "Haceme un juego simple en una página, para jugar con el teclado: "],
-  ["Corregime un texto", "Corregime este texto y decime qué cambiaste:\n\n"], ["Recordame algo", "Recordame en 10 minutos "], ["¿Qué clima hace?", "¿Qué clima hace?"],
-];
-const saludo = () => { const h = new Date().getHours(); return h < 6 ? "¿Seguimos?" : h < 13 ? "Buen día. ¿Qué hacemos?" : h < 20 ? "Buenas tardes. ¿Qué hacemos?" : "Buenas noches. ¿Qué hacemos?"; };
-
+// ------------------------------------------------------------------ sección Chat (también es el inicio: ver inicio.js)
 Vistas.chat = {
   montar(raiz, [cid]) {
-    const panel = new PanelVista((t) => hilo.enviar(`La página que hiciste da este error: ${t}. Arreglalo y mandame la página completa.`));
-    const inicio = el("div", { className: "inicio" });
+    let senalado = null;
+    const senalar = (x) => {
+      senalado = x;
+      hilo.red.arriba(x ? el("span", { className: "adjunto senalado" }, icono("senalar", 15), el("span", { textContent: x.nombre }), botonIcono("cerrar", "Soltar", () => senalar(null))) : null);
+      if (x) hilo.red.foco();
+    };
+    const panel = new PanelVista({
+      alArreglar: (t) => hilo.enviar(`La página da este error: ${t}. Arreglalo.`),
+      alSenalar: senalar, versiones: () => hilo.paginas,
+    });
     const titulo = el("button", { type: "button", className: "titulo-charla", title: "Opciones de esta charla", onclick: () => menuCharla(titulo, hilo.charla) });
     const cab = el("header", { className: "vista-cab", hidden: true }, titulo);
     const alCambiar = (charla) => {
@@ -404,31 +387,33 @@ Vistas.chat = {
     };
     const hilo = new Hilo({
       redactor: { ejemplo: "Pedime lo que quieras…" }, alCambiar, alVer: (c, l) => panel.abrir(c, l),
-      alEmpezar: () => { raiz.classList.remove("vacia"); inicio.remove(); },
-      alFin: (x) => { const h = ultimoHTML(x.texto || ""); if (h) panel.abrir(h.codigo, h.lengua); },
+      extra: () => { const d = { pagina: panel.abierto, senalado: senalado?.html }; senalar(null); return d; },
+      alEmpezar: () => { raiz.classList.remove("vacia"); inicio?.remove(); panel.cerradoPorVos = false; },
+      alHacer: (p) => (p.cerrada ? panel.codigo !== p.codigo && panel.vivo(p.codigo, p.lengua) : panel.vivo(p.codigo, p.lengua)),
+      alFin: (x) => {
+        const p = ultimaPagina(x.texto);
+        if (p?.cerrada && !panel.cerradoPorVos) panel.abrir(p.codigo, p.lengua);
+        else if (panel.enVivo && !x.cortado) panel.cerrar();
+      },
     });
     const col = el("div", { className: "chat-col" }, cab, hilo.caja, el("div", { className: "chat-pie" }, hilo.red.nodo));
     raiz.append(col, panel.nodo);
     raiz.classList.add("vista-chat");
+    let inicio = null;
     if (cid) {
-      hilo.cargar(cid).then(() => alCambiar(hilo.charla)).catch((e) => { aviso(e.message, "alerta"); ir("#/"); });
+      hilo.cargar(cid).then(() => {
+        alCambiar(hilo.charla);
+        const p = hilo.paginas.at(-1);
+        if (p && innerWidth > 1100 && !hilo.flujo) panel.abrir(p.codigo, p.lengua);
+      }).catch((e) => { aviso(e.message, "alerta"); ir("#/"); });
     } else {
       raiz.classList.add("vacia");
-      const cara = el("img", { src: "icono.svg?v=5", alt: "", className: "inicio-cara" });
-      inicio.append(cara, el("h1", { textContent: saludo() }));
-      hilo.caja.before(inicio);
-      TimaiOjos.agregar(cara);
-      const abajo = el("div", { className: "inicio-abajo" });
-      hilo.red.nodo.after(abajo);
-      const ponerAbajo = () => abajo.replaceChildren(el("div", { className: "ideas" }, IDEAS.map(([t, p]) => boton(t, () => (p.endsWith("?") ? hilo.enviar(p) : hilo.red.poner(p)), { clase: "ficha" }))),
-        app.config && !app.ia.lista ? tarjetaSinIA() : "");
-      ponerAbajo();
-      inicio.actualizar = ponerAbajo;
+      inicio = armarInicio(hilo, col);
       hilo.red.foco();
     }
     return {
       hilo,
-      alEvento(tipo) { if (tipo === "hola" || tipo === "ia") inicio.isConnected && inicio.actualizar?.(); },
+      alEvento(tipo) { if (tipo === "hola" || tipo === "ia" || tipo === "funciones") inicio?.actualizar(); },
       tituloNuevo(c) { if (hilo.charla?.id === c.id) { hilo.charla = c; $("span", titulo).textContent = c.titulo; } },
       salir() { hilo.soltar(); panel.soltar(); },
     };

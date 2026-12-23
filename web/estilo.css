@@ -337,3 +337,7 @@ section[id] { scroll-margin-top: 84px; }
 .c-ideas { margin-top: 28px; color: var(--tenue); }
 .c-ideas a { color: var(--acento); }
 @media (max-width: 900px) { .c-entrar, .c-disponible { grid-template-columns: 1fr; } }
+/* capturas de la app: enteras y de a dos */
+.galeria.pantallas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
+.galeria.pantallas img { height: auto; aspect-ratio: 1168 / 880; }
+@media (max-width: 760px) { .galeria.pantallas { grid-template-columns: minmax(0, 1fr); } }

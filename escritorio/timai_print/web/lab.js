@@ -32,8 +32,7 @@ Vistas.lab = {
       const { funciones } = await api(`/api/ecosistema${refrescar ? "?refrescar=true" : ""}`);
       const tarjeta = (f) => el("article", { className: "tarjeta lab" }, el("div", { className: "tarjeta-cab" }, icono(f.icono, 24), el("span", { className: "etiqueta" + (f.conectada || f.estado === "beta" ? " viva" : ""), textContent: f.conectada && f.estado !== "beta" ? "Conectada" : f.estado === "beta" ? "Beta: ya se usa" : "En el laboratorio" })),
         el("h3", { textContent: f.nombre }), el("p", { textContent: f.que }), f.falta && !f.conectada ? el("p", { className: "tenue falta", textContent: `Falta: ${f.falta[0].toLowerCase()}${f.falta.slice(1)}` }) : null,
-        el("div", { className: "fila" }, f.abrir ? el("a", { className: "btn chico" + (f.estado === "beta" || f.conectada ? " primario" : ""), href: f.abrir === "chat" ? "#/" : `#/${f.abrir}`, textContent: f.estado === "beta" || f.conectada ? "Abrir" : "Ver cómo va a ser" }) : null,
-          f.ajuste ? el("a", { className: "btn chico", href: "#/ajustes/ia", textContent: "Ajustes de IA" }) : null, f.estado === "beta" || f.conectada ? null : botonAvisame(f)));
+        el("div", { className: "fila" }, f.abrir ? el("a", { className: "btn chico" + (f.estado === "beta" || f.conectada ? " primario" : ""), href: f.abrir === "chat" ? "#/" : `#/${f.abrir}`, textContent: f.boton || (f.estado === "beta" || f.conectada ? "Abrir" : "Ver cómo va a ser") }) : null, f.estado === "beta" || f.conectada ? null : botonAvisame(f)));
       const listas = funciones.filter((f) => f.estado === "beta" || f.conectada), faltan = funciones.filter((f) => !listas.includes(f));
       cuerpo.replaceChildren(el("h2", { textContent: "Ya se pueden usar" }), el("div", { className: "grilla" }, listas.map(tarjeta)), el("h2", { textContent: "Todavía en el laboratorio" }), el("div", { className: "grilla" }, faltan.map(tarjeta)));
     });
@@ -66,5 +65,44 @@ Vistas.imagenes = {
     });
     mirar();
     return { alEvento(tipo) { if (tipo === "funciones") mirar(); } };
+  },
+};
+
+// ------------------------------------------------------------------ el modelo propio: su lugar, su charla y cómo va aprendiendo
+Vistas.modelo = {
+  montar(raiz) {
+    const cuerpo = el("div", { className: "modelo-propio" }), hilo = el("div", { className: "modelo-hilo", role: "log" }), mensajes = [];
+    const campo = el("input", { placeholder: "Decile algo simple: «hola, ¿cómo estás?»", "aria-label": "Mensaje para tu modelo" }), mandar = el("button", { className: "btn primario", textContent: "Mandar" });
+    const globo = (rol, texto) => { const n = el("p", { className: rol, textContent: texto }); hilo.append(n); hilo.scrollTop = hilo.scrollHeight; return n; };
+    const form = el("form", { className: "fila clave" }, campo, mandar);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const t = campo.value.trim();
+      if (!t || mandar.disabled) return;
+      campo.value = ""; mandar.disabled = true;
+      globo("yo", t); mensajes.push({ rol: "yo", texto: t });
+      const n = globo("timai pensando-letras", "Está pensando letra por letra…");
+      post("/api/modelo/charla", { mensajes }).then(({ texto }) => { n.textContent = texto; n.className = "timai"; mensajes.push({ rol: "timai", texto }); })
+        .catch((x) => { n.textContent = x.message; n.className = "timai mal"; mensajes.pop(); }).finally(() => { mandar.disabled = false; campo.focus(); });
+    };
+    raiz.append(el("a", { className: "volver", href: "#/lab" }, icono("volver", 15), "Laboratorio"), cabecera("Mi modelo Timai", "Una IA hecha desde cero, sin copiar a nadie. Todavía está aprendiendo, por eso vive acá y no en el chat."), cuerpo);
+    const cargar = () => intentar(async () => {
+      const d = await api("/api/modelo");
+      const dato = (n, t) => el("div", {}, el("b", { textContent: n }), el("small", { textContent: t }));
+      const prender = boton("Prenderlo", () => intentar(async () => {
+        prender.disabled = true; prender.replaceChildren("Prendiendo…");
+        await post("/api/modelo/prender");
+        for (let i = 0; i < 25 && raiz.isConnected; i++) { await new Promise((r) => setTimeout(r, 1200)); if ((await api("/api/modelo")).responde) return cargar(); }
+        prender.disabled = false; prender.replaceChildren("Prenderlo"); aviso("No llegó a prender. Probá de nuevo en un rato.", "alerta");
+      }), { clase: "btn primario" });
+      cuerpo.replaceChildren(
+        d.curva.length ? el("section", { className: "tarjeta" }, el("div", { className: "modelo-datos" }, dato(d.horas.toLocaleString("es-UY") + " h", "estudiando"), dato(`${Math.round(d.textos / 1e6).toLocaleString("es-UY")} M`, "pedacitos de texto leídos"), dato(d.etapa, "así escribe hoy")),
+          Visual.pintar(JSON.stringify({ tipo: "grafico", forma: "lineas", titulo: "Errores al escribir, por hora de estudio (menos es mejor)", x: d.curva.map(([h]) => `${h} h`), series: [{ nombre: "Error", y: d.curva.map(([, e]) => e) }] }))) : "",
+        el("section", { className: "tarjeta" }, el("h2", { textContent: "Charlá con él" }), el("p", { className: "tenue", textContent: "Va a decir cosas raras: es un bebé. Para ayuda de verdad, usá el chat." }),
+          d.responde ? [hilo, form] : el("div", { className: "fila" }, d.aca ? prender : el("p", { textContent: "Por ahora aprende en la compu de Timai Tec. Cuando esté listo, llega solo con una actualización." }))));
+      if (d.responde) campo.focus();
+    });
+    cargar();
+    return {};
   },
 };

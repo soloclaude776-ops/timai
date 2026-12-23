@@ -24,7 +24,10 @@ RELAY_VIEJOS = {"https://timai-print.onrender.com"}
 # Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
 SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token"), ("ia", "gemini_clave"), ("ia", "otra_clave")]
 
+FORMATO = 4   # sube cuando hay que acomodar configuraciones viejas (ver Config.__init__)
+
 POR_DEFECTO = {
+    "formato": FORMATO,
     "puerto_local": 8765,
     "impresora": {
         "ip": "",
@@ -35,10 +38,10 @@ POR_DEFECTO = {
         "url_archivo": "file:///sdcard/{nombre}",
     },
     "cerebro": {
-        # "comandos": órdenes fijas, sin IA.  "timai": tu modelo propio (servidor tipo Ollama).
-        # "groq" y "gemini": IA en la nube con clave gratis del usuario. "otra": servidor compatible (Ollama…).
-        # "nube": la IA de Timai incluida con la cuenta (cuando el servidor la tenga conectada). Ver ia.py.
-        "tipo": "comandos",
+        # "auto": la IA de Timai incluida con la cuenta; si no está, la clave propia que haya; si no, órdenes fijas.
+        # "nube": solo la IA de Timai. "groq" y "gemini": con clave gratis del usuario. "otra": servidor compatible.
+        # "timai": el modelo propio, que todavía aprende (se prueba en el Laboratorio). "comandos": sin IA. Ver ia.py.
+        "tipo": "auto",
         "url": "http://127.0.0.1:11435",
         "modelo": "timai",
         "tiempo_max_seg": 60,
@@ -140,7 +143,11 @@ class Config:
         self.datos = copy.deepcopy(POR_DEFECTO)
         if archivo.exists():
             try:
-                _mezclar(self.datos, json.loads(archivo.read_text(encoding="utf-8")))
+                leido = json.loads(archivo.read_text(encoding="utf-8"))
+                viejo = leido.get("formato", 0)
+                _mezclar(self.datos, {**leido, "formato": FORMATO})
+                if viejo < 4 and self.datos["cerebro"].get("tipo") in ("timai", "comandos"):
+                    self.datos["cerebro"]["tipo"] = "auto"   # el modelo propio pasó al Laboratorio
             except (OSError, json.JSONDecodeError):
                 pass
         if self.datos["relay"].get("url", "").rstrip("/") in RELAY_VIEJOS:

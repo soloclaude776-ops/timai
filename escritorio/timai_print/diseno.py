@@ -6,19 +6,37 @@ Un documento es {"ancho","alto","fondo","elementos":[…]}; la ventana lo dibuja
 import json
 import re
 
-TIPOS = {"texto", "rect", "elipse", "linea", "triangulo", "estrella", "imagen", "carita"}
-FUENTES = {"Segoe UI", "Georgia", "Impact", "Consolas", "Arial Black", "Trebuchet MS", "Verdana", "Comic Sans MS"}
+TIPOS = {"texto", "rect", "elipse", "linea", "triangulo", "estrella", "imagen", "carita", "forma"}
+FIGURAS = {"arco", "medio", "cuarto", "hoja", "rombo", "hexagono", "flor", "estrella4", "corazon", "mancha", "gota", "rayo", "escudo", "nube",
+           "globo", "flecha", "rayos", "anillos", "puntos", "rayas", "ola", "zigzag", "boleto", "boletov"}
+FUENTES = {"Segoe UI", "Georgia", "Impact", "Consolas", "Arial Black", "Trebuchet MS", "Verdana", "Comic Sans MS", "Bahnschrift",
+           "Palatino Linotype", "Constantia", "Candara", "Segoe Print", "Ink Free", "Segoe UI Emoji"}
+ANIMOS = ("alegre", "serio", "elegante", "divertido", "natural", "tecnologico", "tierno", "urgente")
 COLOR = re.compile(r"#[0-9a-fA-F]{6}$")
 LIMITES = {"x": (-4000, 8000, 0), "y": (-4000, 8000, 0), "w": (1, 8000, 200), "h": (1, 8000, 100), "rot": (-360, 360, 0),
            "op": (0, 1, 1), "radio": (0, 2000, 0), "borde": (0, 200, 0), "tam": (6, 1200, 48), "peso": (100, 900, 600),
-           "alto_linea": (0.7, 3, 1.15), "espacio": (-20, 100, 0)}
+           "alto_linea": (0.7, 3, 1.15), "espacio": (-60, 100, 0), "angulo": (-360, 360, 0)}
+
+CONTENIDO = """Escribís el contenido de un diseño gráfico; otro programa lo dibuja. Respondé SOLO con un JSON válido, sin explicación:
+{"arriba":"","titulo":"","bajada":"","detalles":[],"boton":"","dibujo":"","animo":""}
+- titulo: lo que se lee desde lejos, de 1 a 6 palabras, con gancho y sin punto final. Para un logo, solo el nombre.
+- arriba: 1 a 4 palabras que van chiquitas antes del título ("Escuela abierta"), o vacío.
+- bajada: una frase corta y concreta de hasta 14 palabras, o vacía. Para un logo, a qué se dedica en 2 o 3 palabras.
+- detalles: hasta 3 renglones cortos con día, hora, lugar, precio o contacto. Si el pedido no los dice, dejá un ejemplo entre corchetes
+  como "[día y hora]" o "[lugar]"; nunca inventes datos. Lista vacía si no hacen falta.
+- boton: 1 a 3 palabras que inviten a hacer algo, o vacío.
+- dibujo: un solo emoji que represente bien el tema.
+- animo: uno de alegre, serio, elegante, divertido, natural, tecnologico, tierno, urgente.
+Español rioplatense, natural y sin exagerar, salvo que pidan otro idioma."""
 
 INSTRUCCIONES = """Sos un diseñador gráfico excelente. Respondé SOLO con un JSON válido, sin explicación, con esta forma:
 {"ancho":1080,"alto":1080,"fondo":"#0f766e","elementos":[
  {"tipo":"rect","x":80,"y":80,"w":400,"h":200,"color":"#ffffff","radio":24,"op":1,"rot":0},
  {"tipo":"texto","x":80,"y":320,"w":920,"h":220,"texto":"Hola","color":"#ffffff","tam":96,"peso":800,"alin":"left","fuente":"Segoe UI"}]}
-Tipos: rect, elipse, linea, triangulo, estrella, texto y carita (el logo de Timai). x,y es la esquina de arriba a la izquierda.
-alin: left, center o right. fuente: Segoe UI, Georgia, Impact, Consolas, Arial Black, Trebuchet MS o Verdana.
+Tipos: rect, elipse, linea, triangulo, estrella, texto, carita (el logo de Timai) y forma, que lleva "figura": arco, medio, cuarto,
+hoja, rombo, hexagono, flor, estrella4, corazon, mancha, gota, rayo, escudo, nube, globo, flecha, rayos, anillos, puntos, rayas, ola o zigzag.
+x,y es la esquina de arriba a la izquierda. Para un degradé agregá "color2" y "angulo". Un emoji grande se pone como texto con fuente "Segoe UI Emoji".
+alin: left, center o right. fuente: Segoe UI, Georgia, Impact, Arial Black, Bahnschrift, Trebuchet MS, Palatino Linotype, Segoe Print o Consolas.
 Reglas de buen diseño: un solo mensaje principal bien grande, jerarquía clara (título, apoyo, detalle), mucho aire y
 márgenes de al menos 7% del ancho, como mucho 3 colores con buen contraste, formas simples alineadas entre sí, y que ningún
 texto se salga ni se pise (cada letra mide de ancho más o menos 0.55 × tam; calculá las líneas y dale a h el alto justo).
@@ -42,6 +60,26 @@ def mensajes(pedido, documento, contexto):
     return [{"role": "system", "content": INSTRUCCIONES}, {"role": "user", "content": usuario}]
 
 
+def leer_contenido(crudo):
+    a, b = crudo.find("{"), crudo.rfind("}")
+    try:
+        d = json.loads(crudo[a:b + 1])
+        assert isinstance(d, dict) and str(d.get("titulo") or "").strip()
+    except (ValueError, AssertionError):
+        raise ValueError("falta el título")
+    return limpiar_contenido(d)
+
+
+def limpiar_contenido(d):
+    def texto(clave, tope):
+        return re.sub(r"\s+", " ", str(d.get(clave) or "")).strip()[:tope]
+    detalles = d.get("detalles") if isinstance(d.get("detalles"), list) else [d.get("detalles")]
+    animo = str(d.get("animo") or "").lower().replace("ó", "o")
+    return {"arriba": texto("arriba", 60), "titulo": texto("titulo", 90).rstrip("."), "bajada": texto("bajada", 160), "boton": texto("boton", 30),
+            "detalles": [str(x).strip()[:70] for x in detalles if x and str(x).strip()][:5],
+            "dibujo": (texto("dibujo", 12).split() or ["✨"])[0], "animo": animo if animo in ANIMOS else "alegre"}
+
+
 def leer(crudo, anterior=None):
     a, b = crudo.find("{"), crudo.rfind("}")
     if a < 0 or b < a:
@@ -55,17 +93,18 @@ def leer(crudo, anterior=None):
     fotos = {e.get("id"): e.get("src") for e in (anterior or {}).get("elementos", []) if e.get("tipo") == "imagen"}
     for e in d["elementos"]:
         if isinstance(e, dict) and e.get("tipo") == "imagen":
-            e["src"] = fotos.get(e.get("id"), "")
+            e["src"] = fotos.get(str(e.get("id")), "")
     limpio = limpiar(d)
     if anterior:
-        limpio["ancho"], limpio["alto"] = limpiar(anterior)["ancho"], limpiar(anterior)["alto"]
+        antes = limpiar(anterior)
+        limpio.update({k: antes[k] for k in ("ancho", "alto", "contenido", "paleta") if k in antes})
     return limpio
 
 
 def _num(v, minimo, maximo, defecto):
     try:
         v = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return defecto
     return defecto if v != v else round(min(max(v, minimo), maximo), 2)
 
@@ -80,14 +119,21 @@ def _color(v, defecto):
 def limpiar(d):
     """Deja solo campos conocidos y con valores posibles (la IA o un archivo pueden traer cualquier cosa)."""
     elementos = []
-    for i, e in enumerate((d.get("elementos") or [])[:300]):
-        if not isinstance(e, dict) or e.get("tipo") not in TIPOS:
+    for i, e in enumerate(d["elementos"][:300] if isinstance(d.get("elementos"), list) else []):
+        e = {k: v for k, v in e.items() if isinstance(v, (str, int, float))} if isinstance(e, dict) else {}
+        if e.get("tipo") not in TIPOS:
             continue
         n = {"id": re.sub(r"\W", "", str(e.get("id") or ""))[:20] or f"e{i}", "tipo": e["tipo"]}
         for clave, (a, b, defecto) in LIMITES.items():
             if clave in ("x", "y", "w", "h", "rot", "op") or clave in e:
                 n[clave] = _num(e.get(clave), a, b, defecto)
         n["color"] = _color(e.get("color"), "#0f766e")
+        if e.get("color2"):
+            n["color2"] = _color(e["color2"], n["color"])
+        if n["tipo"] == "imagen" and e.get("figura") in FIGURAS:
+            n["figura"] = e["figura"]
+        if n["tipo"] == "forma":
+            n["figura"] = e.get("figura") if e.get("figura") in FIGURAS else "rombo"
         if e.get("color_borde"):
             n["color_borde"] = _color(e["color_borde"], "#000000")
         if n["tipo"] == "texto":
@@ -108,5 +154,12 @@ def limpiar(d):
         if e["id"] in vistos:
             e["id"] = f"{e['id'][:14]}x{i}"
         vistos.add(e["id"])
-    return {"ancho": int(_num(d.get("ancho"), 16, 6000, 1080)), "alto": int(_num(d.get("alto"), 16, 6000, 1080)),
-            "fondo": _color(d.get("fondo"), "#ffffff"), "elementos": elementos}
+    doc = {"ancho": int(_num(d.get("ancho"), 16, 6000, 1080)), "alto": int(_num(d.get("alto"), 16, 6000, 1080)),
+           "fondo": _color(d.get("fondo"), "#ffffff"), "elementos": elementos}
+    if d.get("fondo2") and doc["fondo"] != "none":
+        doc.update(fondo2=_color(d["fondo2"], doc["fondo"]), angulo=_num(d.get("angulo"), -360, 360, 0))
+    if isinstance(d.get("contenido"), dict):
+        doc["contenido"] = limpiar_contenido(d["contenido"])
+    if isinstance(d.get("paleta"), list):
+        doc["paleta"] = [_color(c, "#000000") for c in d["paleta"][:6]]
+    return doc
