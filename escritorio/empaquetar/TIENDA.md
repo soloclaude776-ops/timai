@@ -5,22 +5,14 @@ ningún certificado y la app se instala sin ese bloqueo.
 
 Producto: `9P9FJLK5NHVQ` · https://partner.microsoft.com/es-ES/dashboard/products/9P9FJLK5NHVQ/overview
 
-## Cómo está el envío 1 (23/12/2026)
+## Cómo está el envío 1
 
-Guardado en el borrador: precio (gratis), propiedades, descripción de la 0.4.0 con 6 capturas, opciones de envío (con la
-explicación de `runFullTrust`), paquete 0.4.0 y las respuestas de la clasificación por edades. No se envió.
+Enviado el 23/12/2026 con el paquete 0.5.0: «En proceso de certificación» (hasta 3 días hábiles). Si la aprueban se publica sola.
 
-## Lo que falta (lo hace el titular de la cuenta)
-
-1. **Paquetes** → *browse your files* → `dist\TimaiDesktop.msix` (0.5.0). Tocar *Remove* en el 0.4.0, dejar marcado solo
-   *Windows 10/11 Desktop* y guardar.
-2. **Clasificación por edades** → marcar la casilla del final (la acepta una persona mayor de edad) y guardar.
-3. **Información adicional sobre pruebas** → crear en la app una cuenta solo para los revisores, escribirla ahí y agregar:
-   > La app pide cuenta: usar la de prueba de arriba. La IA ya viene incluida con la cuenta, con un tope de mensajes por
-   > día. Si se llega al tope, se pueden probar igual las páginas de ejemplo del inicio, Diseño, Código, Proyectos, Tareas
-   > y las órdenes fijas (por ejemplo «cuánto es 5 por 5»). La sección Impresora 3D necesita una Bambu Lab A1 en la red.
-   Antes de enviar: la clave de Groq tiene que estar puesta en el panel de administrador (`timaitec.com/admin`).
-4. **Enviar para certificación.** Cuando la aprueben, cambiar el botón de descarga de timaitec.com por el de la Store.
+- Los revisores entran con una cuenta de prueba cargada en *Información adicional sobre pruebas*. No borrarla ni cambiarle
+  la contraseña mientras revisan. La clave de Groq tiene que seguir puesta en `timaitec.com/admin`.
+- Cuando la aprueben: cambiar el botón de descarga de timaitec.com por el de la Store.
+- Si la rechazan: el motivo aparece en la ficha y llega por correo al titular.
 
 ## Versiones nuevas
 
