@@ -8,14 +8,13 @@ Producto: `9P9FJLK5NHVQ` · https://partner.microsoft.com/es-ES/dashboard/produc
 ## Cómo está el envío 1 (23/12/2026)
 
 Listo y guardado en el borrador: precio (gratis), propiedades (Productividad, privacidad, usa IA generativa,
-tiene pagos fuera de la Store), descripción en español con 6 capturas y opciones de envío.
+tiene pagos fuera de la Store), descripción de la 0.4.0 con 6 capturas, opciones de envío (con la explicación de
+`runFullTrust`) y un paquete válido, pero de la versión **0.3.0**.
 
 ## Lo que falta (lo hace el titular de la cuenta)
 
-1. **Paquetes** → arrastrar `dist\TimaiDesktop.msix`, dejar marcado solo *Windows 10/11 Desktop* y guardar.
-   Si pide explicar `runFullTrust`:
-   > Es una app de escritorio de Windows. Necesita runFullTrust para mostrar la paleta flotante, abrir programas y
-   > carpetas cuando el usuario lo pide, usar el atajo Ctrl + Alt + T y hablar con la impresora 3D en la red local.
+1. **Paquetes** → arrastrar el `dist\TimaiDesktop.msix` nuevo (0.4.0), tocar *Remove* en el 0.3.0, dejar marcado solo
+   *Windows 10/11 Desktop* y guardar. La descripción ya habla de la 0.4.0: no enviar con el paquete viejo.
 2. **Clasificación por edades** → «Todos los demás tipos de aplicaciones» y contestar lo que pregunte.
    Comparte el nombre y el email del editor con IARC. Tener en cuenta: la IA genera texto, el usuario crea una cuenta
    con email, no hay chat entre usuarios, ni violencia, ni apuestas, ni ubicación compartida.
