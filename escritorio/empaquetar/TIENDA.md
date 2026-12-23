@@ -12,6 +12,7 @@ Enviado el 23/12/2026 con el paquete 0.5.0: «En proceso de certificación» (ha
 - Los revisores entran con una cuenta de prueba cargada en *Información adicional sobre pruebas*. No borrarla ni cambiarle
   la contraseña mientras revisan. La clave de Groq tiene que seguir puesta en `timaitec.com/admin`.
 - Cuando la aprueben: cambiar el botón de descarga de timaitec.com por el de la Store.
+- En el próximo envío, corregir la descripción: «Notion o Canva» → «Notion o Trello» (Canva todavía no está).
 - Si la rechazan: el motivo aparece en la ficha y llega por correo al titular.
 
 ## Versiones nuevas
