@@ -24,7 +24,7 @@ Vistas.conectores = {
           el("li", {}, icono("persona", 17), el("span", { textContent: "Si sos menor de 18, hacelo con un adulto." }))),
       });
       if (!si) return;
-      await intentar(async () => { const { enlace } = await post(`/api/conectores/${c.id}/conectar`); esperando = { id: c.id, nombre: c.nombre, enlace }; pintar(); });
+      await intentar(async () => { const { enlace, codigo } = await post(`/api/conectores/${c.id}/conectar`); esperando = { id: c.id, nombre: c.nombre, enlace, codigo }; pintar(); });
     }
     async function soltar(c) {
       if (!(await confirmar(`¿Desconectar ${c.nombre}?`, "Timai borra el permiso de esta PC y deja de poder entrar.", "Desconectar", true))) return;
@@ -46,6 +46,7 @@ Vistas.conectores = {
         c.pausa ? el("p", { className: "tenue", textContent: "En pausa por un problema. Probá más tarde." })
           : c.conectado ? el("div", { className: "ejemplos" }, (c.ejemplos || []).slice(0, 1).map((t) => el("button", { type: "button", className: "ficha", title: "Probarlo", onclick: () => usarConector(c, t) }, el("span", { textContent: t }))))
           : null,
+        c.conectado && c.instalar ? boton("Elegir qué proyectos ve", () => open(c.instalar, "_blank", "noopener"), { ico: "carpeta", clase: "btn chico" }) : null,
         c.pausa ? null : c.conectado ? boton("Usar en el chat", () => usarConector(c), { ico: "chat", clase: "btn chico" })
           : mapa.cuentas_aca || c.clase === "propio" ? boton("Conectar", () => conectar(c), { ico: "enchufe", clase: "btn chico primario" }) : null);
     };
@@ -55,7 +56,8 @@ Vistas.conectores = {
       const pasa = (c) => !q || limpio(`${c.nombre} ${c.que}`).includes(q), mios = [...mapa.cuentas.filter((c) => c.conectado), ...mapa.propios].filter(pasa), faltan = mapa.cuentas.filter((c) => !c.conectado && pasa(c));
       const seVen = todos || q ? faltan : faltan.slice(0, 9), libres = mapa.libres.filter(pasa), foco = document.activeElement === campo;
       cuerpo.replaceChildren(
-        ...(esperando ? [el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: `Seguí en el navegador para conectar ${esperando.nombre}` }), el("p", { textContent: "Cuando aceptes, esto se actualiza solo." })), boton("Copiar el enlace", () => copiar(esperando.enlace), { clase: "btn" }))] : []),
+        ...(esperando ? [el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: `Seguí en el navegador para conectar ${esperando.nombre}` }), el("p", { textContent: esperando.codigo ? "Escribí este código en la página que se abrió. Cuando aceptes, esto se actualiza solo." : "Cuando aceptes, esto se actualiza solo." }),
+          esperando.codigo ? el("p", { className: "codigo-entrar", textContent: esperando.codigo }) : null), esperando.codigo ? boton("Copiar el código", () => copiar(esperando.codigo), { clase: "btn primario" }) : null, boton("Copiar el enlace", () => copiar(esperando.enlace), { clase: "btn" }))] : []),
         ...(mapa.cuentas_aca ? [] : [el("div", { className: "conectar-ia" }, el("p", { textContent: "Otro programa está usando el lugar de Timai en esta PC, así que ahora no se pueden conectar cuentas. Reiniciá la compu y probá de nuevo." }))]),
         ...(mios.length ? [grupo("Tus servicios", "", el("div", { className: "grilla" }, mios.map(tarjeta)))] : []),
         grupo("Conectá tu cuenta", "", campo, seVen.length ? el("div", { className: "grilla" }, seVen.map(tarjeta)) : el("p", { className: "tenue", textContent: q ? "No está en la lista. Si tiene dirección para asistentes, sumalo con «Agregar otro»." : "Ya conectaste todos." }),
@@ -67,7 +69,7 @@ Vistas.conectores = {
     }
     campo.oninput = pintar;
     cargar();
-    return { alEvento(tipo, d) { if (tipo === "conectores") { if (d.conectado) aviso("Listo, quedó conectado.", "ok"); cargar(); } } };
+    return { alEvento(tipo, d) { if (tipo === "conectores") { if (d.conectado) aviso("Listo, quedó conectado.", "ok"); if (d.error) { esperando = null; aviso(d.error, "error"); } cargar(); } } };
   },
 };
 

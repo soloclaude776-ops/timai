@@ -142,6 +142,47 @@ class Permisos:
         self._guardar(p["cid"], p, t)
         return p["cid"]
 
+    # ---- entrar con un código en pantalla (GitHub): sin vuelta del navegador y sin secretos
+    def empezar_codigo(self, cid, recurso, cliente, pedir_codigo, token):
+        """Pide el código que la persona escribe en la página del servicio. Devuelve (código, dirección)."""
+        s = {"device_authorization_endpoint": pedir_codigo, "token_endpoint": token}
+        d = self._pedir(s, {"client_id": cliente}, {}, "device_authorization_endpoint")
+        if not all(d.get(k) for k in ("device_code", "user_code", "verification_uri")):
+            raise ErrorPermiso("El servicio no dio el código. Probá en un rato.")
+        segura(d["verification_uri"], self.local)
+        p = {"as": s, "cliente": {"client_id": cliente}, "recurso": recurso, "aparato": d["device_code"], "cada": max(1, float(d.get("interval") or 5)),
+             "vence": time.time() + min(1800, float(d.get("expires_in") or 900))}
+        with self._l:
+            self.pendientes["codigo " + cid] = p   # uno por servicio: el nuevo reemplaza al anterior
+        return p, d["user_code"], d["verification_uri"]
+
+    def esperar_codigo(self, cid, p, dormir=time.sleep):
+        """Pregunta cada tanto si ya aceptó. True: quedó conectado. False: se pidió otro código en el medio."""
+        cada, quien = p["cada"], "codigo " + cid
+        while time.time() < p["vence"]:
+            dormir(cada)
+            if self.pendientes.get(quien) is not p:
+                return False
+            try:
+                t = self._pedir(p["as"], p["cliente"], {"grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": p["aparato"]})
+            except OSError:
+                continue   # se cortó internet un momento
+            if t.get("error") == "slow_down":
+                cada = max(cada + 5, float(t.get("interval") or 0))
+            elif t.get("error") != "authorization_pending":
+                break
+        else:
+            t = {"error": "expired_token"}
+        with self._l:
+            if self.pendientes.get(quien) is not p:
+                return False
+            del self.pendientes[quien]
+        if t.get("error"):
+            raise ErrorPermiso({"access_denied": "No se dio el permiso. No pasa nada: podés probar de nuevo.", "expired_token": "El código venció. Tocá Conectar otra vez."}
+                               .get(t["error"], "El servicio no dio el permiso. Tocá Conectar otra vez."))
+        self._guardar(cid, p, t)
+        return True
+
     def _pedir(self, s, c, datos, donde="token_endpoint"):
         cab, datos = {"Content-Type": "application/x-www-form-urlencoded"}, {**datos, "client_id": c["client_id"]}
         if c.get("client_secret"):
@@ -179,6 +220,8 @@ class Permisos:
             if not c["renovar"]:
                 raise ErrorPermiso("El permiso venció. Tocá Conectar otra vez.")
             t = self._pedir(c["as"], c["cliente"], {"grant_type": "refresh_token", "refresh_token": c["renovar"], "resource": c["recurso"]})
+            if t.get("error"):   # GitHub avisa los errores con un 200
+                raise ErrorPermiso("El permiso venció. Tocá Conectar otra vez.")
             self._guardar(cid, c, t, c["renovar"])
             return t["access_token"]
 

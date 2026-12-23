@@ -25,6 +25,9 @@ from .permisos import Caja, ErrorPermiso, Permisos, segura
 
 log = logging.getLogger("timai.conectores")
 CATALOGO = json.loads(Path(__file__).with_name("conectores.json").read_text("utf-8"))
+# los que entran con un código (GitHub) necesitan el ID público de la app de Timai: hasta tenerlo, van en «Pronto»
+CATALOGO["pronto"] = [{k: x[k] for k in ("id", "nombre", "que")} for x in CATALOGO["cuentas"] if x.get("aparato") and not x["aparato"].get("cliente")] + CATALOGO["pronto"]
+CATALOGO["cuentas"] = [x for x in CATALOGO["cuentas"] if not x.get("aparato") or x["aparato"].get("cliente")]
 LOGOS = {f.stem: f"logos/{f.name}" for f in (Path(__file__).parent / "web" / "logos").glob("*.*")}   # el de cada servicio; si no tiene, van sus iniciales
 LEE = re.compile(r"(^|[_\-.])(search|find|get|list|read|fetch|query|lookup|view|show|describe|whoami|status|count|check|ask)([_\-.]|$)", re.I)
 CAMBIA = re.compile(r"(^|[_\-.])(create|add|update|edit|delete|remove|move|send|post|publish|deploy|write|set|insert|append|archive|share|invite|run|execute|exec|"
@@ -123,7 +126,7 @@ class Conectores:
         fuera = set(self.apagados())
 
         def ficha(x, clase):
-            return {k: x.get(k) for k in ("nombre", "que", "lee", "escribe", "ejemplos", "web", "gasta", "anula") if x.get(k) is not None} | {
+            return {k: x.get(k) for k in ("nombre", "que", "lee", "escribe", "ejemplos", "web", "gasta", "anula", "instalar") if x.get(k) is not None} | {
                 "id": x["id"], "clase": clase, "logo": LOGOS.get(x["id"], ""), "conectado": self._listo({**x, "clase": clase}), "pausa": x["id"] in fuera}
         return {"libres": [ficha(x, "libre") for x in CATALOGO["libres"]], "cuentas": [ficha(x, "cuenta") for x in CATALOGO["cuentas"]],
                 "propios": [ficha({**x, "id": i}, "propio") for i, x in self._propios().items()], "pronto": [{**x, "logo": LOGOS.get(x["id"], "")} for x in CATALOGO["pronto"]], "historial": self.historial()}
@@ -144,6 +147,8 @@ class Conectores:
 
     def conectar(self, cid, abrir=webbrowser.open):
         c = self._uno(cid)
+        if c.get("aparato"):
+            return self._con_codigo(c, abrir)
         www = ""
         try:
             mcp.Cliente(c["url"]).conectar()
@@ -160,7 +165,28 @@ class Conectores:
         except (OSError, ValueError):
             raise ErrorConector(f"{c['nombre']} no contestó bien. Probá en un rato.")
         abrir(url)
-        return url
+        return {"enlace": url}
+
+    def _con_codigo(self, c, abrir):
+        """La persona escribe un código corto en la página del servicio; acá se espera a que acepte."""
+        a, cid = c["aparato"], c["id"]
+        try:
+            p, codigo, url = self.permisos.empezar_codigo(cid, c["url"], a["cliente"], a["codigo"], a["token"])
+        except ErrorPermiso as e:
+            raise ErrorConector(str(e))
+        except (OSError, ValueError):
+            raise ErrorConector(f"No llego a {c['nombre']}. ¿Hay internet?")
+
+        def esperar():
+            try:
+                if self.permisos.esperar_codigo(cid, p):
+                    self._herramientas.pop(cid, None)
+                    self._avisar(id=cid, conectado=True)
+            except (ErrorPermiso, OSError, ValueError) as e:
+                self._avisar(id=cid, conectado=False, error=str(e) if isinstance(e, ErrorPermiso) else f"{c['nombre']} no contestó bien. Probá en un rato.")
+        threading.Thread(target=esperar, daemon=True, name="codigo-" + cid).start()
+        abrir(url)
+        return {"enlace": url, "codigo": codigo}
 
     def volver(self, q):
         """Lo que llega del navegador. Devuelve el nombre del servicio."""
@@ -214,7 +240,7 @@ class Conectores:
         for vuelta in range(2):
             try:
                 llave = self.permisos.token(c["id"], renovar=bool(vuelta)) if self.permisos.tiene(c["id"]) else None
-                return trabajo(mcp.Cliente(c["url"], llave).conectar())
+                return trabajo(mcp.Cliente(c["url"], llave, c.get("cabeceras")).conectar())
             except mcp.PideCuenta:
                 if vuelta or not self.permisos.tiene(c["id"]):
                     raise ErrorConector(f"{c['nombre']} pide entrar de nuevo. Andá a Conectores y tocá Conectar.")

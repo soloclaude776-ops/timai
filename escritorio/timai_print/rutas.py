@@ -154,7 +154,7 @@ def crear_rutas(nucleo):
             if que == "conectar":
                 if not con.sirve_en(req.url.port):
                     raise ErrorMente("Otro programa está usando el lugar de Timai en esta PC. Reiniciá la compu y probá de nuevo.")
-                return {"enlace": con.conectar(cid)}
+                return con.conectar(cid)
             if que == "desconectar":
                 return con.desconectar(cid)
             if que == "agregar":
