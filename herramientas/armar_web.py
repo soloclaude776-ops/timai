@@ -30,6 +30,8 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
     links = "\n".join(
         f'    <a href="{url}"{" class=\"activo\" aria-current=\"page\"" if clave == activo else ""}>{texto}</a>'
         for clave, texto, url in PRODUCTOS)
+    # En «Mi cuenta» no va: al lado del formulario parecía el botón para entrar y solo recargaba la página.
+    entrar = "" if nombre == "cuenta" else '  <a class="pastilla entrar" href="/cuenta">Entrar</a>'
     html = f"""<!doctype html>
 <html lang="es">
 <head>
@@ -57,7 +59,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   <nav class="links" aria-label="Productos">
 {links}
   </nav>
-  <a class="pastilla entrar" href="/cuenta">Entrar</a>
+{entrar}
 </header>
 
 <main>
