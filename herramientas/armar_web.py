@@ -753,7 +753,7 @@ def desktop():
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
         ("Tareas programadas", "El clima cada mañana, avisarte si se cae tu página, noticias o un recordatorio. Corren en nuestro servidor y te avisan al celular."),
         ("Navegador", "Un navegador adentro de Timai, con búsqueda segura. Pedile que te resuma la página, te la explique o saque sus colores para tu diseño."),
-        ("Conectores", "Sumá los servicios que ya usás, como Notion o Canva. Ves qué puede hacer cada uno y te pregunta antes de cambiar algo."),
+        ("Conectores", "Sumá los servicios que ya usás, como Notion o Trello. Ves qué puede hacer cada uno y te pregunta antes de cambiar algo."),
         ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
         ("Siempre a mano", "La paleta de vidrio vive arriba de tus ventanas. Ctrl + Alt + T la abre desde cualquier programa, y también le podés hablar."),
@@ -958,7 +958,7 @@ def privacidad():
       <li><b>Exa y Wikipedia</b>: cuando Timai busca en la web, reciben solo lo que hay que buscar. No les mandamos tu cuenta, tu email ni la charla.</li>
       <li><b>Iconify, Wikimedia Commons, Openverse y Fontsource</b>: de ahí salen los íconos, las fotos y las letras de las páginas que hace Timai. Reciben solo la palabra que se busca.</li>
       <li><b>Google</b>, si entrás con «Continuar con Google»: nos pasa tu email y un número que identifica tu cuenta de Google. No vemos tu contraseña ni tus correos.</li>
-      <li><b>Los servicios que conectes vos</b> en Conectores de Timai Desktop (por ejemplo, Notion o Canva): reciben lo que hace falta para lo que pediste, y lo que devuelven pasa por la IA para contestarte. Los permisos quedan cifrados en tu PC y podés desconectarlos cuando quieras.</li>
+      <li><b>Los servicios que conectes vos</b> en Conectores de Timai Desktop (por ejemplo, Notion o Trello): reciben lo que hace falta para lo que pediste, y lo que devuelven pasa por la IA para contestarte. Los permisos quedan cifrados en tu PC y podés desconectarlos cuando quieras.</li>
       <li><b>Open-Meteo</b>: recibe el nombre de la ciudad cuando pedís el clima.</li>
       <li><b>Google Fonts y Google Hosted Libraries</b>: sirven las tipografías y el visor de modelos 3D de este sitio, y reciben tu dirección IP al cargarlos.</li>
     </ul>
