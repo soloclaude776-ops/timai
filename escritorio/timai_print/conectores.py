@@ -321,7 +321,7 @@ class Conectores:
         """Usa una herramienta que solo lee. Devuelve la fuente para contestar."""
         if self.clase(c, h) != "leer":
             raise ErrorConector("Eso cambia cosas: primero hay que preguntar.")
-        texto = self._texto(self._con(c, lambda m: m.usar(h["name"], args)), c)
+        texto = self._texto(self._con(c, lambda m: m.usar(h["name"], args, h.get("inputSchema"))), c)
         self._anotar(c, h, args, "leer")
         return {"titulo": c["nombre"], "url": c.get("web") or c["url"], "texto": texto[:tope]}
 
@@ -371,7 +371,7 @@ class Conectores:
             raise ErrorConector("Ese pedido venció. Pedímelo de nuevo.")
         c, h, args, _ = f
         self._uno(c["id"])   # por si lo pausaron o lo sacaron en el medio
-        texto = self._texto(self._con(c, lambda m: m.usar(h["name"], args)), c)
+        texto = self._texto(self._con(c, lambda m: m.usar(h["name"], args, h.get("inputSchema"))), c)
         self._anotar(c, h, args, self.clase(c, h))
         enlace = next((u.rstrip(").,\"'") for u in re.findall(r"https://[^\s<>\"'\\]+", texto)), "")
         return f"Listo, quedó en {c['nombre']}." + (f" [Abrirlo]({enlace})" if enlace else "")

@@ -3,7 +3,9 @@
 Lo usan el buscador (acá y en el servidor) y los conectores (solo en la PC). El original es el de la app de escritorio.
 """
 
+import base64
 import json
+import logging
 import re
 import urllib.error
 import urllib.parse
@@ -13,6 +15,8 @@ MODERNA, VIEJA = "2026-07-28", "2025-11-25"
 QUIEN = {"name": "Timai", "version": "1.0"}
 AGENTE = "Timai/1.0 (+https://timaitec.com)"
 TOPE = 3_000_000
+DESPAREJAS = -32020  # HeaderMismatch
+log = logging.getLogger("timai.mcp")
 
 
 class PideCuenta(Exception):
@@ -75,6 +79,54 @@ def _leer(r, rid):
     return {}
 
 
+def cabecera(v):
+    """Un valor listo para ir en una cabecera; lo que no es texto simple va en base64, como manda la norma."""
+    v = str(v).lower() if isinstance(v, bool) else str(v)
+    if re.fullmatch(r"[\x20-\x7e\t]*", v) and v == v.strip() and not (v.startswith("=?base64?") and v.endswith("?=")):
+        return v
+    return "=?base64?" + base64.b64encode(v.encode("utf-8")).decode() + "?="
+
+
+def espejo(esquema):
+    """Los datos que el servicio quiere repetidos en cabeceras: [(camino, nombre)]. ValueError si están mal puestos."""
+    sal, vistos = [], set()
+
+    def ver(s, camino, directo):
+        if isinstance(s, list):
+            for x in s:
+                ver(x, camino, False)
+        if not isinstance(s, dict):
+            return
+        if "x-mcp-header" in s:
+            n, tipo = s["x-mcp-header"], s.get("type")
+            tipos = set(tipo if isinstance(tipo, list) else [tipo]) - {"null"}
+            if not directo or not camino or not isinstance(n, str) or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", n) or n.lower() in vistos \
+                    or not tipos or not tipos <= {"string", "integer", "boolean"}:
+                raise ValueError(f"x-mcp-header mal puesto en {'.'.join(camino) or 'la raíz'}")
+            vistos.add(n.lower())
+            sal.append((camino, n))
+        for k, v in s.items():
+            if k in ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas") and isinstance(v, dict):
+                for nombre, x in v.items():
+                    ver(x, camino + (nombre,), directo and k == "properties")
+            elif k not in ("x-mcp-header", "default", "examples", "enum", "const"):
+                ver(v, camino, False)
+    ver(esquema or {}, (), True)
+    return sal
+
+
+def _repetidas(esquema, args):
+    """Las cabeceras Mcp-Param-… de este pedido. Lo que no se mandó no se repite."""
+    cab = {}
+    for camino, nombre in espejo(esquema):
+        v = args
+        for k in camino:
+            v = v.get(k) if isinstance(v, dict) else None
+        if isinstance(v, (str, int)):
+            cab["Mcp-Param-" + nombre] = cabecera(v)
+    return cab
+
+
 class Cliente:
     def __init__(self, url, token=None, extra=None):
         self.url, self.token, self.extra = url, token, extra or {}
@@ -82,7 +134,7 @@ class Cliente:
         self.info, self.instrucciones, self.capacidades = {}, "", {}
         self._n = 0
 
-    def _mandar(self, metodo, params=None, aviso=False, version=None):
+    def _mandar(self, metodo, params=None, aviso=False, version=None, cabeceras=None):
         self._n += 1
         params, cab = dict(params or {}), {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", **self.extra}
         v = version or self.version
@@ -93,7 +145,8 @@ class Cliente:
                                "io.modelcontextprotocol/clientCapabilities": {}}
             cab["Mcp-Method"] = metodo
             if metodo == "tools/call":
-                cab["Mcp-Name"] = params["name"]
+                cab["Mcp-Name"] = cabecera(params["name"])
+                cab.update(cabeceras or {})
         if self.sesion:
             cab["Mcp-Session-Id"] = self.sesion
         if self.token:
@@ -148,10 +201,31 @@ class Cliente:
             cursor = r.get("nextCursor")
             if not cursor:
                 break
-        return lista
+        return [h for h in lista if self._sirve(h)]
 
-    def usar(self, nombre, args):
-        return self._mandar("tools/call", {"name": nombre, "arguments": args})
+    def _sirve(self, h):
+        """La norma nueva pide dejar afuera las herramientas con las cabeceras mal descriptas."""
+        if self.version != MODERNA:
+            return True
+        try:
+            espejo(h.get("inputSchema"))
+            return True
+        except ValueError as e:
+            log.warning("herramienta %s afuera: %s", h.get("name"), e)
+            return False
+
+    def usar(self, nombre, args, esquema=None):
+        pedido = {"name": nombre, "arguments": args}
+        try:
+            return self._mandar("tools/call", pedido, cabeceras=_repetidas(esquema, args))
+        except ErrorMCP as e:
+            # el servicio lo rechazó sin hacer nada: se mira cómo es ahora la herramienta y se prueba una sola vez más
+            if self.version != MODERNA or not (e.codigo == DESPAREJAS or "header mismatch" in str(e).lower()):
+                raise
+            h = next((x for x in self.herramientas() if x.get("name") == nombre), None)
+            if not h:
+                raise
+            return self._mandar("tools/call", pedido, cabeceras=_repetidas(h.get("inputSchema"), args))
 
 
 # ---------------------------------------------------------------- descubrir cómo se entra (sin entrar)
