@@ -4,20 +4,22 @@ Cómo se le habla a la IA (y cómo se lee lo que contesta) está en mente.py, qu
 """
 
 import logging
-
+import re
 import time
 
-from . import buscador, ia, mente, tareas
+from . import buscador, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
+_FOTO = re.compile(r"data:image/(png|jpeg|webp|gif);base64,")
 BUSQUEDAS = 5   # por cuenta y por día: el buscador es gratis y lo comparten todos
 _buscaron = {}  # (cuenta, día) -> cuántas
 
 
 class IaServidor:
     """La IA de Timai, con la forma que espera mente.py."""
-    tipo, etiqueta, contexto, imagenes = "nube", "IA de Timai", 18000, False
+    tipo, etiqueta, contexto = "nube", "IA de Timai", 18000
+    imagenes = property(lambda self: estudio.listo())
 
     def __init__(self, u):
         self.u, self.fin, self.restan = u, "", None
@@ -42,7 +44,7 @@ def _texto(v, tope):
 
 def _historia(lista):
     """Los mensajes que manda el teléfono, revisados uno por uno."""
-    salida, libre = [], MAX_LETRAS
+    salida, libre, fotos = [], MAX_LETRAS, 3   # solo viajan las últimas fotos
     for m in reversed((lista if isinstance(lista, list) else [])[-40:]):
         if not isinstance(m, dict) or m.get("rol") not in ("yo", "timai"):
             continue
@@ -55,8 +57,9 @@ def _historia(lista):
                 t = _texto(a["texto"], min(120_000, libre))
                 libre -= len(t)
                 adjuntos.append({"nombre": _texto(a.get("nombre"), 120), "texto": t})
-            elif isinstance(a, dict) and str(a.get("imagen") or "").startswith("data:image/"):
-                adjuntos.append({"nombre": _texto(a.get("nombre"), 120), "imagen": a["imagen"][:4_000_000]})
+            elif isinstance(a, dict) and fotos and _FOTO.match(str(a.get("imagen") or "")[:40]) and len(a["imagen"]) <= 4_000_000:
+                fotos -= 1
+                adjuntos.append({"nombre": _texto(a.get("nombre"), 120), "imagen": a["imagen"]})
         salida.append({"rol": m["rol"], "texto": texto, "extra": {**({"adjuntos": adjuntos} if adjuntos else {}), **({"arte": extra["arte"][:40]} if isinstance(extra.get("arte"), str) else {})}})
         if libre <= 0:
             break

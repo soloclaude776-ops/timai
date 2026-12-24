@@ -98,7 +98,7 @@ def lista(clase):
 
 
 def funciones(u=None):
-    return {"tareas": True, "ia_nube": lista("IA"), "imagenes": lista("IMG"), "admin": bool(u and u.get("es_admin")), "buscar": True,
+    return {"tareas": True, "ia_nube": lista("IA"), "imagenes": lista("IMG"), "mira_fotos": lista("IMG"), "admin": bool(u and u.get("es_admin")), "buscar": True,
             "conectores_apagados": [x for x in (db.ajuste("conectores_apagados") or "").split(",") if x]}   # para frenar uno sin sacar una versión nueva
 
 
@@ -201,7 +201,13 @@ def estado():
 
 
 # ---------------------------------------------------------------- pedirle a la IA
+def _con_fotos(mensajes):
+    return any(isinstance(m["content"], list) for m in mensajes)
+
+
 def _tokens(texto):
+    if isinstance(texto, list):   # con fotos: cada una pesa unos 1.500
+        return sum(1500 if p.get("type") == "image_url" else _tokens(p.get("text") or "") for p in texto)
     return int(len(texto) / 3.1) + 8
 
 
@@ -242,6 +248,11 @@ def _falta(modelo, necesita):
 
 def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
     _, calor, normal, fuerte, chico = PARAMETROS.get(tarea) or PARAMETROS["charla"]
+    if _con_fotos(mensajes):
+        try:
+            return estudio.mirar(mensajes, min(int(max_tokens or 1800), 3000), min(calor, 0.5), transmitir)
+        except estudio.ErrorEstudio as e:
+            raise ErrorIA(str(e))
     motor = _motor()
     if not motor:
         raise ErrorIA("La IA de Timai todavía no está conectada.")
@@ -333,11 +344,19 @@ def reservar(u):
 
 def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
     """Abre el pedido (los errores saltan acá) y devuelve un generador de {"v"}, y al final {"fin","restan"} o {"error"}."""
-    reservar(u)
+    fotos = _con_fotos(mensajes)
+    if fotos:
+        _contar_foto(u, 1)
     try:
-        r, modelo = _abrir(mensajes, max_tokens, pensar, True, tarea)
+        reservar(u)
+        try:
+            r, modelo = _abrir(mensajes, max_tokens, pensar, True, tarea)
+        except BaseException:
+            _anotar(u["id"], pedidos=-1)
+            raise
     except BaseException:
-        _anotar(u["id"], pedidos=-1)
+        if fotos:
+            _contar_foto(u, -1)
         raise
 
     def trozos():
@@ -359,6 +378,8 @@ def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
                     o = (d.get("choices") or [{}])[0]
                     fin = o.get("finish_reason") or fin
                     v = (o.get("delta") or {}).get("content")
+                    if v is not None and not isinstance(v, str):   # la segunda IA manda los números sueltos como número, no como texto
+                        v = json.dumps(v)
                     if v:
                         letras += len(v)
                         yield {"v": v}
@@ -383,10 +404,24 @@ def completar(mensajes, max_tokens=1200, u=None, tarea="programada", formato=Non
         raise
     if u:
         _anotar(u["id"], 0, (d.get("usage") or {}).get("total_tokens") or 0)
-    return (d["choices"][0]["message"].get("content") or "").strip()
+    v = d["choices"][0]["message"].get("content")
+    return ("" if v is None else v if isinstance(v, str) else json.dumps(v)).strip()
 
 
 # ---------------------------------------------------------------- imágenes
+FOTOS_POR_CUENTA = 6   # charlas con fotos por día
+_uso_fotos = {}   # (cuenta, día) -> charlas con fotos
+
+
+def _contar_foto(u, n):
+    clave = (u["id"], _hoy())
+    for k in [k for k in _uso_fotos if k[1] != clave[1]]:
+        _uso_fotos.pop(k, None)
+    if n > 0 and _uso_fotos.get(clave, 0) >= FOTOS_POR_CUENTA and not u["es_admin"]:
+        raise ErrorIA(f"Ya miré {FOTOS_POR_CUENTA} fotos tuyas hoy. Mañana puedo mirar más. En una charla nueva podemos seguir sin fotos.")
+    _uso_fotos[clave] = max(0, _uso_fotos.get(clave, 0) + n)
+
+
 def contar_imagen(uid):
     tope, clave = int(_env("IMG", "DIARIO") or 5), (uid, _hoy())
     if _uso_img.get(clave, 0) >= tope:
