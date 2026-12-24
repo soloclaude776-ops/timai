@@ -97,6 +97,7 @@ Vistas.mas = {
   montar(raiz, [seccion]) {
     if (seccion === "memoria") return masMemoria(raiz);
     if (seccion === "sobre-vos") return masSobreVos(raiz);
+    if (seccion === "copia") return masCopia(raiz);
     const lista = el("div", { className: "opciones-mas" });
     const fila = (ico, titulo, nota, hacer) => el(typeof hacer === "string" ? "a" : "button", typeof hacer === "string" ? { href: hacer, ...(/^http/.test(hacer) ? { target: "_blank", rel: "noopener" } : {}) } : { type: "button", onclick: hacer }, icono(ico, 21), el("span", {}, el("b", { textContent: titulo }), nota ? el("small", { textContent: nota }) : null), icono("adelante", 16));
     const grupo = (titulo, ...filas) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "grupo-mas" }, filas));
@@ -106,7 +107,7 @@ Vistas.mas = {
       lista.replaceChildren(...[
         grupo("Timai", fila("foco", "Ayuda", "Qué le podés pedir, con ejemplos", "#/ayuda"), fila("persona", "Sobre vos", Local.sobreVos ? "Timai lo tiene en cuenta" : "Contale quién sos y cómo querés que te hable", "#/mas/sobre-vos"), fila("pin", "Lo que recuerda", Local.conMemoria ? "Mirá y borrá lo que anotó" : "Apagado", "#/mas/memoria"),
           fila("paleta", "Colores de la app", temas[Tema.elegido], () => { const k = Object.keys(temas); Tema.elegir(k[(k.indexOf(Tema.elegido) + 1) % 3]); colorDeBarra(); pintar(); })),
-        grupo("Este celular", fila("bandera", avisos ? "Avisos prendidos" : "Prender los avisos", avisos ? "Tocá para mandarte uno de prueba" : "Para enterarte cuando termina una tarea", avisos ? probarAvisos : () => activarAvisos().then(pintar)),
+        grupo("Este celular", fila("bajar", "Copia de tus charlas", "Para no perderlas si cambiás de teléfono", "#/mas/copia"), fila("bandera", avisos ? "Avisos prendidos" : "Prender los avisos", avisos ? "Tocá para mandarte uno de prueba" : "Para enterarte cuando termina una tarea", avisos ? probarAvisos : () => activarAvisos().then(pintar)),
           instalada() ? null : fila("celular", "Instalar Timai", esIOS() ? "Compartir → «Agregar a inicio»" : "Queda con su ícono, como una app", instalar)),
         grupo("Tu PC", fila("monitor", eq ? eq.nombre : "Timai Desktop", eq ? (eq.conectado ? "Conectada" : "Apagada") : "Más lugar para diseñar y programar", "https://timaitec.com"), fila("impresora", "Impresora 3D", tieneImpresora(estadoActual()) ? estadoActual().estado_texto || "" : "Timai Print: opcional", "#/impresora")),
         grupo("Cuenta", fila("persona", c.email || "Mi cuenta", "Datos y contraseña", "https://timaitec.com/cuenta.html"), c.es_admin ? fila("candado", "Panel de administrador", "", `${location.origin}/admin`) : null, fila("archivo", "Privacidad", "", "https://timaitec.com/privacidad.html"), fila("volver", "Cerrar sesión", "", cerrarSesion)),
@@ -169,7 +170,7 @@ function mostrarEntrada(texto) {
 }
 function sesionVencida() { sesion.token = null; recordado.set("token", null); mostrarEntrada("Tu sesión venció. Entrá de nuevo: tus charlas siguen acá."); }
 async function cerrarSesion() {
-  if (!(await confirmar("¿Cerrar sesión?", "Las charlas y creaciones están guardadas solo en este celular, y se borran al salir.", "Salir y borrar", true))) return;
+  if (!(await confirmar("¿Cerrar sesión?", "Las charlas y creaciones están guardadas solo en este celular, y se borran al salir. Para no perderlas, antes guardá una copia en Más.", "Salir y borrar", true))) return;
   await soltarAvisos().catch(() => {});
   await api("/api/logout", { method: "POST" }).catch(() => {});
   sesion.token = null; recordado.set("token", null); recordado.set("email", null);
