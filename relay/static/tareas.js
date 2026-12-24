@@ -17,6 +17,7 @@ const SUGERIDAS = [
   { nombre: "Plan de estudio del domingo", tipo: "ia", datos: { pedido: "Armame un plan de estudio para la semana, con bloques de 40 minutos por día y descansos." }, cuando: { tipo: "dias", dias: [6], hora: "18:00" } },
 ];
 function cuandoTexto(c) {
+  if (c.tipo === "agenda" && c.texto) return c.texto[0].toUpperCase() + c.texto.slice(1);
   if (c.tipo === "cada") return c.horas === 1 ? "Cada hora" : c.horas % 24 === 0 ? (c.horas === 24 ? "Una vez por día" : `Cada ${c.horas / 24} días`) : `Cada ${c.horas} horas`;
   if (c.tipo === "una") return `Una vez, el ${new Date(`${c.fecha}T${c.hora}`).toLocaleDateString("es-UY", { day: "numeric", month: "long" })} a las ${c.hora}`;
   const d = c.dias.join("");
@@ -52,15 +53,15 @@ function formularioTarea(t) {
     const hora = el("input", { type: "time", value: c.hora || "08:00" }), hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const fecha = el("input", { type: "date", value: c.fecha || hoy, min: hoy }), horas = el("select", {}, [1, 2, 3, 6, 12, 24, 48, 168].map((h) => el("option", { value: h, textContent: cuandoTexto({ tipo: "cada", horas: h }), selected: h === (c.horas || 6) })));
     const pintarCuando = () => zonaCuando.replaceChildren(
-      el("div", { className: "opciones" }, [["dias", "Días y hora"], ["una", "Una sola vez"], ["cada", "Cada tanto"]].map(([v, n]) => el("button", { type: "button", textContent: n, "aria-pressed": String(v === forma), onclick: () => { forma = v; pintarCuando(); } }))),
-      forma === "cada" ? campo("Cada cuánto", horas) : el("div", { className: "fila" },
+      el("div", { className: "opciones" }, [["dias", "Días y hora"], ["una", "Una sola vez"], ["cada", "Cada tanto"], ...(c.tipo === "agenda" ? [["agenda", "Como está"]] : [])].map(([v, n]) => el("button", { type: "button", textContent: n, "aria-pressed": String(v === forma), onclick: () => { forma = v; pintarCuando(); } }))),
+      forma === "agenda" ? el("p", { textContent: cuandoTexto(c) }) : forma === "cada" ? campo("Cada cuánto", horas) : el("div", { className: "fila" },
         forma === "una" ? campo("Fecha", fecha) : el("div", { className: "dias", role: "group", "aria-label": "Días" }, DIAS_T.map((n, i) => el("button", { type: "button", textContent: n, "aria-pressed": String(dias.has(i)), onclick: () => { dias.has(i) ? dias.delete(i) : dias.add(i); pintarCuando(); } }))), campo("Hora", hora)));
     const guardar = el("button", { className: "btn primario", textContent: t.id ? "Guardar" : "Programar" });
     const fin = (v) => { d.close(); d.remove(); ok(v); };
     d.append(el("form", { onsubmit: async (ev) => {
       ev.preventDefault();
       guardar.disabled = true; error.hidden = true;
-      const cuando = forma === "cada" ? { tipo: forma, horas: +horas.value } : forma === "una" ? { tipo: forma, fecha: fecha.value, hora: hora.value } : { tipo: forma, dias: [...dias].sort(), hora: hora.value };
+      const cuando = forma === "agenda" ? { tipo: forma, repite: c.repite } : forma === "cada" ? { tipo: forma, horas: +horas.value } : forma === "una" ? { tipo: forma, fecha: fecha.value, hora: hora.value } : { tipo: forma, dias: [...dias].sort(), hora: hora.value };
       if (tipo === "clima" && !datos.ciudad) datos.ciudad = app.config?.asistente?.ciudad || "Montevideo";
       const solo = (datos.texto || datos.pedido || datos.ciudad || datos.url || "").replace(/^https?:\/\//, "").slice(0, 60);
       try { fin(await post("/api/tareas", { id: t.id, nombre: nombre.value.trim() || (tipo === "recordatorio" || tipo === "ia" ? solo : `${TIPOS_TAREA[tipo].nombre}: ${solo}`), tipo, datos, cuando, zona: ZONA })); }

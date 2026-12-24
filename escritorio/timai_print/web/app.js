@@ -19,7 +19,7 @@ function enrutar() {
   $("#vista").replaceChildren(raiz);
   vistaActual = Vistas[nombre].montar(raiz, resto) || {};
   plegar();
-  document.title = `${MENU.find(([id]) => id === nombre)?.[1].replace(" nuevo", "") || "Ajustes"} · Timai`;
+  document.title = `${MENU.find(([id]) => id === nombre)?.[1].replace(" nuevo", "") || (nombre === "ayuda" ? "Ayuda" : "Ajustes")} · Timai`;
   marcarNav();
 }
 addEventListener("hashchange", enrutar);
@@ -35,6 +35,7 @@ function marcarNav() {
   $$("#nav a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.id === app.vista && !(app.vista === "chat" && chat))));
   $$("#recientes .reciente").forEach((r) => $("a", r).setAttribute("aria-current", String(r.dataset.id === chat)));
   $("#btn-cuenta").setAttribute("aria-current", String(app.vista === "ajustes"));
+  $("#btn-ayuda").setAttribute("aria-current", String(app.vista === "ayuda"));
 }
 function marcarTareas(n) { const m = $("#nav a[data-id=tareas] .cuenta-n"); if (m) { m.hidden = !n; m.textContent = n; } }
 
@@ -46,6 +47,7 @@ function armarMenu() {
   $("#nav").append(link(MENU[0]), buscar, ...MENU.slice(1).map(link));
   $("#nav a[data-id=chat]").onclick = (e) => { if (app.vista === "chat" && (location.hash === "#/" || !location.hash)) { e.preventDefault(); vistaActual.hilo?.red.foco(); } };
   $("#nav a[data-id=navegador]").addEventListener("click", () => { if (navActivo()) abrirNavegador(); });
+  $("#btn-ayuda").append(icono("foco"), el("span", { textContent: "Ayuda" }));
   $("#btn-manos").append(icono("mic"), el("span", { textContent: "Manos libres" }));
   pintarPie();
 }
@@ -86,7 +88,7 @@ function abrirBusqueda() {
   const fila = (ico, texto, hash, pedazo) => el("button", { type: "button", onclick: () => { cerrar(); ir(hash); } }, icono(ico, 17), el("span", {}, texto, pedazo ? el("small", { textContent: pedazo }) : null));
   const pintar = async () => {
     const t = campo.value.trim(), n = ++turno, limpio = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const secciones = [...MENU, ...SECCIONES_AJUSTES.map(([id, x, i]) => [`ajustes/${id}`, `Ajustes: ${x}`, i]), ["imagenes", "Imágenes con IA", "imagen"]].filter(([, x]) => !t || limpio(x).includes(limpio(t)));
+    const secciones = [...MENU, ...SECCIONES_AJUSTES.map(([id, x, i]) => [`ajustes/${id}`, `Ajustes: ${x}`, i]), ["imagenes", "Imágenes con IA", "imagen"], ["ayuda", "Ayuda", "foco"]].filter(([, x]) => !t || limpio(x).includes(limpio(t)));
     const r = t ? await api(`/api/buscar?q=${encodeURIComponent(t)}`).catch(() => ({ charlas: [], proyectos: [], disenos: [] })) : { charlas: [], proyectos: [], disenos: [] };
     if (n !== turno) return;
     lista.replaceChildren(...r.charlas.map((c) => fila("chat", c.titulo, `#/chat/${c.id}`, c.pedazo)), ...r.proyectos.map((p) => fila("proyectos", p.nombre, `#/proyectos/${p.id}`)), ...r.disenos.map((x) => fila("diseno", x.nombre, `#/diseno/${x.id}`)), ...secciones.slice(0, t ? 6 : 8).map(([id, x, i]) => fila(i, x, id === "chat" ? "#/" : `#/${id}`)));

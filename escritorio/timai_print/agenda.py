@@ -23,8 +23,8 @@ _UNIDAD = r"(segundos?|seg|minutos?|min|horas?|hs|h|dias?|semanas?)\b"
 _SEGUNDOS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 _VERBO = re.compile(
-    r"\b(?:(recordatorio)|(recorda(?:me|r|rme|melo)?|acorda(?:me|rme)|hace(?:me|rme)? acordar(?:me)?|avisa(?:me|rme)?)|"
-    r"(desperta(?:me|rme)?|alarma|temporizador|timer)|(?<!una )(?<!la )(?<!mi )(?<!un )(agenda(?:me|melo|r|rme)?)|(anota(?:me|melo)?))\b")
+    r"\b(?:(recordatorio)|(recorda(?:me|r|rme|melo)?|acorda(?:me|rme)|hace(?:me|rme)? acordar(?:me)?|avisa(?:me|rme)?|me (?:recuerdes|avises|hagas acordar))|"
+    r"(desperta(?:me|rme)?|me despiertes|alarma|temporizador|timer)|(?<!una )(?<!la )(?<!mi )(?<!un )(agenda(?:me|melo|r|rme)?|me agendes)|(anota(?:me|melo)?))\b")
 _DURACION = re.compile(rf"\b(en|dentro de|de aca a|de aqui a|de)\s+{_N}\s+{_UNIDAD}( y media\b)?")
 _HORA_Y_MEDIA = re.compile(r"\b(?:en|dentro de)\s+hora y media\b")
 _PARTE = r"(?:(?:de|a|por|en)\s+la\s+(manana|tarde|noche|madrugada)|([ap])\.?\s?m\b\.?)"
@@ -186,6 +186,12 @@ def tiene_cuando(t):
                                      _MANANA, _EL_DIA, _FECHA, _PARTE_SUELTA))
 
 
+def respuesta(texto, t):
+    """Lo que contestó a «¿para cuándo?»: «18» o «mañana 18» son horas, aunque no diga «a las»."""
+    m = re.fullmatch(rf"\W*((?:para )?(?:hoy|manana|pasado manana|(?:el )?{_DIA})\s+)?(\d{{1,2}}(?:[:.]\d{{2}})?)\W*", t)
+    return f"{m.group(1) or ''}a las {m.group(m.lastindex)}" if m else texto
+
+
 def _que_cambia(t):
     """Al mover uno: ¿dijo el día?, ¿dijo la hora?, ¿aclaró si es de mañana o de tarde? Lo que no dijo queda como estaba."""
     r = _RELOJ.search(t) or _RELOJ_SUELTO.search(t)
@@ -194,6 +200,38 @@ def _que_cambia(t):
     lapso = bool(_DURACION.search(t) or _RATO.search(t))
     return {"dia": lapso or any(p.search(t) for p in (_MANANA, _EL_DIA, _FECHA, _UN_FINDE, _FIN_DE_MES, _FIESTA)),
             "reloj": lapso or bool(r) or otra, "clara": lapso or clara or otra}
+
+
+# Un pedido de crear otra cosa: «una app que me avise…». No «haceme un favor, recordame…» ni «creame una alarma».
+_CREAR = re.compile(r"\b(?:hace(?:me|r)?|crea(?:me|r)?|disena(?:me|r)?|arma(?:me|r)?|escribi(?:me|r)?|programa(?:me|r)?|quiero|necesito|genera(?:me|r)?)\s+"
+                    r"(?:(?:una?|el|la|otr[oa])\s+)(?!(?:favor|recordatorio|alarma|temporizador|timer|aviso|evento)\b)[a-z]{3,}|\b(?:pagina|app|aplicacion|programa|sistema|bot) (?:para|de|que)\b")
+# Lo que va entre el «cuándo» y el «qué» en un pedido sin verbo: «los martes a las 8, gimnasia».
+_NEXO = re.compile(r"^\s*([,:;-]?)\s*(?:(?:hs|horas)\b\s*([,:;-]?)\s*)?")
+_INFINITIVO = re.compile(r"(?:no )?[a-z]*(?:ar|er|ir)(?:me|se|lo|la|los|las|le|les)?\b")
+_NO_INFINITIVO = re.compile(r"(?:ayer|mujer|taller|lugar|hogar|bar|mar|par|celular|familiar|popular|similar|cualquier|primer|tercer|alquiler)\b")
+
+
+def _pelado(t, repite):
+    """«todos los días a las 10, tomar agua» o «mañana a las 5 llevar el auto»: empieza por el cuándo y sigue lo que hay que hacer.
+    Es estricto a propósito: «cada 2 horas se me apaga la impresora» o «los lunes a las 8 juega Nacional» no son pedidos."""
+    if len(t) > 110 or re.search(r"[?¿\n]", t):
+        return False
+    t = re.sub(r"^\W+", "", t)
+    cuando = repite if repite else _MANANA.search(t) or _EL_DIA.search(t)
+    if not cuando or not re.match(re.escape(cuando.group(0)), t):
+        return False
+    reloj = max((m.end() for r in (_RELOJ, _RELOJ_SUELTO, _PUNTO, _FRANJA) for m in r.finditer(t) if m.start() < cuando.end() + 25), default=0)
+    if not reloj and not _CADA.match(t):
+        return False
+    corte = max(reloj, cuando.end())
+    mas = re.match(r"(?:\s*,\s*\d{1,2}(?::\d{2})?)*\s+y\s+\d{1,2}(?::\d{2})?(?=\s*(?:,|hs|horas|[a-z]))", t[corte:]) if reloj else None
+    resto = t[corte + (mas.end() if mas else 0):]   # «a las 9, 14 y 20 tomar…»
+    nexo = _NEXO.match(resto)
+    que = resto[nexo.end():].strip(" .!")
+    if _INFINITIVO.match(que) and not _NO_INFINITIVO.match(que):
+        return True
+    return bool(repite and (nexo.group(1) or nexo.group(2)) and 0 < len(que.split()) <= 3
+                and not re.match(r"(?:se|me|te|le|nos|no|hay|es|esta|estan|son|voy|va|van|vamos|juega\w*|pasa\w*|empieza\w*|tengo|tenemos|que|por|como|si|y)\b", que))
 
 
 def entender(texto, t, ahora):
@@ -223,11 +261,14 @@ def entender(texto, t, ahora):
     repite_dicho = _TODOS.search(t) or _SEMANAL.search(t) or _CADA.search(t) or _DE_A.search(t) or _FINDE.search(t) or _HABILES.search(t) or _MENSUAL.search(t) or _CADA_DIAS.search(t)
     if not verbo:
         # «todos los días a esta hora tengo que tomar agua»: no dijo «recordame», pero se entiende
-        if not (repite_dicho and len(t) < 140 and re.search(r"\btengo que\b", t) and (_RELOJ.search(t) or _PUNTO.search(t) or _CADA.search(t))):
+        dicho = repite_dicho and len(t) < 140 and re.search(r"\btengo que\b", t) and (_RELOJ.search(t) or _PUNTO.search(t) or _CADA.search(t))
+        if not (dicho or _pelado(t, repite_dicho)):
             return None
     alarma = bool(verbo and verbo.group(3))
     hay = tiene_cuando(t)
     if not hay:
+        if re.search(r"\b(?:escribi|redacta|traduci)\w*\b", t[:verbo.start()]):
+            return None   # «escribime un recordatorio amable para un cliente»: quiere el texto
         if verbo.group(5) or re.search(r"\b(termin\w*|impresion|pieza|impresora)\b", t):
             return None   # «anotame ideas…» no es para la agenda; «avisame cuando termine» ya lo hace la impresora
         resto = t[verbo.end():]
@@ -235,12 +276,14 @@ def entender(texto, t, ahora):
             return None   # «recordame qué es la fotosíntesis» es una pregunta para la IA
         if verbo.group(3) and not re.match(r"^\W*(?:pone\w*|programa(?:me)?|activa(?:me)?|quiero|necesito)?\s*(?:una?|el|la)?\s*$", t[:verbo.start()]):
             return None
-        if verbo.group(4) and not re.search(r"\bagenda(?:me|melo|r|rme)\b", t):
+        if verbo.group(4) and not re.search(r"\b(?:agenda(?:me|melo|r|rme)|me agendes)\b", t):
             return None
-    if verbo and verbo.group(4) == "agenda" and re.search(r"\b(haceme|hace|crea\w*|disena\w*|quiero)\b", t[:verbo.start()]):
+    if verbo and _CREAR.search(t[:verbo.start()]):   # «haceme una página para agendar turnos» es para la IA
         return None
 
     tramos = [verbo.span()] if verbo else []
+    if verbo:   # «haceme un favor, recordame…», «creame una alarma…»: eso no es parte del mensaje
+        tramos += [m.span() for m in re.finditer(r"\b(?:me )?hace(?:me|s)? (?:un|el) favor\b|\b(?:hace|crea|programa|arma|genera|activa)(?:me|r|rme)?\s+(?:una?\s+|el\s+|la\s+)?$", t[:verbo.start()])]
 
     def usar(m):
         tramos.append(m.span())

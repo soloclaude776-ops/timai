@@ -264,8 +264,8 @@ class Nucleo:
     def _a_abrir_archivo(self, ruta=""):
         return {"ok": True, "texto": self.asistente.abrir_archivo(ruta)}
 
-    def _a_hora(self, fecha=False):
-        return {"ok": True, "texto": self.asistente.hora(fecha)}
+    def _a_hora(self, fecha=False, ciudad=""):
+        return {"ok": True, "texto": self.asistente.hora(fecha, ciudad)}
 
     def _a_clima(self, ciudad="", manana=False):
         return {"ok": True, "texto": self.asistente.clima(ciudad, manana)}

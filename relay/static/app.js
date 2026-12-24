@@ -104,7 +104,7 @@ Vistas.mas = {
       const c = app.cuenta?.cuenta || {}, avisos = "Notification" in window && Notification.permission === "granted" && recordado.get("avisos"), eq = equipoActual();
       const temas = { auto: "Como el celular", claro: "Claro", oscuro: "Oscuro" };
       lista.replaceChildren(...[
-        grupo("Timai", fila("persona", "Sobre vos", Local.sobreVos ? "Timai lo tiene en cuenta" : "Contale quién sos y cómo querés que te hable", "#/mas/sobre-vos"), fila("pin", "Lo que recuerda", Local.conMemoria ? "Mirá y borrá lo que anotó" : "Apagado", "#/mas/memoria"),
+        grupo("Timai", fila("foco", "Ayuda", "Qué le podés pedir, con ejemplos", "#/ayuda"), fila("persona", "Sobre vos", Local.sobreVos ? "Timai lo tiene en cuenta" : "Contale quién sos y cómo querés que te hable", "#/mas/sobre-vos"), fila("pin", "Lo que recuerda", Local.conMemoria ? "Mirá y borrá lo que anotó" : "Apagado", "#/mas/memoria"),
           fila("paleta", "Colores de la app", temas[Tema.elegido], () => { const k = Object.keys(temas); Tema.elegir(k[(k.indexOf(Tema.elegido) + 1) % 3]); colorDeBarra(); pintar(); })),
         grupo("Este celular", fila("bandera", avisos ? "Avisos prendidos" : "Prender los avisos", avisos ? "Tocá para mandarte uno de prueba" : "Para enterarte cuando termina una tarea", avisos ? probarAvisos : () => activarAvisos().then(pintar)),
           instalada() ? null : fila("celular", "Instalar Timai", esIOS() ? "Compartir → «Agregar a inicio»" : "Queda con su ícono, como una app", instalar)),

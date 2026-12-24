@@ -321,6 +321,7 @@ section[id] { scroll-margin-top: 84px; }
 .c-disponible img { width: 100%; border-radius: 16px; display: block; }
 .c-disponible b { font: 700 24px var(--titulo); color: var(--crema); }
 .c-disponible .acciones { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 10px; }
+.c-baja { margin: 4px 0 12px; font-size: 15px; color: var(--tenue); } .c-baja summary { cursor: pointer; color: var(--crema); } .c-disponible .c-baja b { font: 600 15px var(--texto); } .c-baja ol { padding-left: 20px; margin: 10px 0; } .c-baja li { margin: 8px 0; }
 .c-equipos { color: var(--tenue); font-size: 14px; margin: 0; }
 .c-prods { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
 .c-prod { display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: var(--superficie);

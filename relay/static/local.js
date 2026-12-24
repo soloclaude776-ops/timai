@@ -227,7 +227,7 @@ async function* pedirCharla(d) {
     const temporal = casa === Local.temporal, previos = seguido ? null : await Local.mensajes(casa, charla);
     const cuerpo = seguido ? { seguir: { pedido: propio?.texto || "", previo: seguido.texto } } : {
       historia: previos.slice(-40).map((m, i, l) => ({ rol: m.rol, texto: m.texto, extra: { adjuntos: (m.extra?.adjuntos || []).map((a) => (a.imagen && i < l.length - 3 ? { nombre: a.nombre } : a)), arte: m.extra?.arte } })),
-      pagina: !!d.pagina, senalado: d.senalado, mirando: d.mirando, recientes: Local.artes, pensar: d.pensar, modo: d.modo, sobre_vos: Local.sobreVos,
+      pagina: !!d.pagina, senalado: d.senalado, mirando: d.mirando, recientes: Local.artes, zona: ZONA, pensar: d.pensar, modo: d.modo, sobre_vos: Local.sobreVos,
       memoria: temporal || !Local.conMemoria ? [] : (await Local.memoria()).slice(0, 40).map((m) => m.texto),
     };
     const r = await enviarAlServidor("/api/ia/charla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo), signal: freno.signal });

@@ -173,6 +173,9 @@ def fuentes_texto(fuentes, tope):
 
 
 # ---------------------------------------------------------------- charlar
+AGENDA = re.compile(r"\b(record[aá](?:me|melo|rme|lo)|recordatorios?|agend[aá](?:me|melo|lo|r|rme)|avis[aá](?:me|rme)|hac[eé]me acordar|alarmas?|despert[aá]me)\b", re.I)
+
+
 def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, pensar=False, parar=None, fuentes=(), pc="", ahora=None,
             sobre_vos="", modo="", recientes=(), mirando=""):
     """Generador de {"t": "texto" | "estado", …}. Al terminar devuelve (con return) el diccionario de la respuesta."""
@@ -194,6 +197,9 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
                                                                      arte=False)
     arte = None if propio else creativo.arte_para(mensajes, tarea, recientes)
     partes = [base, hoy(ahora)]
+    if AGENDA.search(pedido):
+        partes.append("Los recordatorios los pone el programa, no vos. Si este pedido te llegó, es porque no se entendió: NUNCA digas que lo agendaste ni que vas a avisar. "
+                      "Si quería un recordatorio, pedile que lo escriba así: «recordame mañana a las 15 llamar al dentista».")
     if sobre_vos:
         partes.append("Lo que el usuario te contó de él y de cómo quiere que le contestes:\n" + sobre_vos[:600])
     if memoria:

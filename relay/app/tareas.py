@@ -23,10 +23,11 @@ import urllib.parse
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import db
+from . import agenda, db
 
 log = logging.getLogger("relay.tareas")
 MAX_TAREAS = 20
+MAX_RECORDATORIOS = 60   # aparte: se piden charlando y son livianos
 TIPOS = {"recordatorio", "clima", "web", "noticias", "ia"}
 CLIMA = {0: "despejado", 1: "casi despejado", 2: "algo nublado", 3: "nublado", 45: "con niebla", 48: "con niebla",
          51: "con llovizna", 53: "con llovizna", 55: "con llovizna", 61: "con lluvia suave", 63: "con lluvia",
@@ -46,10 +47,49 @@ def zona(nombre):
         return ZoneInfo("America/Montevideo")
 
 
+def _es_hora(h):
+    return isinstance(h, str) and bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h))
+
+
+def _leer_repite(r):
+    """Una repetición de agenda.py, revisada campo por campo: viene de afuera."""
+    r, mal = r if isinstance(r, dict) else {}, ErrorTarea("No entendí cada cuánto se repite.")
+
+    def entero(clave, a, b):
+        v = r.get(clave)
+        if not isinstance(v, int) or isinstance(v, bool) or not a <= v <= b:
+            raise mal
+        return v
+    if "cada" in r:
+        s = {"cada": entero("cada", 15, 1440)}
+        if r.get("desde") or r.get("hasta"):
+            if not (_es_hora(r.get("desde")) and _es_hora(r.get("hasta")) and r["desde"] < r["hasta"]):
+                raise mal
+            s.update(desde=r["desde"], hasta=r["hasta"])
+        return s
+    if "horas" in r:
+        horas, dias = r["horas"], r.get("dias")
+        if not (isinstance(horas, list) and 1 <= len(horas) <= 12 and all(map(_es_hora, horas)) and isinstance(dias, list) and dias
+                and all(isinstance(d, int) and 0 <= d <= 6 for d in dias)):
+            raise mal
+        return {"dias": sorted(set(dias)), "horas": sorted(set(horas))}
+    if not _es_hora(r.get("hora")):
+        raise mal
+    if "mes" in r:
+        return {"mes": entero("mes", 1, 31), "hora": r["hora"]}
+    try:
+        ancla = datetime.strptime(str(r.get("ancla")), "%Y-%m-%d")
+    except ValueError:
+        raise mal
+    if not 2020 <= ancla.year <= 2100:
+        raise mal
+    return {"cada_dias": entero("cada_dias", 1, 366), "hora": r["hora"], "ancla": f"{ancla:%Y-%m-%d}"}
+
+
 def leer_cuando(c):
     """Valida el horario que manda la app. Formas:
     {"tipo":"una","fecha":"2026-12-24","hora":"08:00"} · {"tipo":"dias","dias":[0..6],"hora":"08:00"} (0 = lunes)
-    {"tipo":"cada","horas":6}"""
+    {"tipo":"cada","horas":6} · {"tipo":"agenda","repite":{…}}: las repeticiones de agenda.py (cada 15 días, el 1 de cada mes, varias horas…)"""
     c = c if isinstance(c, dict) else {}
     if c.get("tipo") == "cada":
         try:
@@ -59,7 +99,12 @@ def leer_cuando(c):
         if not 1 <= horas <= 168:
             raise ErrorTarea("Elegí cada cuántas horas (de 1 a 168).")
         return {"tipo": "cada", "horas": horas}
-    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(c.get("hora") or "")):
+    if c.get("tipo") == "agenda":
+        r = _leer_repite(c.get("repite"))
+        # `dias` y `hora` son para las versiones de la PC que todavía no conocen esta forma: así la muestran igual
+        return {"tipo": "agenda", "repite": r, "texto": agenda.decir(r), "dias": r.get("dias") or list(range(7)),
+                "hora": r.get("hora") or r.get("desde") or (r.get("horas") or ["00:00"])[0]}
+    if not _es_hora(c.get("hora")):
         raise ErrorTarea("Falta la hora.")
     if c.get("tipo") == "una":
         try:
@@ -78,8 +123,16 @@ def proxima(cuando, tz, desde=None):
     desde = desde or time.time()
     if cuando["tipo"] == "cada":
         return desde + cuando["horas"] * 3600
-    h, m = map(int, cuando["hora"].split(":"))
     z = zona(tz)
+    if cuando["tipo"] == "agenda":
+        base = datetime.fromtimestamp(desde, z).replace(tzinfo=None)
+        for _ in range(3):   # donde hay cambio de hora, la hora que se repite podría caer en el pasado
+            d = agenda.proxima(cuando["repite"], base)
+            if d is None or d.replace(tzinfo=z).timestamp() > desde:
+                return d and d.replace(tzinfo=z).timestamp()
+            base = d
+        return None
+    h, m = map(int, cuando["hora"].split(":"))
     if cuando["tipo"] == "una":
         t = datetime.strptime(cuando["fecha"], "%Y-%m-%d").replace(hour=h, minute=m, tzinfo=z).timestamp()
         return t if t > desde else None
@@ -223,22 +276,26 @@ def correr(tipo, d, memoria):
     if tipo == "recordatorio":
         return {"ok": True, "texto": d["texto"], "avisar": True}
     if tipo == "clima":
-        return {"ok": True, "texto": _clima(d["ciudad"]), "avisar": True}
+        return {"ok": True, "texto": clima(d["ciudad"]), "avisar": True}
     if tipo == "noticias":
         return _noticias(d["url"])
     return _web(d, memoria)
 
 
-def _clima(ciudad):
+def clima(ciudad, manana=False):
     _, g = bajar("https://geocoding-api.open-meteo.com/v1/search?count=10&language=es&name=" + urllib.parse.quote(ciudad))
     lugares = json.loads(g).get("results") or []
     if not lugares:
         raise ErrorTarea(f"No encontré la ciudad «{ciudad}».")
     l = next((x for x in lugares if x.get("country_code") == "UY"), lugares[0])
-    _, p = bajar("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=1"
+    _, p = bajar("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
                  f"&latitude={l['latitude']}&longitude={l['longitude']}&current=temperature_2m,weather_code"
                  "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max")
     p = json.loads(p)
+    if manana:
+        h = p["daily"]
+        return (f"Mañana en {l['name']}: entre {h['temperature_2m_min'][1]:.0f} y {h['temperature_2m_max'][1]:.0f} °C, "
+                f"{h['precipitation_probability_max'][1] or 0:.0f}% de lluvia.")
     hoy, lluvia = p["daily"], p["daily"]["precipitation_probability_max"][0] or 0
     return (f"{l['name']}: {p['current']['temperature_2m']:.0f} °C, {CLIMA.get(p['current']['weather_code'], 'variable')}. "
             f"Hoy entre {hoy['temperature_2m_min'][0]:.0f} y {hoy['temperature_2m_max'][0]:.0f} °C, {lluvia:.0f}% de lluvia."
@@ -309,6 +366,16 @@ def listar(uid):
     return {"tareas": [publica(f) for f in filas], "resultados": [dict(x) for x in res], "maximo": MAX_TAREAS}
 
 
+def _limpiar_cumplidos(c, uid):
+    """Los recordatorios de una sola vez que ya sonaron hace más de dos días no se guardan para siempre."""
+    t, r = db.tareas, db.resultados
+    viejos = [f.id for f in c.execute(db.select(t.c.id, t.c.cuando).where(
+        t.c.usuario_id == uid, t.c.tipo == "recordatorio", t.c.activa.is_(False), t.c.ultima < time.time() - 2 * 86400)) if json.loads(f.cuando)["tipo"] == "una"]
+    if viejos:
+        c.execute(db.delete(r).where(r.c.tarea_id.in_(viejos), r.c.usuario_id == uid))
+        c.execute(db.delete(t).where(t.c.id.in_(viejos), t.c.usuario_id == uid))
+
+
 def guardar(uid, d):
     tipo = d.get("tipo")
     if tipo not in TIPOS:
@@ -331,7 +398,12 @@ def guardar(uid, d):
             if not c.execute(db.update(t).where(t.c.id == int(d["id"]), t.c.usuario_id == uid).values(**fila)).rowcount:
                 raise ErrorTarea("Esa tarea ya no está.")
         else:
-            if c.execute(db.select(db.func.count()).select_from(t).where(t.c.usuario_id == uid)).scalar() >= MAX_TAREAS:
+            propias = db.select(db.func.count()).select_from(t).where(t.c.usuario_id == uid)
+            if tipo == "recordatorio":
+                _limpiar_cumplidos(c, uid)
+                if c.execute(propias.where(t.c.tipo == tipo)).scalar() >= MAX_RECORDATORIOS:
+                    raise ErrorTarea(f"Llegaste al máximo de {MAX_RECORDATORIOS} recordatorios. Borrá alguno para agregar otro.")
+            elif c.execute(propias.where(t.c.tipo != "recordatorio")).scalar() >= MAX_TAREAS:
                 raise ErrorTarea(f"Llegaste al máximo de {MAX_TAREAS} tareas. Borrá alguna para agregar otra.")
             if tipo == "ia" and c.execute(db.select(db.func.count()).select_from(t).where(t.c.usuario_id == uid, t.c.tipo == "ia", t.c.activa)).scalar() >= 3:
                 raise ErrorTarea("Podés tener hasta 3 tareas con IA andando. Pausá o borrá una.")

@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.5.4"
+VERSION = "0.5.5"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -1082,7 +1082,8 @@ async def ia_charla(req: Request):
     if not await run_in_threadpool(ia.lista, "IA"):
         raise HTTPException(503, "La IA de Timai todavía no está conectada.")
     d = await _json(req, 12_000_000)
-    return StreamingResponse((json.dumps(x, ensure_ascii=False) + "\n" for x in charlas.responder(u, d, _impresora_de(u["id"]))),
+    bucle = asyncio.get_running_loop()
+    return StreamingResponse((json.dumps(x, ensure_ascii=False) + "\n" for x in charlas.responder(u, d, _impresora_de(u["id"]), lambda: bucle.call_soon_threadsafe(reloj.despertar))),
                              media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
 
 

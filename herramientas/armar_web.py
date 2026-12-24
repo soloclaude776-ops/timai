@@ -844,7 +844,8 @@ def desktop():
   <section class="seccion">
     <h2 class="titulo">Preguntas</h2>
     {preguntas([
-        ("¿Está disponible?", "Sí, en beta. Por ahora la instalamos junto con vos mientras terminamos la firma digital del instalador para Windows."),
+        ("¿Está disponible?", "Sí, en beta y gratis. Entrás con tu cuenta y la bajás desde ahí. También la mandamos a Microsoft Store y está en revisión."),
+        ("¿Por qué mi navegador o Windows me avisan al bajarla?", "Porque Timai es nuevo y el instalador todavía no tiene firma digital. Si queda como «Sin confirmar», el archivo ya bajó: abrí la lista de descargas, tocalo y elegí conservarlo. Si Windows directamente no lo abre, no apagues ninguna protección: esperá la versión de Microsoft Store."),
         ("¿Funciona sin internet?", "Las órdenes fijas, tus proyectos y Diseño sí. La cuenta, las tareas y la IA necesitan internet, salvo que uses un modelo en tu PC."),
         ("¿Me cambia algo en la PC?", "No. Se instala en tu usuario, sin permisos de administrador, y se desinstala desde la configuración de Windows."),
     ])}
@@ -975,7 +976,7 @@ def privacidad():
       nos visitan), el tipo de equipo y navegador, el tamaño de pantalla, la campaña que te trajo y la fecha y hora. No guardamos tu
       dirección IP ni tu nombre, y no cruzamos estos datos con tu cuenta.</li>
       <li><b>Lista de espera:</b> los productos en desarrollo que marcaste con «Avisame cuando salga».</li>
-      <li><b>Tareas programadas:</b> si las usás, qué tiene que hacer cada una (por ejemplo, la ciudad, la página o el pedido), cuándo, tu zona horaria y sus últimos resultados. Se guardan en nuestro servidor porque corren ahí, y se borran cuando borrás la tarea.</li>
+      <li><b>Tareas programadas:</b> si las usás, qué tiene que hacer cada una (por ejemplo, la ciudad, la página o el pedido), cuándo, tu zona horaria y sus últimos resultados. Los recordatorios que pedís en el chat del celular son tareas de estas: así suenan aunque la PC esté apagada. Se guardan en nuestro servidor porque corren ahí, y se borran cuando borrás la tarea. Los de una sola vez se borran solos unos días después de sonar, cuando pedís otro.</li>
       <li><b>Uso de la IA incluida:</b> cuántos mensajes y qué cantidad de texto usó tu cuenta cada día, para repartir el tope. No guardamos lo que escribiste ni lo que te contestó.</li>
       <li><b>Respuestas que reportás:</b> si marcás que una respuesta de la IA está mal, el motivo que elegís y ese texto.</li>
       <li><b>Ideas que nos mandás</b> desde el buzón de ideas: el tema, el texto, y tu nombre y email solo si los ponés.</li>
@@ -1230,6 +1231,14 @@ def cuenta():
             <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download="TimaiDesktop-Instalador.exe">Descargar para Windows</a>
             <a class="boton" id="c-abrir" href="{APP}">Abrir en el celular</a>
           </div>
+          <details class="c-baja"><summary>¿No te termina de bajar o no abre?</summary>
+            <ol>
+              <li><b>Quedó «Sin confirmar».</b> El archivo ya bajó, pero tu navegador espera que digas si lo querés. Abrí la lista de descargas (la flechita de arriba a la derecha), tocá el archivo y elegí conservarlo.</li>
+              <li><b>Windows avisa que no lo conoce.</b> Tocá «Más información» y ahí decidís si lo ejecutás.</li>
+              <li><b>Windows no lo deja abrir y no da opción.</b> Es el Control inteligente de aplicaciones. No lo apagues: esperá la versión de Microsoft Store, que ya está en revisión.</li>
+            </ol>
+            <p>Avisan porque Timai es nuevo y el instalador todavía no tiene firma digital. Bajalo siempre de timaitec.com, nunca de otra página.</p>
+          </details>
           <p class="c-equipos" id="c-equipos"></p>
         </div>
       </div>

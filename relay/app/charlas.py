@@ -4,9 +4,11 @@ Cómo se le habla a la IA (y cómo se lee lo que contesta) está en mente.py, qu
 """
 
 import logging
+import re
 import time
+from datetime import datetime
 
-from . import buscador, estudio, ia, mente, tareas
+from . import agendar, buscador, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
@@ -65,15 +67,15 @@ def _historia(lista):
     return salida
 
 
-def _clima(ciudad):
+def _clima(ciudad, manana=False):
     try:
-        return tareas.correr("clima", {"ciudad": ciudad[:80] or "Montevideo"}, {})["texto"]
+        return tareas.clima(ciudad[:80] or "Montevideo", manana)
     except Exception as e:
         log.info("Clima: %s", e)
         return str(e) if isinstance(e, tareas.ErrorTarea) else "No pude averiguar el clima ahora."
 
 
-def responder(u, d, impresora=None):
+def responder(u, d, impresora=None, al_agendar=lambda: None):
     """Generador de renglones para el teléfono: {"t": "texto" | "estado" | "fin" | "error"}. `impresora` es su estado, si hay."""
     motor = IaServidor(u)
     try:
@@ -86,6 +88,13 @@ def responder(u, d, impresora=None):
         if not mensajes or mensajes[-1]["rol"] != "yo":
             yield {"t": "error", "texto": "Escribí algo primero."}
             return
+        if _texto(d.get("modo"), 20) in ("", "hablada"):   # los recordatorios no gastan IA
+            texto = agendar.atender(u["id"], mensajes, _texto(d.get("zona"), 60))
+            if texto is not None:
+                al_agendar()
+                yield {"t": "texto", "v": texto}
+                yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
+                return
         extra = mente.IMPRESORA + mente.resumen_impresora({"estado": impresora}) if impresora else ""
         memoria = [_texto(x, 300) for x in (d.get("memoria") if isinstance(d.get("memoria"), list) else [])[:40]]
         fuentes, aviso = yield from _fuentes(u, d, mensajes)
@@ -95,11 +104,12 @@ def responder(u, d, impresora=None):
             motor, mensajes, extra, memoria, _texto(d.get("senalado"), 700), bool(d.get("pagina")), bool(d.get("pensar")),
             pc="Si pregunta cómo está el clima: [accion:clima ciudad].", sobre_vos=_texto(d.get("sobre_vos"), 600),
             modo=_texto(d.get("modo"), 20), fuentes=fuentes,
-            recientes=recientes, mirando=_texto(d.get("mirando"), MAX_LETRAS))
+            recientes=recientes, mirando=_texto(d.get("mirando"), MAX_LETRAS),
+            ahora=datetime.now(tareas.zona(_texto(d.get("zona"), 60))))   # el servidor está en hora universal
         for nombre, arg in list(r["acciones"]):
             if nombre == "clima":   # esto lo resuelve el servidor; lo demás se lo pide el teléfono a la PC
                 r["acciones"].remove((nombre, arg))
-                r["texto"] = "\n\n".join(t for t in (r["texto"] if r["texto"] != "Listo." else "", _clima(arg)) if t)
+                r["texto"] = "\n\n".join(t for t in (r["texto"] if r["texto"] != "Listo." else "", _clima(arg, bool(re.search(r"(?<!esta )(?<!la )\bma[ñn]ana\b", mensajes[-1]["texto"], re.I)))) if t)
         yield {"t": "fin", **r}
     except (ia.ErrorIA, mente.ErrorMente) as e:
         yield {"t": "error", "texto": str(e), "ia": isinstance(e, ia.ErrorIA)}

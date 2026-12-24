@@ -162,11 +162,14 @@ function redactor({ ejemplo = "Escribile a Timai…", alEnviar, alFrenar, alHabl
     crecer(texto); estado(); guardar();
   };
   texto.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !app.celular) { e.preventDefault(); if (!ocupado) forma.requestSubmit(); } };
+  // En el celular, sacarle el foco al texto hace volver la barra de abajo: el botón se corría justo al tocarlo y el toque se perdía.
+  if (app.celular) forma.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
   forma.onsubmit = (e) => {
     e.preventDefault();
     if (ocupado) return alFrenar?.();
     const t = texto.value.trim();
     if (!t && !adjuntos.length) return;
+    if (app.celular) texto.blur();
     const mandar = adjuntos, elegido = modo;
     texto.value = ""; adjuntos = []; guardar(); pintar(); crecer(texto);
     if (modo) poner("");

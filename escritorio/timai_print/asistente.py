@@ -21,7 +21,7 @@ import time
 import unicodedata
 import urllib.parse
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import agenda
@@ -81,6 +81,11 @@ def _limpiar(texto):
 
 
 # ---------------------------------------------------------------- entender
+# Habla del clima, pero no pregunta cómo está: un trabajo del liceo, una página, un planeta, un cuento.
+_NO_ES_CLIMA = re.compile(r"\b(?:haceme|hace(?:me|r)? un\w*|crea\w*|disena\w*|arma\w*|escribi\w*|que es|que son|explica\w*|por que|como (?:funciona|influye|afecta|cambia)|diferencia\w*|resumen|"
+                          r"cambio|laboral|marte|luna|venus|jupiter|saturno|mercurio|neptuno|urano|sol|planeta|historia|cuento|juego|pagina|app|libro|pelicula)\b")
+
+
 def entender(texto, ahora=None):
     """Devuelve (accion, args) si es un pedido para la PC, o None."""
     texto = re.sub(r"^\W*timai\b[\s,:]*", "", texto.strip(), flags=re.I)
@@ -108,22 +113,27 @@ def entender(texto, ahora=None):
         return "buscar_archivos", {"texto": _limpiar(texto[m.start(1):])}
 
     m = re.match(r"\W*(?:abri|abrime|abre|abrir|ejecuta)\s+(?:el |la |los |las |mi |mis )?(.+)", t)
-    if m:
-        return "abrir", {"nombre": _limpiar(texto[m.start(1):])}
+    if m and not re.match(r"(?:con|paso|un[ao]?\s+\S+\s+\S+\s+\S+)\b", m.group(1)) and not re.search(r"[:\n]\s", m.group(1)):
+        return "abrir", {"nombre": _limpiar(texto[m.start(1):])}   # «abrí un debate sobre el clima» es para la IA
 
-    if re.search(r"\b(que hora|la hora es|decime la hora)\b", t):
-        return "hora", {}
-    if re.search(r"\b(que dia es|que fecha|fecha de hoy)\b", t):
+    m = re.search(r"\b(?:que hora (?:es|son|sera|tenes|tenemos)|(?:decime|me decis|sabes) la hora|la hora es)\b(.*)", t) or re.fullmatch(r"\W*(?:la )?hora()\W*", t)
+    if m:
+        donde = re.fullmatch(r"\s*(?:ahora\s+)?en\s+([a-z][a-z .]{1,40}?)(?:\s+ahora)?\W*", m.group(1))
+        if donde:
+            return "hora", {"ciudad": _limpiar(texto[m.start(1) + donde.start(1):m.start(1) + donde.end(1)])}
+        if re.fullmatch(r"\W*(?:(?:ahora|ya|aca|por favor|che|timai)\W*)*", m.group(1)):
+            return "hora", {}
+    if re.search(r"\b(?:que dia es(?: hoy)?|que fecha (?:es|tenemos)(?: hoy)?|a que fecha estamos(?: hoy)?|(?:la )?fecha de hoy)\W*$", t):
         return "hora", {"fecha": True}
 
-    if re.search(r"\b(clima|pronostico|va a llover|llueve|que tiempo hace|que temperatura hace|hace frio|hace calor)\b", t):
+    if not _NO_ES_CLIMA.search(t) and re.search(r"\b(clima|pronostico|va a llover|llueve|que tiempo hace|que temperatura hace|hace frio|hace calor)\b", t):
         m = re.search(r"\b(?:clima|pronostico|llover|llueve|hace|frio|calor)\b.*?\ben\s+([a-z][a-z .]+)", t)
-        ciudad = _limpiar(texto[m.start(1):m.end(1)]) if m else ""
-        return "clima", {"ciudad": re.sub(r"\s+(hoy|ahora|mañana|manana)$", "", ciudad, flags=re.I),
-                         "manana": bool(re.search(r"\bmanana\b", t))}
+        ciudad = re.sub(r"\s+(hoy|ahora|mañana|manana)$", "", _limpiar(texto[m.start(1):m.end(1)]) if m else "", flags=re.I)
+        if len(ciudad.split()) <= 4:
+            return "clima", {"ciudad": ciudad, "manana": bool(re.search(r"\bmanana\b", t))}
 
     m = re.search(r"\b(?:cuanto es|cuanto da|calcula\w*)\s+(.+)", t)
-    if m:
+    if m and _en_cuenta(m.group(1)):   # «cuánto es la mitad de un tercio» la piensa la IA
         return "calcular", {"cuenta": _limpiar(m.group(1))}
     return None
 
@@ -133,14 +143,20 @@ _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, as
         ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 
-def calcular(cuenta):
+def _en_cuenta(cuenta):
+    """La cuenta con números y signos, o None si hay algo que no es una cuenta."""
     c = re.sub(r"^(el|la)\s+", "", plano(cuenta))
     c = re.sub(r"(\d+(?:[.,]\d+)?)\s*(?:%|por ciento)\s+de\s+", r"\1/100*", c)
     for patron, op in ((r"\bdividido(?: por| entre)?\b", "/"), (r"\belevado a(?: la)?\b", "**"), (r"\bpor\b", "*"),
                        (r"(?<=\d)\s*x\s*(?=\d)", "*"), (r"\bmas\b", "+"), (r"\bmenos\b", "-"), (r"\^", "**")):
         c = re.sub(patron, op, c)
-    c = c.replace(",", ".").replace("÷", "/").replace("×", "*").strip()
-    if not re.fullmatch(r"[\d\s.+\-*/()]{1,80}", c):
+    c = c.replace(",", ".").replace("÷", "/").replace("×", "*").strip(" ?¿!¡=")
+    return c if re.fullmatch(r"[\d\s.+\-*/()]{1,80}", c) and re.search(r"\d", c) else None
+
+
+def calcular(cuenta):
+    c = _en_cuenta(cuenta)
+    if not c:
         raise ErrorAsistente("No entendí la cuenta. Probá con «cuánto es 25 por 4».")
 
     def ev(n):
@@ -292,11 +308,29 @@ class Asistente:
 
     # ---- hora y clima
     @staticmethod
-    def hora(fecha=False):
+    def hora(fecha=False, ciudad=""):
+        if ciudad:
+            return Asistente._hora_en(ciudad)
         a = datetime.now()
         if fecha:
             return f"Hoy es {DIAS[a.weekday()]} {a.day} de {MESES[a.month - 1]} de {a.year}."
         return f"{'Es' if a.hour in (1, 13) else 'Son'} las {a:%H:%M}.".replace("Es las", "Es la")
+
+    @staticmethod
+    def _hora_en(ciudad):
+        try:
+            g = Asistente._json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=" + urllib.parse.quote(ciudad))
+            if not g.get("results"):
+                raise ErrorAsistente(f"No encontré «{ciudad}». Probá con el nombre de una ciudad.")
+            lugar = g["results"][0]
+            d = Asistente._json("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=1&current=temperature_2m"
+                                f"&latitude={lugar['latitude']}&longitude={lugar['longitude']}")
+        except OSError:
+            raise ErrorAsistente("No pude averiguar la hora de ahí. Fijate si hay internet.")
+        a, aca = datetime.now(timezone.utc) + timedelta(seconds=d["utc_offset_seconds"]), datetime.now()
+        dia = {1: " (allá ya es mañana)", -1: " (allá todavía es ayer)"}.get((a.date() - aca.date()).days, "")
+        pais = f", {lugar['country']}" if lugar.get("country") and lugar["country"] != lugar["name"] else ""
+        return f"En {lugar['name']}{pais} {'es' if a.hour in (1, 13) else 'son'} las {a:%H:%M}{dia}.".replace("es las", "es la")
 
     def clima(self, ciudad="", manana=False):
         ciudad = ciudad or (self.config.get("asistente") or {}).get("ciudad") or "Montevideo"
@@ -381,9 +415,8 @@ class Asistente:
         if not p or time.time() - p[0] > 180:
             return texto
         t = plano(texto)
-        solo_hora = re.fullmatch(r"\W*(\d{1,2}(?:[:.]\d{2})?)\W*", t)
-        if solo_hora:
-            texto, t = f"a las {solo_hora.group(1)}", f"a las {solo_hora.group(1)}"
+        texto = agenda.respuesta(texto, t)
+        t = plano(texto)
         if len(t) > 70 or not agenda.tiene_cuando(t) or agenda.entender(texto, t, datetime.now()):
             return texto
         self._pendiente = None
