@@ -15,7 +15,7 @@ import threading
 from . import buscador, creativo, diseno, mente
 from .almacen import Almacen
 from .asistente import entender
-from .cerebro.comandos import CerebroComandos
+from .cerebro.comandos import CerebroComandos, es_orden
 from .ia import ErrorIA
 from .taller import ErrorTaller
 
@@ -153,9 +153,12 @@ class Charlas:
             return self.comandos.interpretar(texto, ctx)
         if len(texto) > 120 or "\n" in texto or buscador.hace_falta(texto):
             return None
-        if entender(texto) or ctx["pregunta_retiro"]:
+        if ctx["pregunta_retiro"] and len(texto) <= 30 and (r := self.comandos.interpretar(texto, ctx)).accion == "retiro":
+            return r
+        ctx = {**ctx, "pregunta_retiro": None}   # «no entiendo la fotosíntesis» no contesta «¿la saco?»
+        if entender(texto):
             r = self.comandos.interpretar(texto, ctx)
-        elif ctx["hay_impresora"] and len(texto) <= 45:
+        elif ctx["hay_impresora"] and len(texto) <= 60 and es_orden(texto):
             r = self.comandos.interpretar(texto, ctx)
             if r.accion in ("buscar_modelos", "buscar_web", "ayuda"):
                 return None

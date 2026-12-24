@@ -12,7 +12,7 @@ from . import agendar, buscador, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
-BUSQUEDAS = 5   # por cuenta y por día: el buscador es gratis y lo comparten todos
+BUSQUEDAS = 10   # por cuenta y por día: el buscador es gratis y lo comparten todos
 _buscaron = {}  # (cuenta, día) -> cuántas
 
 

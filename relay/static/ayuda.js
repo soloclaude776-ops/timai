@@ -17,7 +17,7 @@ const AYUDA = [
   { ico: "monitor", titulo: "Tu PC", nota: "Abre y busca. Nunca borra ni mueve archivos tuyos.", pc: true, lista: [
     ["Abrí la calculadora"], ["Abrí la carpeta descargas"], ["Buscá el archivo presupuesto"], ["¿Va a llover mañana en Colonia?"], ["¿Cuánto es 15% de 2400?"], ["¿Qué hora es en Madrid?"], ["Buscá en YouTube tango para principiantes"]] },
   { ico: "globo", titulo: "Internet", nota: "Busca y te cuenta de dónde lo sacó.", lista: [
-    ["¿Qué pasó hoy en Uruguay?", { modo: "internet" }], ["Averiguame qué hace falta para sacar la cédula", { modo: "internet" }]] },
+    ["¿Qué pasó hoy en Uruguay?", { modo: "internet" }], ["¿Cuándo juega Nacional?"], ["¿A cuánto está el dólar?"], ["Averiguame qué hace falta para sacar la cédula", { modo: "internet" }]] },
   { ico: "senalar", titulo: "Navegar por vos", nota: "Lo hace a la vista. Antes de mandar o aceptar algo, te pregunta. Con bancos y pagos no toca nada.", pc: true, lista: [
     ["Buscame en Wikipedia cuántos habitantes tiene Salto", { modo: "navegar" }], ["Buscame una receta de tortas fritas y pasame los ingredientes", { modo: "navegar" }]] },
   { ico: "codigo", titulo: "Programar", nota: "Trabaja en una carpeta tuya. Ves cada cambio antes de aceptarlo y podés volver atrás.", pc: true, lista: [

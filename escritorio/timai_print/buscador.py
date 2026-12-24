@@ -26,6 +26,17 @@ _PIDE = re.compile(
     r"\b(ultimas?|ultimos?) (noticias|novedades)\b|\bnoticias (de|sobre|del)\b|\bque (paso|esta pasando) (hoy|ayer|con)\b|"
     r"\b(precio|cotizacion|valor) (actual |de hoy )?(del|de la) (dolar|euro|real|bitcoin|peso)\b|\ba cuanto esta (el|la)\b|"
     r"\b(quien|como) (gano|salio|va)\b.{0,40}\b(partido|carrera|final|mundial|campeonato|elecciones)\b", re.I)
+# Lo que cambia todos los días. De memoria la IA lo inventaría: resultados, horarios, precios, quién ocupa un cargo.
+_VIVO = re.compile(
+    r"\b(?:quien|como) (?:gano|salio|salieron|va ganando|van)\b.{0,40}\b(?:ayer|hoy|anoche|penarol|nacional|boca|river|la celeste|uruguay|partido|clasico|sorteo|quiniela)\b|"
+    r"\b(?:cuando|a que hora|contra quien|donde) juegan?\b|\ba que hora (?:es|empieza|arranca) el (?:partido|clasico)\b|"
+    r"\bquien(?:es)? (?:es|son) (?:hoy |ahora )?(?:el|la|los) (?:actual(?:es)? )?(?:president\w+|intendent\w+|ministr\w+|vicepresident\w+|gobernador\w*|alcalde\w*|papa|(?:director )?tecnico|dt)\b(?! y )|"
+    r"\bcuanto (?:sale|salen|cuesta|cuestan|vale|valen|esta|estan) (?:hoy |ahora )?(?:una?|el|la|los|las|viajar|sacar|ir)\b|\bprecios? (?:actual(?:es)? )?(?:de|del)\b|"
+    r"\b(?:a que hora|hasta que hora|que dias?) (?:abren?|cierran?|atienden?|sale|pasa)\b|\bferiados? (?:de |del |en |este |que viene)|"
+    r"\bproxim[oa]s? (?:eclipse|luna llena|eleccion\w*|feriado|partido|mundial|paro|estreno)\b")
+_NO_VIVO = re.compile(
+    r"\b(?:hac(?:e|eme|er)|crea\w*|arma\w*|disena\w*|dibuja\w*|escrib\w*|inventa\w*|traduc\w*|correg\w*|corregi\w*|recorda\w*|avisa(?:me)?|agenda\w*|anota\w*|calcula\w*|"
+    r"cuento|poema|juego de|ejercicio|problema|ecuacion|formula|angulo|si (?:compro|vendo|tengo|cada)|cuanto (?:sale|vale|esta) (?:el|la) (?:resultado|raiz|suma|x|pi)|(?:18|19)\d\d)\b")
 _TAREA = re.compile(r"\b(noticias?|novedades|titulares|precios?|cotizacion|dolar|resultados?|partidos?|estrenos?|eventos?|que paso)\b")
 _DE_OTRO = re.compile(r"\b(en|abr\w+) (google|youtube|makerworld|maps)\b", re.I)
 
@@ -54,7 +65,8 @@ def hace_falta(pedido):
     p = pedido or ""
     if len(p) > 700 or _DE_OTRO.search(_llano(p)):
         return False
-    return bool(_PIDE.search(_llano(p)) or enlace(p))
+    vivo = len(p) <= 140 and _VIVO.search(_llano(p)) and not _NO_VIVO.search(_llano(p))
+    return bool(_PIDE.search(_llano(p)) or vivo or enlace(p))
 
 
 def limpiar(pedido):

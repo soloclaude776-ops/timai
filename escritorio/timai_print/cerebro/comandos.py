@@ -35,6 +35,25 @@ def _tiene(t, *palabras):
     return any(re.search(rf"\b{p}", t) for p in palabras)
 
 
+# Con IA conectada, a la impresora le llega solo lo que es claramente una orden para ella. «Explicame la luz» no la prende
+# y «qué es una pausa en música» no frena nada.
+_COSA = r"(?: (?:con )?(?:la |el |mi |esta )?(?:impresion|impresora|pieza|imprimiendo|trabajo))"
+_ORDEN = re.compile(
+    r"(?:(?:che|timai|por favor|dale|ahora) )*(?:"
+    rf"(?:pausa(?:r|la|me)?|pone(?:la)? en pausa|frena(?:r|la)?|cancela(?:r|la|me)?|aborta(?:r|la)?|detene(?:r|la)?){_COSA}?|para(?:r)?{_COSA}|"
+    rf"(?:segui(?:r)?|reanuda(?:r|la)?|continua(?:r|la)?){_COSA}|dale que siga|reanuda(?:r|la)?|"
+    r"(?:prende|apaga|encende|saca)(?:r|me|le)? (?:la|las) (?:luz|luces)(?: de (?:la|mi) impresora)?|"
+    r"(?:ver |mostrame |decime )?(?:que |mis |los )?(?:colores|filamentos?)(?: (?:tengo|hay|quedan|cargados|puestos|en|el|la|ams|impresora))*|(?:el )?ams|"
+    r"(?:ver |mostrame )?(?:mis |los )?archivos(?: (?:de|en) la tarjeta)?|que hay en la (?:tarjeta|sd)(?: sd)?|imprimi(?:me|r)? .+|"
+    rf"(?:decime )?(?:el )?(?:estado|progreso)(?: de)?{_COSA}?|(?:como|que tal) (?:va|vamos|esta){_COSA}|como va(?:mos)?|cuanto (?:le )?falta(?: para (?:terminar|que termine))?{_COSA}?|"
+    rf"(?:ya )?termino{_COSA}?|que hace la impresora|(?:que )?temperaturas?(?: (?:tiene|de|esta))*(?: la)?{_COSA}|firmware.*|.*\bfirmware(?: de la impresora)?"
+    r")(?: (?:por favor|ahora|ya|timai|che))*")
+
+
+def es_orden(texto):
+    return bool(_ORDEN.fullmatch(normalizar(texto)))
+
+
 class CerebroComandos(Cerebro):
     nombre = "comandos"
 

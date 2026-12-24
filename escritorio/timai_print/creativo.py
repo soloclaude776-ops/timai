@@ -209,7 +209,7 @@ _COSAS = {
                    r"organizador|planificador|generador|agenda|calendario|tablero|app|aplicacion|herramienta|sorteador|ruleta|metronomo|"
                    r"lista de (?:tareas|compras|pendientes)|pomodoro|simulador|medidor|programa (?:para|que|de (?!estudio|radio|tele|tv))",
     "pagina": r"paginas?|webs?|sitios?|landing|portfolio|portafolio|invitacion(?:es)?|tarjeta (?:de|para|digital)|blog|tienda online|"
-              r"catalogo|menu digital|presentacion|animacion|mandala",
+              r"catalogo|menu digital|presentacion|animacion|mandala|cv|curriculum(?: vitae)?",
     "dibujo": r"logos?|logotipo|dibujos?|dibuja(?:me)?|ilustracion|iconos?|svg|isotipo",
 }
 _COSA = {k: re.compile(rf"\b(?:{v})\b") for k, v in _COSAS.items()}
@@ -223,7 +223,7 @@ _TEXTO = re.compile(r"\bescrib|\bredact|\bcarta\b|\bmail\b|\bcorreo\b|\bcuentos?
                     r"\bletra de\b|\bcancion\b|\beslogan|\bslogan|\bmensaje (?:para|de)\b|\btraduc|\bcorregi|\bbrindis\b|\bdescripcion (?:para|de)\b|"
                     r"\bcopy\b|\btexto\b")
 _DATOS = re.compile(r"\bgrafic|\bcompara|\bpros y contras|\bmapa (?:conceptual|mental)|\blinea (?:de|del) tiempo|\bcuadro comparativo|\btabla\b")
-_CODIGO = re.compile(r"\bcodigo (?!postal|genetico|civil|penal|de barras|qr|morse|de vestimenta|de descuento)|\bscript\b|\bpython\b|\bjavascript\b|\bsql\b|"
+_CODIGO = re.compile(r"\bcodigo\b(?! (?:postal|genetico|civil|penal|de barras|qr|morse|de vestimenta|de descuento|de area|de convivencia|abierto))|\bscript\b|\bpython\b|\bjavascript\b|\bsql\b|"
                      r"\bformula de excel|\bmacro\b|\bregex\b|\btypescript\b|\bjava\b|\bc\+\+|\bphp\b|\btraceback\b|\bsyntaxerror\b")
 _SALUDO = re.compile(r"^\W*(?:hola+|buen(?:as|os)?(?: dias?| tardes| noches)?|gracias+|muchas gracias|genial|buenisimo|dale|ok|okey|perfecto|chau|que tal|"
                      r"como (?:estas|andas)|jaja\w*)\b.{0,25}$")
