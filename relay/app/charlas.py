@@ -122,7 +122,9 @@ def responder(u, d, impresora=None, al_agendar=lambda: None):
 
 def _fuentes(u, d, mensajes):
     """Si el pedido necesita internet, primero se busca. Es un generador para poder ir contando qué hace."""
-    pedido, modo, clave = mensajes[-1]["texto"], _texto(d.get("modo"), 20), (u["id"], time.strftime("%Y-%m-%d"))
+    modo, zona, clave = _texto(d.get("modo"), 20), _texto(d.get("zona"), 60), (u["id"], time.strftime("%Y-%m-%d"))
+    antes = [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"]
+    pedido = buscador.completo(mensajes[-1]["texto"], antes, modo)
     if modo != "internet" and not buscador.hace_falta(pedido):
         return [], ""
     for k in [k for k in _buscaron if k[1] != clave[1]]:
@@ -132,4 +134,4 @@ def _fuentes(u, d, mensajes):
             raise mente.ErrorMente(f"Ya usaste tus {BUSQUEDAS} búsquedas de hoy desde el celular. En la compu podés seguir buscando.")
         return [], "Para esto haría falta buscar en internet y hoy ya no quedan búsquedas en el celular: decilo en una frase y ayudá con lo que sepas."
     _buscaron[clave] = _buscaron.get(clave, 0) + 1
-    return (yield from buscador.para(pedido, modo))
+    return (yield from buscador.para(pedido, modo, (), zona or "UTC", datetime.now(tareas.zona(zona))))

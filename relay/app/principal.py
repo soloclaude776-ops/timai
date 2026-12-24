@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.5.6"
+VERSION = "0.5.7"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -917,7 +917,7 @@ async def _tarea_con_ia(f):
     if ia.lista("IA"):
         try:
             motor = charlas.IaServidor(await run_in_threadpool(cuentas.usuario, f["usuario_id"]))
-            fuentes = await run_in_threadpool(buscador.para_tarea, pedido)
+            fuentes = await run_in_threadpool(buscador.para_tarea, pedido, f.get("zona") or "UTC", ahora)
             return {"ok": True, "avisar": True, "texto": await run_in_threadpool(mente.programada, motor, pedido, fuentes, ahora)}
         except ia.ErrorIA as e:
             return {"ok": False, "texto": str(e), "avisar": True}

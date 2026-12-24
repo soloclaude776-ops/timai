@@ -11,6 +11,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from ipaddress import ip_address
 
 from . import mcp
@@ -37,6 +38,17 @@ _VIVO = re.compile(
 _NO_VIVO = re.compile(
     r"\b(?:hac(?:e|eme|er)|crea\w*|arma\w*|disena\w*|dibuja\w*|escrib\w*|inventa\w*|traduc\w*|correg\w*|corregi\w*|recorda\w*|avisa(?:me)?|agenda\w*|anota\w*|calcula\w*|"
     r"cuento|poema|juego de|ejercicio|problema|ecuacion|formula|angulo|si (?:compro|vendo|tengo|cada)|cuanto (?:sale|vale|esta) (?:el|la) (?:resultado|raiz|suma|x|pi)|(?:18|19)\d\d)\b")
+# «¿Y Peñarol?» después de «¿cuándo juega Nacional?»: solo se entiende con la pregunta anterior.
+_SIGUE = re.compile(r"^\W*(?:ah,? |bueno,? |ok,? |dale,? )?(?:y|e) (?!(?:por ?que|para que|entonces|como (?:hago|se|lo|te)|que (?:mas|pasa si|opinas|pensas)|si|vos|tu|yo|ahora que|gracias|nada|listo|despues que|dale|bueno)\b)", re.I)
+# Lo que depende de dónde estés: el dólar, los precios, los feriados, quién gobierna.
+_DE_ACA = re.compile(r"\b(?:dolar(?:es)?|euros?|cotizacion|precios?|cuanto (?:sale|salen|cuesta|cuestan|vale|valen)|nafta|gasoil|supergas|feriados?|abren?|cierran?|atienden?|president\w+|vicepresident\w+|ministr\w+|elecciones|quiniela|paro)\b")
+_LUGAR = re.compile(
+    r"\b(?:uruguay\w*|argentin\w*|brasil\w*|chile\w*|paraguay\w*|bolivia\w*|peru\w*|colombia\w*|venez\w*|ecuador\w*|mexic\w*|espan\w*|estados unidos|eeuu|usa|china|japon\w*|"
+    r"ital\w*|franc\w*|aleman\w*|portugal\w*|inglaterra|reino unido|europ\w*|rusia|ucrania|corea|india|cuba\w*|panama|costa rica|buenos aires|montevideo|madrid|santiago|lima|bogota|mundo|blue|bitcoin|cripto\w*|"
+    r"president\w+ (?:de|del) (?!la republica)\S+)\b")
+_PAISES = {"Montevideo": "Uruguay", "Argentina": "Argentina", "Buenos_Aires": "Argentina", "Cordoba": "Argentina", "Santiago": "Chile", "Asuncion": "Paraguay", "Paraguay": "Paraguay", "La_Paz": "Bolivia", "Lima": "Perú",
+           "Bogota": "Colombia", "Caracas": "Venezuela", "Venezuela": "Venezuela", "Guayaquil": "Ecuador", "Mexico_City": "México", "Monterrey": "México", "Madrid": "España", "Pacific SA": "Chile", "(Mexico)": "México"}
+_MESES = "enero febrero marzo abril mayo junio julio agosto setiembre octubre noviembre diciembre".split()
 _TAREA = re.compile(r"\b(noticias?|novedades|titulares|precios?|cotizacion|dolar|resultados?|partidos?|estrenos?|eventos?|que paso)\b")
 _DE_OTRO = re.compile(r"\b(en|abr\w+) (google|youtube|makerworld|maps)\b", re.I)
 
@@ -69,6 +81,52 @@ def hace_falta(pedido):
     return bool(_PIDE.search(_llano(p)) or vivo or enlace(p))
 
 
+def pais(zona=""):
+    """El país según la zona horaria («America/Montevideo»). Sin zona, la de esta PC. Si no se sabe, nada."""
+    if not zona:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation") as k:
+                zona = str(winreg.QueryValueEx(k, "TimeZoneKeyName")[0])
+        except (ImportError, OSError):
+            return ""
+    return next((p for clave, p in _PAISES.items() if clave in zona), "")
+
+
+def _capaz_seguido(pedido):
+    return len(pedido) <= 60 and _SIGUE.search(_llano(pedido)) and not _NO_VIVO.search(_llano(pedido))
+
+
+def completo(pedido, antes=(), modo=""):
+    """La pregunta con lo que le falta. `antes`: lo que la persona escribió antes en la charla, de lo más viejo a lo más nuevo."""
+    p = (pedido or "").strip()
+    if not _capaz_seguido(p):
+        return p
+    previa = next((a for a in reversed([str(x or "").strip() for x in antes][-6:]) if not _capaz_seguido(a)), "")
+    if not previa or len(previa) > 200 or not (hace_falta(previa) or modo == "internet") or enlace(previa):
+        return p
+    nuevo = p[_SIGUE.search(_llano(p)).end():].strip(" ¿?.,")
+    m = _VIVO.search(_llano(previa))
+    # Un nombre propio reemplaza al anterior («cuándo juega» + «Peñarol»); lo demás se suma («…el dólar» + «mañana»).
+    if m and re.match(r"(?:(?:el|la|los|las|en|de) )?[A-ZÁÉÍÓÚÑ]", nuevo) and re.search(r"\bjuegan?$", m.group(0)):
+        return previa[:m.end()].strip(" ¿") + " " + nuevo
+    return previa.rstrip(" ?.!") + ", " + nuevo
+
+
+def ubicar(consulta, zona="", ahora=None):
+    """Le agrega el país (y el día, si cambia a diario) a lo que depende de dónde estés: sin eso «el dólar» trae el de otro país."""
+    t, ahora = _llano(consulta), ahora or datetime.now()
+    if not _DE_ACA.search(t):
+        return consulta
+    if not _LUGAR.search(t) and (p := pais(zona)):
+        consulta += f" en {p}"
+    if re.search(r"\b(?:dolar(?:es)?|euros?|cotizacion|quiniela)\b", t) and not re.search(r"\d{4}|\bayer\b|\bcuanto (?:sale|cuesta|vale)\b", t):
+        consulta += f" {ahora.day} de {_MESES[ahora.month - 1]} de {ahora.year}"
+    elif re.search(r"\bferiados?\b", t) and not re.search(r"\d{4}", t):
+        consulta += f" {_MESES[ahora.month - 1]} {ahora.year}"
+    return consulta
+
+
 def limpiar(pedido):
     """Lo que sale de acá: hasta 200 letras, sin emails, teléfonos ni documentos."""
     p = ENLACE.sub(" ", pedido or "")
@@ -87,7 +145,9 @@ def _separar(texto):
             continue
         cuerpo = re.sub(r"^(Title|URL|Published( Date)?|Author|Highlights|Text|ID|Image|Favicon):[ \t]*(?=\S.*$)?", "", re.sub(
             r"^(Title|URL|Published( Date)?|Author|ID|Image|Favicon):.*$", "", b, flags=re.M), flags=re.M)
-        salida.append({"titulo": (t.group(1) if t else u.group(1))[:120], "url": u.group(1), "texto": re.sub(r"\s+", " ", cuerpo).strip(" -")[:4000]})
+        cuando = re.search(r"^Published(?: Date)?: (\d{4}-\d\d-\d\d)", b, re.M)   # para que la IA no tome por actual algo viejo
+        salida.append({"titulo": (t.group(1) if t else u.group(1))[:120], "url": u.group(1),
+                       "texto": (f"(Publicado el {cuando.group(1)}.) " if cuando else "") + re.sub(r"\s+", " ", cuerpo).strip(" -")[:4000]})
     return salida
 
 
@@ -137,7 +197,7 @@ def leer(url):
     return r
 
 
-def buscar(pedido):
+def buscar(pedido, zona="", ahora=None):
     """Las fuentes para contestar este pedido. Si pegaron un enlace, lee esa página."""
     u = enlace(pedido)
     if u:
@@ -145,6 +205,7 @@ def buscar(pedido):
     consulta = limpiar(pedido)
     if len(consulta) < 3:
         raise ErrorMente("Contame qué querés que busque.")
+    consulta = ubicar(consulta, zona, ahora)
 
     def hacer():
         try:
@@ -164,23 +225,24 @@ def buscar(pedido):
     return r
 
 
-def para(pedido, modo=""):
+def para(pedido, modo="", antes=(), zona="", ahora=None):
     """Lo que hace falta traer para contestar. Es un generador para poder ir contando qué hace; devuelve (fuentes, aviso para la IA)."""
+    pedido = completo(pedido, antes, modo)
     if modo != "internet" and not hace_falta(pedido):
         return [], ""
     u = enlace(pedido)
     yield {"t": "estado", "texto": f"Leyendo {urllib.parse.urlsplit(u).hostname.removeprefix('www.')}…" if u else "Buscando en internet…"}
     try:
-        return buscar(pedido), ""
+        return buscar(pedido, zona, ahora), ""
     except ErrorMente as e:
         if modo == "internet":
             raise
         return [], f"Quise traer algo de internet para esto y no pude ({e}) Decilo en una frase y ayudá con lo que puedas, sin inventar."
 
 
-def para_tarea(pedido):
+def para_tarea(pedido, zona="", ahora=None):
     """Para las tareas programadas: si no se puede buscar, se hace igual."""
     try:
-        return buscar(pedido) if hace_falta(pedido) or _TAREA.search(_llano(pedido)) else []
+        return buscar(pedido, zona, ahora) if hace_falta(pedido) or _TAREA.search(_llano(pedido)) else []
     except ErrorMente:
         return []
