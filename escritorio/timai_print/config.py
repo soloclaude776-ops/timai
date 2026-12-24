@@ -25,7 +25,7 @@ RELAY_VIEJOS = {"https://timai-print.onrender.com"}
 # Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
 SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token"), ("ia", "gemini_clave"), ("ia", "otra_clave")]
 
-FORMATO = 4   # sube cuando hay que acomodar configuraciones viejas (ver Config.__init__)
+FORMATO = 5   # sube cuando hay que acomodar configuraciones viejas (ver Config.__init__)
 
 POR_DEFECTO = {
     "formato": FORMATO,
@@ -60,8 +60,8 @@ POR_DEFECTO = {
         "otra_modelo": "",
     },
     "voz": {
-        # "navegador": reconocimiento de voz de Edge (gratis, sin clave). "groq": Whisper de Groq.
-        "motor": "navegador",
+        # "auto": la de Timai si hay cuenta, y si no la de Edge. "navegador": siempre la de Edge. "groq": Whisper con tu clave.
+        "motor": "auto",
         "responder_hablando": True,
         "palabra_clave": "timai",
         "nombre": "",        # la voz elegida (vacío = la mejor que haya en español)
@@ -162,6 +162,8 @@ class Config:
                 _mezclar(self.datos, {**leido, "formato": FORMATO})
                 if viejo < 4 and self.datos["cerebro"].get("tipo") in ("timai", "comandos"):
                     self.datos["cerebro"]["tipo"] = "auto"   # el modelo propio pasó al Laboratorio
+                if viejo < 5 and self.datos["voz"].get("motor") == "navegador":
+                    self.datos["voz"]["motor"] = "auto"      # la 0.5.2 trae una que entiende mucho mejor
             except OSError:
                 pass
             except (ValueError, AttributeError, TypeError):

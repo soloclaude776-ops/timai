@@ -228,6 +228,8 @@ class ProveedorNube(Proveedor):
         super().__init__("nube", "IA de Timai", "https://-", "", "", contexto=18000, max_tokens=6000, exige_clave=False)
         self.relay = relay
 
+    imagenes = property(lambda self: bool(self.relay.funciones().get("mira_fotos")), lambda self, v: None)
+
     def falta(self):
         if not self.relay.token:
             return "Para usar la IA de Timai iniciá sesión con tu cuenta."

@@ -1,13 +1,14 @@
 "use strict";
-// Voz de Timai: escuchar (navegador o Whisper de Groq) y hablar (las voces del sistema). La usan la PC y el celular.
+// Voz de Timai: escuchar (el servidor de Timai o el navegador) y hablar (las voces del sistema). La usan la PC y el celular.
 //
 // - Voz.escuchar()             una frase → texto
 // - Voz.hablar(texto, entero)  lee en voz alta (un resumen, o el texto entero); Voz.callar() lo corta
+// - Voz.enVivo()               habla mientras la respuesta se va escribiendo
 // - Voz.manosLibres(true)      escucha siempre y reacciona cuando decís la palabra clave («Timai…»)
 
 const Voz = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const cfg = { motor: "navegador", responder_hablando: true, palabra_clave: "timai", nombre: "", velocidad: 1.05, seguir: true };
+  const cfg = { motor: "auto", servidor: false, responder_hablando: true, palabra_clave: "timai", nombre: "", velocidad: 1.05, seguir: true };
   let hablando = false;
   let reconocedorFondo = null;
   let fondoActivo = false;
@@ -26,7 +27,8 @@ const Voz = (() => {
   }
 
   // ------------------------------------------------------------------ hablar
-  let vozElegida = null, turno = 0, diciendo = null;
+  let vozElegida = null, turno = 0, cortar = () => {};
+  const diciendo = new Set();
   const voces = () => ("speechSynthesis" in window ? speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es")) : []);
   function elegirVoz() {
     const puntaje = (v) => {
@@ -65,35 +67,99 @@ const Voz = (() => {
     t = lineas.length > 6 ? `${juntas(lineas.slice(0, 6))} Y ${lineas.length - 6} más.` : juntas(lineas);
     return t.length > 400 ? t.slice(0, 400) + "…" : t;
   }
-  // De a frases: las voces de internet se cortan solas con textos largos.
-  function enFrases(t) {
+  // En trozos largos que terminan en un punto: entre trozo y trozo la voz hace un hueco, así que cuantos menos, mejor.
+  // El primero es corto para empezar a hablar enseguida.
+  function enTrozos(t, primero = true) {
     const r = [];
     for (const f of t.match(/[^.!?…]+[.!?…]*\s*|\S+/g) || []) {
-      if (r.length && r[r.length - 1].length + f.length < 200) r[r.length - 1] += f;
-      else r.push(...(f.length > 240 ? f.match(/.{1,220}(\s|$)|\S{220,}/g) : [f]));
+      const tope = primero && r.length < 2 ? 140 : 420;
+      if (r.length && r[r.length - 1].length + f.length <= tope) r[r.length - 1] += f;
+      else r.push(...(f.length > 440 ? f.match(/.{1,400}(\s|$)|\S{400,}/g) : [f]));
     }
-    return r;
+    return r.filter((x) => /[\p{L}\p{N}]/u.test(x));
   }
   const quieto = () => { hablando = false; alEstado(fondoActivo ? "esperando" : "apagado"); };
-  async function hablar(texto, entero = false) {
-    if (!("speechSynthesis" in window) || !texto) return;
-    const mio = ++turno;
+
+  // La cola: siempre hay un trozo sonando y el siguiente ya pedido, así no se queda esperando a internet en el medio.
+  function cola() {
+    const mio = ++turno, faltan = [];
+    let sonando = 0, cerrada = false, avisar;
+    const fin = new Promise((ok) => (avisar = ok));
     speechSynthesis.cancel();
     hablando = true; alEstado("hablando");
-    for (const frase of enFrases(paraVoz(texto, entero))) {
-      await new Promise((ok) => {
-        const u = diciendo = new SpeechSynthesisUtterance(frase);
+    const vivo = () => mio === turno;
+    function empujar() {
+      while (vivo() && sonando < 2 && faltan.length) {
+        const frase = faltan.shift(), u = new SpeechSynthesisUtterance(frase);
+        diciendo.add(u);   // sin esto el navegador a veces lo olvida y nunca avisa que terminó
         if (vozElegida) { u.voice = vozElegida; u.lang = vozElegida.lang; } else u.lang = "es-AR";
         u.rate = Number(cfg.velocidad) || 1.05;
-        u.onend = u.onerror = ok;
+        let reloj = 0;
+        const listo = () => { if (!diciendo.delete(u)) return; clearTimeout(reloj); sonando--; empujar(); };
+        const vigilar = (ms) => { clearTimeout(reloj); reloj = setTimeout(() => { if (vivo() && diciendo.has(u)) { speechSynthesis.cancel(); listo(); } }, ms); };
+        u.onstart = () => vigilar(5000 + frase.length * 130 / u.rate);
+        u.onend = u.onerror = listo;
+        sonando++;
+        if (sonando === 1) vigilar(12000 + frase.length * 130);   // si la voz se cuelga, sigue con lo que queda
         speechSynthesis.speak(u);
-      });
-      if (mio !== turno) return;   // lo callaron, o empezó a decir otra cosa
+      }
+      if (!vivo()) avisar(false);
+      else if (cerrada && !sonando && !faltan.length) avisar(true);
     }
-    quieto();
-    await new Promise((ok) => setTimeout(ok, 250));
+    cortar = () => avisar(false);
+    return {
+      vivo,
+      decir(t) { faltan.push(...t); empujar(); },
+      async cerrar() {
+        cerrada = true; empujar();
+        if (await fin && vivo()) { quieto(); await new Promise((ok) => setTimeout(ok, 250)); }
+      },
+    };
   }
-  function callar() { turno++; if ("speechSynthesis" in window) speechSynthesis.cancel(); quieto(); }
+  async function hablar(texto, entero = false) {
+    if (!("speechSynthesis" in window) || !texto) return;
+    const c = cola();
+    c.decir(enTrozos(paraVoz(texto, entero)));
+    await c.cerrar();
+  }
+  // Habla mientras la respuesta se va escribiendo. `sigue` recibe todo lo escrito hasta ahora; `fin`, el texto terminado.
+  function enVivo(tope = 600) {
+    let hasta = 0, dichas = 0, c = null, basta = false;
+    const decir = (t) => {
+      const limpio = paraVoz(t, true);
+      if (!/[\p{L}\p{N}]/u.test(limpio)) return;
+      c = c || cola();
+      if (!c.vivo()) { basta = true; return; }
+      c.decir(enTrozos(limpio, !dichas));
+      dichas += limpio.length;
+      if (dichas > tope) { basta = true; c.decir(["El resto te lo dejé escrito."]); }
+    };
+    // Hasta dónde se puede leer sin cortar una frase, un bloque de código ni una marca «[accion:…]».
+    function corte(t) {
+      let limite = t.length;
+      const vallas = [...t.matchAll(/^```/gm)];
+      if (vallas.length % 2) limite = vallas.at(-1).index;
+      const marca = t.lastIndexOf("[", limite);
+      if (marca > t.lastIndexOf("]", limite) && limite - marca < 420) limite = marca;
+      const trozo = t.slice(0, limite), m = [...trozo.matchAll(/[.!?…:](?=\s)|\n/g)].at(-1);
+      return m ? m.index + 1 : 0;
+    }
+    return {
+      sigue(t) {
+        if (basta || !("speechSynthesis" in window)) return;
+        const h = hasta + corte(t.slice(hasta));
+        if (h - hasta < (dichas ? 120 : 25)) return;
+        const parte = t.slice(hasta, h);
+        hasta = h; decir(parte);
+      },
+      get empezo() { return !!c; },
+      async fin(t) {
+        if (!basta && t.length > hasta) decir(t.slice(hasta));
+        if (c) await c.cerrar();
+      },
+    };
+  }
+  function callar() { turno++; cortar(); if ("speechSynthesis" in window) speechSynthesis.cancel(); diciendo.clear(); quieto(); }
   // El iPhone solo deja hablar si la primera vez fue adentro de un toque: esto lo habilita sin que se oiga nada.
   function activarHabla() {
     if (!("speechSynthesis" in window)) return;
@@ -117,44 +183,51 @@ const Voz = (() => {
     });
   }
 
-  async function escucharGroq(segundosMax = 9) {
+  // Graba hasta que dejás de hablar y lo pasa a texto en el servidor.
+  async function escucharServidor(segundosMax = 25) {
     const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    const ctx = new AudioContext();
-    const fuente = ctx.createMediaStreamSource(flujo);
-    const analizador = ctx.createAnalyser();
-    analizador.fftSize = 1024;
-    fuente.connect(analizador);
-    const datos = new Uint8Array(analizador.fftSize);
-    const grabador = new MediaRecorder(flujo, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "" });
+    let ctx, grabador, hubVoz = false;
     const trozos = [];
-    grabador.ondataavailable = (e) => e.data.size && trozos.push(e.data);
-    const terminado = new Promise((ok) => (grabador.onstop = ok));
-    grabador.start(250);
-    const inicio = performance.now();
-    let hubVoz = false, ultimoSonido = performance.now();
-    await new Promise((ok) => {
-      const mirar = () => {
-        analizador.getByteTimeDomainData(datos);
-        let suma = 0;
-        for (const v of datos) suma += (v - 128) ** 2;
-        const rms = Math.sqrt(suma / datos.length);
-        const ahora = performance.now();
-        if (rms > 6) { hubVoz = true; ultimoSonido = ahora; }
-        const silencio = ahora - ultimoSonido;
-        if ((hubVoz && silencio > 1200) || (!hubVoz && ahora - inicio > 5000) || ahora - inicio > segundosMax * 1000) return ok();
-        requestAnimationFrame(mirar);
-      };
-      mirar();
-    });
-    grabador.stop();
-    await terminado;
-    flujo.getTracks().forEach((t) => t.stop());
-    ctx.close();
+    try {
+      ctx = new AudioContext();
+      const analizador = ctx.createAnalyser();
+      analizador.fftSize = 1024;
+      ctx.createMediaStreamSource(flujo).connect(analizador);
+      const datos = new Uint8Array(analizador.fftSize), tipo = ["audio/webm;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+      grabador = new MediaRecorder(flujo, tipo ? { mimeType: tipo, audioBitsPerSecond: 32000 } : {});
+      grabador.ondataavailable = (e) => e.data.size && trozos.push(e.data);
+      const terminado = new Promise((ok) => (grabador.onstop = ok));
+      grabador.start(250);
+      const inicio = performance.now();
+      let ruido = 3, ultimoSonido = inicio, seguidos = 0;
+      await new Promise((ok) => {
+        // Con setInterval y no con cada dibujo: si la ventana está tapada, tiene que seguir escuchando.
+        const reloj = setInterval(() => {
+          analizador.getByteTimeDomainData(datos);
+          let suma = 0;
+          for (const v of datos) suma += (v - 128) ** 2;
+          const rms = Math.sqrt(suma / datos.length), ahora = performance.now();
+          // Se acomoda al ruido de cada lugar: un ventilador no cuenta como voz.
+          const fuerte = rms > Math.max(2.2, ruido * 2.2);
+          if (!fuerte) ruido += (Math.min(rms, 8) - ruido) * 0.08;
+          seguidos = fuerte ? seguidos + 1 : 0;
+          if (seguidos >= 3) hubVoz = true;
+          if (fuerte) ultimoSonido = ahora;
+          const silencio = ahora - ultimoSonido;
+          if ((hubVoz && silencio > 1100) || (!hubVoz && ahora - inicio > 6000) || ahora - inicio > segundosMax * 1000) { clearInterval(reloj); ok(); }
+        }, 40);
+      });
+      grabador.stop();
+      await terminado;
+    } finally {
+      flujo.getTracks().forEach((t) => t.stop());
+      ctx?.close();
+    }
     if (!hubVoz) return "";
+    alEstado("pensando");
     const audio = new Blob(trozos, { type: grabador.mimeType || "audio/webm" });
-    const r = await fetch("/api/voz/transcribir", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.error || "No pude transcribir.");
+    const j = await api("/api/voz/transcribir", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
+    if (j.ok === false) throw new Error(j.error || "No pude entender el audio.");
     return j.texto;
   }
 
@@ -162,7 +235,14 @@ const Voz = (() => {
     pausarFondo();
     alEstado("escuchando");
     try {
-      return cfg.motor === "groq" ? await escucharGroq() : await escucharNavegador();
+      const conServidor = cfg.motor === "groq" || (cfg.motor !== "navegador" && cfg.servidor && navigator.mediaDevices && window.MediaRecorder);
+      if (!conServidor) return await escucharNavegador(15);
+      try { return await escucharServidor(); } catch (e) {
+        if (e.name === "NotAllowedError" || e.name === "NotFoundError") throw new Error(errorVoz(e.name === "NotFoundError" ? "audio-capture" : "not-allowed"));
+        if (!SR || cfg.motor === "groq") throw e;
+        cfg.servidor = false; setTimeout(() => (cfg.servidor = true), 120000);   // por un rato, con la del navegador
+        throw new Error("No te pude escuchar bien. Decímelo de nuevo.");
+      }
     } finally {
       alEstado(fondoActivo ? "esperando" : "apagado");
       reanudarFondo();
@@ -233,7 +313,7 @@ const Voz = (() => {
     get hablando() { return hablando; },
     get voces() { return voces(); },
     disponible: !!SR || !!navigator.mediaDevices,
-    hablar, callar, activarHabla, escuchar, manosLibres,
+    hablar, enVivo, callar, activarHabla, escuchar, manosLibres,
     alOrden(fn) { alOrden = fn; },
     alEstado(fn) { alEstado = fn; },
     alError(fn) { alError = fn; },

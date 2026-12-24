@@ -26,6 +26,7 @@ API = "https://api.cloudflare.com/client/v4"
 DIBUJANTES = ["@cf/black-forest-labs/flux-2-klein-4b", "@cf/black-forest-labs/flux-1-schnell"]   # unas 85 imágenes por día entre todos
 CHATS = ["@cf/openai/gpt-oss-120b", "@cf/openai/gpt-oss-20b"]
 MIRONES = ["@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-4-scout-17b-16e-instruct"]   # los que entienden fotos
+OIDO = "@cf/openai/whisper-large-v3-turbo"
 MEDIDAS = {"cuadrada": (1024, 1024), "vertical": (832, 1216), "horizontal": (1216, 832)}
 FOTOS_DIARIAS = 30        # charlas con fotos por día entre todos, por lo mismo
 CHAT_DIARIO = 25          # respuestas de respaldo por día, para que no se coman las imágenes
@@ -208,6 +209,18 @@ def chat(mensajes, max_tokens, calor, esfuerzo, transmitir, chico=False, formato
         except (_Tope, OSError):
             break
     return None
+
+
+# ---------------------------------------------------------------- entender la voz
+def oir(audio):
+    """Lo que se dice en un audio corto. El audio no se guarda."""
+    if not listo() or _frio > time.time():
+        raise ErrorEstudio("No pude entender el audio ahora.")
+    try:
+        with _abrir("run/" + OIDO, json.dumps({"audio": base64.b64encode(audio).decode(), "language": "es"}).encode(), espera=25) as r:
+            return str((json.loads(r.read()).get("result") or {}).get("text") or "").strip()
+    except (_Tope, OSError, ValueError, AttributeError):
+        raise ErrorEstudio("No pude entender el audio ahora.")
 
 
 # ---------------------------------------------------------------- mirar fotos

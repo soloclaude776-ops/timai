@@ -94,11 +94,14 @@ def _motor():
 def lista(clase):
     if clase == "IA":
         return _motor() is not None
+    if clase == "VOZ":
+        motor = _motor()
+        return bool(motor and motor[3]) or estudio.listo()
     return estudio.listo()
 
 
 def funciones(u=None):
-    return {"tareas": True, "ia_nube": lista("IA"), "imagenes": lista("IMG"), "mira_fotos": lista("IMG"), "admin": bool(u and u.get("es_admin")), "buscar": True,
+    return {"tareas": True, "ia_nube": lista("IA"), "imagenes": lista("IMG"), "mira_fotos": lista("IMG"), "voz": lista("VOZ"), "admin": bool(u and u.get("es_admin")), "buscar": True,
             "conectores_apagados": [x for x in (db.ajuste("conectores_apagados") or "").split(",") if x]}   # para frenar uno sin sacar una versión nueva
 
 
@@ -317,13 +320,29 @@ def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
         "Probá en un minuto." if minutos <= 1 else f"Vuelve en unos {minutos} minutos." if minutos < 90 else "Se va renovando durante el día."))
 
 
+FOTO = re.compile(r"data:image/(png|jpeg|webp|gif);base64,")
+
+
 def leer_mensajes(lista_, tope=22000):
-    """Solo texto, roles conocidos y un largo máximo."""
-    salida, usado = [], 0
+    """Texto y hasta 3 fotos, roles conocidos y un largo máximo."""
+    salida, usado, fotos = [], 0, 0
     for m in (lista_ if isinstance(lista_, list) else [])[-40:]:
         if isinstance(m, dict) and m.get("role") in ("system", "user", "assistant") and isinstance(m.get("content"), str):
             salida.append({"role": m["role"], "content": m["content"]})
             usado += len(m["content"])
+        elif isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), list):   # con fotos (Timai Desktop 0.5.2)
+            partes = []
+            for p in m["content"][:12]:
+                p = p if isinstance(p, dict) else {}
+                url = (p.get("image_url") if isinstance(p.get("image_url"), dict) else {}).get("url")
+                if p.get("type") == "text" and isinstance(p.get("text"), str):
+                    partes.append({"type": "text", "text": p["text"]})
+                    usado += len(p["text"])
+                elif p.get("type") == "image_url" and isinstance(url, str) and FOTO.match(url[:40]) and len(url) <= 4_000_000 and fotos < 3:
+                    partes.append({"type": "image_url", "image_url": {"url": url}})
+                    fotos += 1
+            if partes:
+                salida.append({"role": "user", "content": partes})
     if not salida or usado > tope:
         raise ErrorIA("El mensaje es muy largo para la IA de Timai." if salida else "Falta el mensaje.")
     return salida
@@ -410,6 +429,42 @@ def completar(mensajes, max_tokens=1200, u=None, tarea="programada", formato=Non
 
 # ---------------------------------------------------------------- imágenes
 FOTOS_POR_CUENTA = 6   # charlas con fotos por día
+VOCES_POR_CUENTA = 200    # audios por día
+_uso_voz = {}     # (cuenta, día) -> audios
+# Lo que el reconocedor inventa cuando el audio no dice nada.
+FANTASMAS = re.compile(r"^\W*(subt[ií]tulos? (realizados? )?por.*|gracias por ver.*|suscr[ií]bete.*|amara\.org.*|¡?gracias!?|m[uú]sica)?\W*$", re.I)
+PISTA = "Timai, haceme una página, un juego, un logo. Cambiale el color. Abrí, buscá, contame. Bo, dale, ta. Impresora 3D, pausá, seguí, ¿cómo va?"
+
+
+def oir(u, audio, mime):
+    """Voz → texto. Primero con el servicio de siempre; si llegó a su tope, con el segundo."""
+    clave_uso = (u["id"], _hoy())
+    for k in [k for k in _uso_voz if k[1] != clave_uso[1]]:
+        _uso_voz.pop(k, None)
+    if _uso_voz.get(clave_uso, 0) >= VOCES_POR_CUENTA and not u["es_admin"]:
+        raise ErrorIA("Por hoy ya escuché mucho. Escribime, o mañana seguimos hablando.")
+    _uso_voz[clave_uso] = _uso_voz.get(clave_uso, 0) + 1
+    motor, texto = _motor(), None
+    if motor and motor[3]:
+        ext = {"audio/ogg": "ogg", "audio/wav": "wav", "audio/mp4": "m4a", "audio/mpeg": "mp3"}.get((mime or "").split(";")[0].strip(), "webm")
+        b = "timai" + os.urandom(12).hex()
+        campos = {"model": "whisper-large-v3-turbo", "language": "es", "response_format": "json", "temperature": "0", "prompt": PISTA}
+        cuerpo = "".join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in campos.items()).encode()
+        cuerpo += f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="voz.{ext}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + audio + f"\r\n--{b}--\r\n".encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(motor[0] + "/audio/transcriptions", data=cuerpo, headers={
+                    "Authorization": f"Bearer {motor[1]}", "User-Agent": "Timai", "Content-Type": f"multipart/form-data; boundary={b}"}), timeout=20) as r:
+                texto = str(json.loads(r.read()).get("text") or "").strip()
+        except (OSError, ValueError) as e:
+            log.warning("La voz no salió con la primera: %s", getattr(e, "code", type(e).__name__))
+    if texto is None:
+        try:
+            texto = estudio.oir(audio)
+        except estudio.ErrorEstudio as e:
+            raise ErrorIA(str(e))
+    return "" if FANTASMAS.match(texto) else texto
+
+
 _uso_fotos = {}   # (cuenta, día) -> charlas con fotos
 
 

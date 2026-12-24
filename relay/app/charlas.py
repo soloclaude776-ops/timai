@@ -4,14 +4,12 @@ Cómo se le habla a la IA (y cómo se lee lo que contesta) está en mente.py, qu
 """
 
 import logging
-import re
 import time
 
 from . import buscador, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
-_FOTO = re.compile(r"data:image/(png|jpeg|webp|gif);base64,")
 BUSQUEDAS = 5   # por cuenta y por día: el buscador es gratis y lo comparten todos
 _buscaron = {}  # (cuenta, día) -> cuántas
 
@@ -57,7 +55,7 @@ def _historia(lista):
                 t = _texto(a["texto"], min(120_000, libre))
                 libre -= len(t)
                 adjuntos.append({"nombre": _texto(a.get("nombre"), 120), "texto": t})
-            elif isinstance(a, dict) and fotos and _FOTO.match(str(a.get("imagen") or "")[:40]) and len(a["imagen"]) <= 4_000_000:
+            elif isinstance(a, dict) and fotos and ia.FOTO.match(str(a.get("imagen") or "")[:40]) and len(a["imagen"]) <= 4_000_000:
                 fotos -= 1
                 adjuntos.append({"nombre": _texto(a.get("nombre"), 120), "imagen": a["imagen"]})
         salida.append({"rol": m["rol"], "texto": texto, "extra": {**({"adjuntos": adjuntos} if adjuntos else {}), **({"arte": extra["arte"][:40]} if isinstance(extra.get("arte"), str) else {})}})

@@ -956,7 +956,7 @@ async def ia_chat(req: Request):
     _exigir_pago(u)
     if not await run_in_threadpool(ia.lista, "IA"):
         raise HTTPException(503, "La IA de Timai todavía no está conectada.")
-    d = await _json(req)
+    d = await _json(req, 12_500_000)   # con lugar para fotos
     trozos = await run_in_threadpool(ia.charlar, u, ia.leer_mensajes(d.get("mensajes")), d.get("max_tokens"), bool(d.get("pensar")), str(d.get("tarea") or "")[:20])
     if d.get("formato") == 2:
         return StreamingResponse((json.dumps(t, ensure_ascii=False) + "\n" for t in trozos), media_type="application/x-ndjson",
@@ -983,6 +983,25 @@ async def ia_charla(req: Request):
     d = await _json(req, 12_000_000)
     return StreamingResponse((json.dumps(x, ensure_ascii=False) + "\n" for x in charlas.responder(u, d, _impresora_de(u["id"]))),
                              media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
+
+
+_oyendo = asyncio.Semaphore(6)
+
+
+@app.post("/api/voz/transcribir")
+async def voz_transcribir(req: Request):
+    """Lo que dijiste → texto. El audio no se guarda."""
+    u = await run_in_threadpool(_dueno, req)
+    await run_in_threadpool(_exigir_pago, u)
+    audio = bytearray()
+    async for trozo in req.stream():
+        audio += trozo
+        if len(audio) > 3_000_000:
+            raise HTTPException(413, "Es un audio muy largo. Probá con una frase más corta.")
+    if len(audio) < 800:
+        return {"ok": True, "texto": ""}
+    async with _oyendo:
+        return {"ok": True, "texto": await run_in_threadpool(ia.oir, u, bytes(audio), req.headers.get("content-type") or "")}
 
 
 _leyendo = asyncio.Semaphore(2)

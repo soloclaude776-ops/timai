@@ -64,7 +64,7 @@ const AJUSTES = {
   },
 
   voz(c) {
-    const v = app.config.voz, motor = el("select", {}, [["navegador", "La de Windows (gratis, sin clave)"], ["groq", "Whisper de Groq (entiende mejor, usa tu clave)"]].map(([x, t]) => el("option", { value: x, textContent: t, selected: x === (v.motor || "navegador") }))), palabra = el("input", { value: v.palabra_clave || "timai" });
+    const v = app.config.voz, motor = el("select", {}, [["auto", "La de Timai (recomendada)"], ["navegador", "La del navegador"], ["groq", "Groq, con tu propia clave"]].map(([x, t]) => el("option", { value: x, textContent: t, selected: x === (v.motor || "auto") }))), palabra = el("input", { value: v.palabra_clave || "timai" });
     c.replaceChildren(formAjuste(() => guardarConfig({ voz: { motor: motor.value, palabra_clave: palabra.value.trim() || "timai" } }), campoAjuste("Cómo te escucha", motor), campoAjuste("Palabra para llamarlo", palabra, "Con manos libres prendido, decí esta palabra y después la orden.")),
       el("section", { className: "tarjeta" }, llave("Contestar hablando", v.responder_hablando ?? true, (x) => guardarConfig({ voz: { responder_hablando: x } }, ""), "Solo cuando le hablaste vos."), boton("Escuchar una prueba", () => Voz.hablar("Hola, soy Timai. Así sueno."), { ico: "parlante", clase: "btn chico" })));
   },

@@ -244,6 +244,7 @@ function desdeAviso() {
 // ------------------------------------------------------------------ arranque
 async function leerFunciones() {
   app.funciones = await api("/api/funciones");
+  Voz.config({ servidor: !!app.funciones.voz });
   app.ia = { lista: !!app.funciones.ia_nube, nombre: "IA de Timai", imagenes: !!app.funciones.mira_fotos, admin: !!app.funciones.admin, nube: true };
   repartir("funciones");
 }

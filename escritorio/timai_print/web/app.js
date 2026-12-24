@@ -128,7 +128,7 @@ addEventListener("drop", (e) => {
 function tomarFoto(d) {
   Object.assign(app, { version: d.version, config: d.config, plugins: d.plugins, estado: d.estado, hayImpresora: d.hay_impresora, ia: d.ia, funciones: d.funciones, recordatorios: d.recordatorios, conectores: d.conectores });
   if (d.roto && !app.roto) { app.roto = true; aviso(`Un archivo de Timai estaba dañado. Empecé uno nuevo y guardé el viejo como «${d.roto}», por si hay que rescatar algo.`, "alerta"); }
-  Voz.config(d.config.voz);
+  Voz.config({ ...d.config.voz, servidor: !!d.funciones?.voz });
 }
 function repartir(tipo, datos) { try { vistaActual?.alEvento?.(tipo, datos); } catch (e) { console.error(e); } }
 let primeraVez = true;
@@ -145,7 +145,7 @@ function conectarWS() {
     else if (tipo === "pregunta_retiro") { pintarRetiro(datos); preguntarRetiroPorVoz(datos); }
     else if (tipo === "cuenta") pintarCuenta(datos);
     else if (tipo === "recordatorios") app.recordatorios = datos;
-    else if (tipo === "funciones") app.funciones = datos;
+    else if (tipo === "funciones") { app.funciones = datos; Voz.config({ servidor: !!datos.voz }); }
     else if (tipo === "conectores" && datos.usables) app.conectores = datos.usables;
     else if (tipo === "tarea") { if (app.vista !== "tareas") mirarTareas(); }
     else if (tipo === "aviso") { aviso(datos.texto, datos.nivel, true); hablarAviso(datos.texto, datos.nivel); }
@@ -230,7 +230,7 @@ async function pedirPorVoz(texto) {
   await new Promise((ok) => setTimeout(ok, 50));
   const h = vistaActual.hilo, x = await h.enviar(texto, { voz: true });
   if (!x?.confirmar) return;
-  await Voz.hablar(x.texto);
+  await Voz.hablar(x.texto.split("\n\n").pop());
   const t = await Voz.escuchar().catch(() => ""), fila = $$(".msj .fila", h.lista).find((f) => f.responder && !$("button", f).disabled);
   if (fila && (Voz.esSi(t) || Voz.esNo(t))) await fila.responder(Voz.esSi(t));
 }

@@ -23,6 +23,7 @@ from .impresora.bambu import ImpresoraBambu
 from .impresora.camara import CamaraBambu
 from .mente import ErrorMente, programada, resumen_impresora
 from .plugins import GestorPlugins
+from .relay_cliente import ErrorRelay
 from .retiro import Retiro
 from .taller import Taller
 from .vestidor import Vestidor
@@ -146,7 +147,14 @@ class Nucleo:
 
     def transcribir(self, audio, mime):
         g = self.config.get("groq")
-        return groq.transcribir(audio, mime, g.get("clave", ""), g.get("modelo_voz") or "whisper-large-v3-turbo")
+        if g.get("clave") and self.config.get("voz").get("motor") == "groq" or not self.relay.funciones().get("voz"):
+            return groq.transcribir(audio, mime, g.get("clave", ""), g.get("modelo_voz") or "whisper-large-v3-turbo")
+        try:   # la incluida con la cuenta
+            return self.relay.transcribir(audio, mime)
+        except ErrorRelay as e:
+            if g.get("clave"):
+                return groq.transcribir(audio, mime, g["clave"], g.get("modelo_voz") or "whisper-large-v3-turbo")
+            raise groq.ErrorGroq(str(e))
 
     def aplicar_plugins(self):
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))

@@ -38,7 +38,7 @@ class Flujo {
   }
   llegar(x) {
     if (x.t === "inicio") { this.cid = x.charla.id; this.charla = x.charla; this.mensaje = x.mensaje; this.hermanos = x.hermanos; if (x.texto) this.texto = x.texto; enCurso.set(this.cid, this); }
-    else if (x.t === "texto") this.texto += x.v;
+    else if (x.t === "texto") { this.texto += x.v; this.voz?.sigue(this.texto); }
     else if (x.t === "leidos") this.leidos = x.archivos;
     else if (x.t === "fin" || x.t === "error") this.final = x;
     if (this.oyente) this.oyente.llega(this, x);
@@ -270,13 +270,14 @@ class Hilo {
     this.lista.append(this.pintar(propio));
     const f = new Flujo({ charla: this.charla?.id, proyecto: this.o.proyecto, tipo: this.o.tipo, texto, adjuntos, pensar, desde, modo: modo.startsWith("c:") ? undefined : modo || undefined, conector: modo.startsWith("c:") ? modo.slice(2) : undefined, temporal: this.temporal || undefined, ...(this.o.extra?.() || {}) });
     f.propio = propio;
+    if (voz && Voz.cfg.responder_hablando) f.voz = Voz.enVivo();
     this.engancharse(f);
     this.bajar(true);
     this.o.alEmpezar?.();
     let x = await f.correr();
     for (let i = 0; i < 2 && x?.cortado && x.mensaje && ultimaPagina(x.texto)?.cerrada === false; i++) x = await this.seguir(x.mensaje);   // una página a medias no sirve: la termina sola
     this.o.alTerminar?.();
-    if (voz && x?.texto && Voz.cfg.responder_hablando && !x.confirmar) await Voz.hablar(x.datos?.makerworld ? x.texto.split("\n").pop() : x.texto);
+    if (f.voz && x?.texto && (f.voz.empezo || !x.confirmar)) await (f.voz.empezo ? f.voz.fin(x.confirmar ? "" : x.texto) : Voz.hablar(x.datos?.makerworld ? x.texto.split("\n").pop() : x.texto));
     return x;
   }
   // Un cambio hecho sin IA (tus datos, otros colores) queda como una versión más de la página.

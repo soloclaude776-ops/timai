@@ -90,20 +90,20 @@ class ClienteRelay:
                 "conectado": self.conectado, "detalle": self.detalle, "cuenta": self.cuenta}
 
     # ------------------------------------------------------------------ pedidos al servidor con la cuenta de esta PC
-    def abrir(self, ruta, cuerpo=None, metodo=None, timeout=90):
+    def abrir(self, ruta, cuerpo=None, metodo=None, timeout=90, tipo="application/json"):
         base = servidor_vigente() if self.url in ("", RELAY_OFICIAL) else self.url
-        datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        datos = cuerpo if isinstance(cuerpo, bytes) else json.dumps(cuerpo).encode() if cuerpo is not None else None
         req = urllib.request.Request(base + ruta, data=datos, method=metodo or ("POST" if datos is not None else "GET"),
                                      headers={"Authorization": f"Bearer {self.token}", "User-Agent": "TimaiPrint",
-                                              "Content-Type": "application/json"})
+                                              "Content-Type": tipo})
         return urllib.request.urlopen(req, timeout=timeout)
 
-    def pedir(self, ruta, cuerpo=None, metodo=None):
+    def pedir(self, ruta, cuerpo=None, metodo=None, tipo="application/json"):
         """Como abrir(), pero devuelve el JSON y convierte los errores en ErrorRelay."""
         if not self.token:
             raise ErrorRelay("Iniciá sesión con tu cuenta de Timai para usar esto.")
         try:
-            with self.abrir(ruta, cuerpo, metodo, 45) as r:
+            with self.abrir(ruta, cuerpo, metodo, 45, tipo) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             try:
@@ -113,6 +113,9 @@ class ClienteRelay:
             raise ErrorRelay(detalle if isinstance(detalle, str) else f"El servidor respondió {e.code}.")
         except (OSError, ValueError) as e:
             raise ErrorRelay(f"No llego al servidor de Timai ({getattr(e, 'reason', e)}). ¿Hay internet?")
+
+    def transcribir(self, audio, mime):
+        return str(self.pedir("/api/voz/transcribir", bytes(audio), tipo=(mime or "audio/webm")[:80]).get("texto") or "")
 
     def funciones(self, refrescar=False):
         """Qué partes del laboratorio ya están conectadas en el servidor. Se guarda 5 minutos y, salvo que se pida
