@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acceso, buscador, charlas, cobros, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, tareas, vestidor
+from . import acceso, buscador, charlas, cobros, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, redes, tareas, vestidor
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.5.2"
+VERSION = "0.5.3"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -104,7 +104,7 @@ CABECERAS = {
     "Strict-Transport-Security": "max-age=31536000", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer",
     # Sin script-src: la vista previa hereda esta regla y sus páginas dejarían de andar. frame-src: una página hecha por la IA no puede irse a otro sitio.
     "Content-Security-Policy": "frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"}
-CERRADA = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+CERRADA = ("default-src 'self'; img-src 'self' data: https://timaitec.com/redes/; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")   # /admin no muestra páginas ajenas
 
 
@@ -176,6 +176,7 @@ async def _inicio():
     asyncio.create_task(_tareas_diarias())
     if not os.environ.get("RENDER"):   # las tareas programadas las corre un solo servidor: el del VPS
         app.state.girando = asyncio.create_task(reloj.girar())
+        app.state.redes = asyncio.create_task(reloj_redes.girar())
     log.info("Relay listo (base: %s)", db.URL.split("@")[-1])
 
 
@@ -471,6 +472,38 @@ async def admin_cobros_cambiar(req: Request):
     except cobros.ErrorCobro as e:
         raise HTTPException(400, str(e))
     return await run_in_threadpool(cobros.estado)
+
+
+def _avisar_redes(motivo):
+    for uid in cuentas.administradores():
+        push.enviar(uid, "No salió la publicación de Instagram", motivo)
+
+
+reloj_redes = redes.Reloj(_avisar_redes)
+
+
+@app.get("/api/admin/redes")
+def admin_redes(req: Request):
+    _admin(req)
+    return redes.estado()
+
+
+@app.post("/api/admin/redes")
+async def admin_redes_cambiar(req: Request):
+    """Instagram de Timai: conectar, prender, días y hora, o publicar una ya. Nada sale si el administrador no lo prendió."""
+    await run_in_threadpool(_admin, req)
+    d = await _json(req, 3000)
+    try:
+        if d.get("ya"):
+            await reloj_redes.ahora()
+        elif d.get("clave"):
+            await run_in_threadpool(redes.conectar, d["clave"])
+        else:
+            await run_in_threadpool(redes.cambiar, d)
+    except redes.ErrorRedes as e:
+        raise HTTPException(400, str(e))
+    reloj_redes.despertar()
+    return await run_in_threadpool(redes.estado)
 
 
 @app.post("/api/cobros/pagar")

@@ -470,7 +470,7 @@ VOCES_POR_CUENTA = 200    # audios por día
 _uso_voz = {}     # (cuenta, día) -> audios
 # Lo que el reconocedor inventa cuando el audio no dice nada.
 FANTASMAS = re.compile(r"^\W*(subt[ií]tulos? (realizados? )?por.*|gracias por ver.*|suscr[ií]bete.*|amara\.org.*|¡?gracias!?|m[uú]sica)?\W*$", re.I)
-PISTA = "Timai, haceme una página, un juego, un logo. Cambiale el color. Abrí, buscá, contame. Bo, dale, ta. Impresora 3D, pausá, seguí, ¿cómo va?"
+PISTA = "Timai, agendame, recordame mañana a las 3. Haceme una página, un juego, un logo. Cambiale el color. Abrí, buscá, contame. Bo, dale, ta. Impresora 3D, pausá, seguí, ¿cómo va?"
 
 
 def oir(u, audio, mime):

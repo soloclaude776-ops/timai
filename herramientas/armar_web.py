@@ -10,7 +10,8 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.187-4-210-106.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
-V = "13"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+SITIO = "https://timaitec.com"
+V = "14"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -26,21 +27,45 @@ MODEL_VIEWER = '<script type="module" src="https://ajax.googleapis.com/ajax/libs
 
 
 
+def datos_para_buscadores(*cosas):
+    """Lo que leen Google y otros buscadores para saber qué es Timai (schema.org). Solo cosas ciertas."""
+    import json
+    return '\n  <script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@graph": list(cosas)}, ensure_ascii=False) + "</script>"
+
+
+ORGANIZACION = {"@type": "Organization", "@id": f"{SITIO}/#timai", "name": "Timai Tec", "alternateName": "Timai", "url": f"{SITIO}/", "logo": f"{SITIO}/img/conector.png",
+                "description": "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos, en español rioplatense.",
+                "foundingLocation": {"@type": "Country", "name": "Uruguay"}, "areaServed": ["UY", "AR"], "knowsLanguage": "es-UY"}
+APLICACION = {"@type": "SoftwareApplication", "@id": f"{SITIO}/desktop#app", "name": "Timai Desktop", "url": f"{SITIO}/desktop", "image": f"{SITIO}/img/app-pagina.webp",
+              "description": "Agente de IA para Windows hecho en Uruguay: chat, programación, diseño, tareas, recordatorios y voz, en español rioplatense.",
+              "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows 10, Windows 11", "inLanguage": "es-UY",
+              "offers": {"@type": "Offer", "price": "0", "priceCurrency": "UYU"}, "publisher": {"@id": f"{SITIO}/#timai"}}
+PAGINAS = []   # las que van al mapa del sitio
+
+
 def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp", ojos=False, extra_head=""):
+    url = f"{SITIO}/" if nombre == "index" else f"{SITIO}/{nombre}"
+    PAGINAS.append(url)
     links = "\n".join(
         f'    <a href="{url}"{" class=\"activo\" aria-current=\"page\"" if clave == activo else ""}>{texto}</a>'
         for clave, texto, url in PRODUCTOS)
     # En «Mi cuenta» no va: al lado del formulario parecía el botón para entrar y solo recargaba la página.
     entrar = "" if nombre == "cuenta" else '  <a class="pastilla entrar" href="/cuenta">Entrar</a>'
     html = f"""<!doctype html>
-<html lang="es">
+<html lang="es-UY">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{titulo}</title>
   <meta name="description" content="{descripcion}">
+  <link rel="canonical" href="{url}">
   <meta name="theme-color" content="#141619">
   <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Timai">
+  <meta property="og:locale" content="es_UY">
+  <meta property="og:url" content="{url}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta property="og:title" content="{titulo}">
   <meta property="og:description" content="{descripcion}">
   <meta property="og:image" content="https://timaitec.com/{imagen}">
@@ -69,7 +94,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 <footer class="pie">
   <div class="pie-col">
     <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
-    <p>Asistentes con carita, hechos en Uruguay.</p>
+    <p>El agente de IA hecho en Uruguay, por uruguayos. 100% rioplatense.</p>
   </div>
   <div class="pie-col">
     <b>Productos</b>
@@ -77,6 +102,10 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
     <a href="/desktop">Timai Desktop</a><a href="/print">Timai Print</a>
     <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Dry · Button</a>
     <a href="/ideas">Proponé una idea</a>
+  </div>
+  <div class="pie-col">
+    <b>Conocé más</b>
+    <a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -212,10 +241,10 @@ def inicio():
     cuerpo = f"""  <section class="hero-tec">
     <div class="hero-tec-texto">
       <h1>Conocé a <span class="acento-txt">Timai</span>.</h1>
-      <p class="bajada">Un asistente con carita que vive en tu escritorio, en tus lentes, en tu PC y en tu taller.
-      Habla en español, entiende lo que le pedís y cuida tus datos.</p>
+      <p class="bajada"><b>El agente de IA hecho en Uruguay, por uruguayos.</b> Habla rioplatense, programa, diseña, navega,
+      te recuerda las cosas y cuida tus datos. Hoy en tu PC y tu celular; mañana, también en tu escritorio y en tus lentes.</p>
       <div class="acciones">
-        <a class="boton principal" href="/tech">Ver Timai Tech</a>
+        <a class="boton principal" href="/desktop">Usalo gratis en tu PC</a>
         <a class="boton" href="#productos">Todos los productos ↓</a>
       </div>
     </div>
@@ -227,6 +256,15 @@ def inicio():
     <div><b>1</b><span>cuenta para todo</span></div>
     <div><b>100%</b><span>en español rioplatense</span></div>
     <div><b>0</b><span>cookies sin tu permiso</span></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Un agente de IA, pero de acá</h2>
+    {funciones([
+        ("Hecho en Uruguay", 'Lo pensamos y lo desarrollamos uruguayos, en Uruguay. <a href="/agente">Conocé qué es Timai →</a>'),
+        ("Totalmente rioplatense", "Te habla de vos y te entiende el «ta», el «bo» y el «che». No hace falta hablarle en neutro."),
+        ("Te ayuda a programar", 'Escribe el código, te muestra cada cambio y lo probás al lado. <a href="/programar">Programar con Timai →</a>'),
+    ])}
   </section>
 
   <section id="productos" class="seccion">
@@ -303,7 +341,7 @@ def inicio():
       <a class="boton principal" href="/cuenta">Crear mi cuenta</a>
     </div>
   </section>"""
-    pagina("index", "Timai Tec — Asistentes con carita", "Timai Tec hace asistentes con IA: Timai Tech, Glasses, Module, Desktop, Print, Cam, Plug, Sense, Dry y Button.", cuerpo, extra_head=MODEL_VIEWER)
+    pagina("index", "Timai: agente de IA hecho en Uruguay, 100% rioplatense", "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos. Habla rioplatense, programa, diseña, navega y te recuerda las cosas. Gratis en la beta.", cuerpo, extra_head=MODEL_VIEWER + datos_para_buscadores(ORGANIZACION, {"@type": "WebSite", "@id": f"{SITIO}/#web", "name": "Timai", "alternateName": "Timai Tec", "url": f"{SITIO}/", "inLanguage": "es-UY", "publisher": {"@id": f"{SITIO}/#timai"}}))
 
 
 # ---------------------------------------------------------------- Timai Tech
@@ -734,7 +772,7 @@ def ecosistema():
 def desktop():
     cuerpo = portada_producto(
         "Timai Desktop", "Chat, código, diseño y tareas. Todo en Timai.",
-        "Pedí una página o un juego y miralo funcionar al lado mientras se escribe. Elegí entre nueve afiches con tus textos. "
+        "El agente de IA hecho en Uruguay, en tu PC. Pedí una página o un juego y miralo funcionar al lado mientras se escribe. Elegí entre nueve afiches con tus textos. "
         "Programá viendo cada cambio, y dejá tareas que se hacen solas aunque la PC esté apagada.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
         f'<div class="acciones"><a class="boton principal" href="/cuenta">Crear mi cuenta</a><a class="boton" href="/print">Usalo con tu impresora →</a></div>')
@@ -759,7 +797,9 @@ def desktop():
         ("Conectores", "Sumá los servicios que ya usás, como Notion o Trello. Ves qué puede hacer cada uno y te pregunta antes de cambiar algo."),
         ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
-        ("Siempre a mano", "La paleta de vidrio vive arriba de tus ventanas. Ctrl + Alt + T la abre desde cualquier programa, y también le podés hablar."),
+        ("Siempre a mano", "Una barrita de vidrio vive arriba de tus ventanas. Le pasás el mouse, o Ctrl + Alt + T, y le escribís o le hablás. Si molesta, le decís «escondete»."),
+        ("Decís «Timai» y aparece", "Si lo activás, espera su nombre en tu PC. Hasta que lo nombrás, no manda nada a internet."),
+        ("Recordatorios", "«Agendame para mañana a las 3 que tengo que mirar el mail» o «todos los días a las 10, tomar agua». Te avisa arriba de todo, con la PC prendida y Timai abierto."),
         ("Centro de tus Timai", "Desde acá se conectan Timai Print, Timai Tech, Timai Glasses y los complementos."),
         ("Tu cuenta en todos lados", "Entrás una vez con tu email y queda guardado. La misma cuenta sirve en el celular."),
     ])}
@@ -805,7 +845,7 @@ def desktop():
         ("¿Me cambia algo en la PC?", "No. Se instala en tu usuario, sin permisos de administrador, y se desinstala desde la configuración de Windows."),
     ])}
   </section>"""
-    pagina("desktop", "Timai Desktop — chat, código, diseño y tareas", "Timai Desktop: chat con IA, código, diseño y tareas programadas en una app para Windows.", cuerpo, "desktop", "img/desktop.webp")
+    pagina("desktop", "Timai Desktop: agente de IA para Windows, hecho en Uruguay", "Agente de IA en español rioplatense para tu PC: chat, programación, diseño, tareas, recordatorios y voz. Hecho en Uruguay. Gratis durante la beta.", cuerpo, "desktop", "img/desktop.webp", extra_head=datos_para_buscadores(ORGANIZACION, APLICACION))
 
 
 # ---------------------------------------------------------------- Timai Print
@@ -906,7 +946,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 24 de diciembre de 2026 (versión 9)</p>
+    <p class="nota">Última actualización: 24 de diciembre de 2026 (versión 10)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -924,7 +964,8 @@ def privacidad():
       <li><b>Equipos:</b> el nombre que le ponés a cada PC o aparato vinculado a tu cuenta.</li>
       <li><b>Avisos:</b> si aceptás notificaciones, la dirección que nos da tu navegador para mandártelas.</li>
       <li><b>Suscripción:</b> si estás en la beta o al día con el pago, y hasta qué fecha. Si pagás con Mercado Pago, también el número del pago, el monto y la fecha. Nunca vemos tu tarjeta.</li>
-      <li><b>Tu voz:</b> cuando le hablás a Timai, el audio de esa frase se pasa a texto y se descarta. No guardamos grabaciones.</li>
+      <li><b>Tu voz:</b> cuando le hablás a Timai, el audio de esa frase se pasa a texto y se descarta. No guardamos grabaciones. Si activás «Aparecer cuando digo Timai» (viene apagado), el reconocimiento de voz de Windows espera esa palabra dentro de tu PC: lo que se dice sin nombrarlo no se guarda ni sale de ahí, y solo la frase que empieza con «Timai» se manda para pasarla a texto.</li>
+      <li><b>Recordatorios de la PC:</b> los que le pedís a Timai Desktop («recordame a las 3…») se guardan en tu PC.</li>
       <li><b>Visitas a timaitec.com</b> (solo si aceptás las cookies de analítica): un identificador al azar guardado en una cookie,
       la página que viste, de qué sitio venías, la zona horaria y el idioma de tu navegador (para saber aproximadamente desde dónde
       nos visitan), el tipo de equipo y navegador, el tamaño de pantalla, la campaña que te trajo y la fecha y hora. No guardamos tu
@@ -1292,7 +1333,179 @@ def conector():
     shutil.copyfile(WEB.parent / "relay" / "static" / "icono-192.png", WEB / "img" / "conector.png")
 
 
+# ---------------------------------------------------------------- páginas para quien nos busca
+def agente():
+    cuerpo = portada_producto(
+        "Timai", "El agente de IA hecho en Uruguay, por uruguayos.",
+        "Un chat te contesta. Un agente, además, hace: programa, diseña, navega, te recuerda las cosas y revisa lo que le pediste. "
+        "Timai hace todo eso hablando como hablamos acá.",
+        "img/app-pagina.webp", "Timai Desktop con una charla y un sistema solar andando al lado", "100% rioplatense",
+        '<div class="acciones"><a class="boton principal" href="/desktop">Ver Timai Desktop</a><a class="boton" href="/programar">Programar con Timai</a></div>')
+    cuerpo += f"""
+  <section class="seccion">
+    <h2 class="titulo">Por qué hacerlo acá</h2>
+    {funciones([
+        ("De Uruguay", "Timai se piensa, se diseña y se desarrolla en Uruguay, por uruguayos. No es la traducción de una app de afuera."),
+        ("Rioplatense de verdad", "Te trata de vos, entiende «ta», «bo», «che» y «gurises», y te contesta igual de claro."),
+        ("Pregunta antes", "Antes de comprar, mandar un mensaje, borrar o cambiar un archivo, te muestra qué va a hacer y espera tu sí."),
+        ("Claro con tus datos", 'Tus charlas quedan en tu PC. En <a href="/privacidad">Privacidad</a> está cada empresa que recibe algo, y qué.'),
+    ])}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Qué le podés pedir</h2>
+    {funciones([
+        ("Programar", "«Haceme una página para mi feria» o «arreglame este error». La ves andando al lado y pedís los cambios."),
+        ("Diseñar", "«Un afiche para la feria de ciencias, sábado 14». Elegís entre nueve opciones y lo terminás a mano."),
+        ("Navegar por vos", "«Fijate cuánto sale un rollo de PLA». Busca a la vista y te cuenta."),
+        ("Acordarse", "«Agendame para hoy a las 3 mirar el mail» o «todos los días a las 10, tomar agua»."),
+        ("Vigilar", "«Avisame si se cae mi página». Corre en nuestro servidor y te avisa al celular."),
+        ("Estudiar", "«Explicame la fotosíntesis fácil» y «tomame una prueba»."),
+    ])}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    {preguntas([
+        ("¿Timai es uruguayo?", "Sí. Lo hacemos uruguayos en Uruguay, bajo el nombre Timai Tec. Para pensar las respuestas, Timai usa modelos de IA que corren en servicios de otras empresas; en Privacidad están todas nombradas."),
+        ("¿Qué diferencia hay entre un chat y un agente de IA?", "El chat te explica cómo se hace. El agente lo hace con vos: trabaja por pasos, usa herramientas y revisa el resultado."),
+        ("¿Es gratis?", "Sí, durante la beta, con un tope de mensajes por día."),
+        ("¿Dónde funciona?", "En PC con Windows 10 u 11, y en el celular desde el navegador con la misma cuenta."),
+        ("¿Se equivoca?", "Puede pasar, como con cualquier IA. Revisá los datos importantes antes de usarlos."),
+        ("¿Sirve fuera de Uruguay?", "Sí. Anda en cualquier país; en Argentina se va a sentir como en casa."),
+    ])}
+  </section>"""
+    pagina("agente", "Timai, el agente de IA uruguayo: qué es y qué hace", "Qué es Timai: un agente de inteligencia artificial desarrollado en Uruguay por uruguayos, totalmente rioplatense. Programa, diseña, navega y te recuerda las cosas.",
+           cuerpo, "", "img/app-pagina.webp", extra_head=datos_para_buscadores(ORGANIZACION, APLICACION))
+
+
+def programar():
+    cuerpo = portada_producto(
+        "Programar con Timai", "Un agente de IA para programar, en rioplatense.",
+        "Le contás qué querés hacer, como se lo contarías a un amigo que sabe. Timai escribe el código, te muestra cada cambio y lo probás al lado.",
+        "img/app-codigo.webp", "Código, en Timai Desktop: la página de un café probándose al lado", "Beta gratis",
+        '<div class="acciones"><a class="boton principal" href="/desktop">Ver Timai Desktop</a><a class="boton" href="/aprender">Estoy aprendiendo</a></div>')
+    cuerpo += f"""
+  <section class="seccion">
+    <h2 class="titulo">Cómo trabaja</h2>
+    {funciones([
+        ("1. Elegís la carpeta", "Timai trabaja solo adentro de la carpeta que le das. También podés empezar de un proyecto que ya anda."),
+        ("2. Pedís", "«Agregale un botón para cambiar el tema» o «no carga la lista, fijate por qué»."),
+        ("3. Mirás los cambios", "Ves qué renglones agrega y cuáles saca, archivo por archivo, antes de aceptar."),
+        ("4. Probás al lado", "La página se abre en la misma ventana. Si algo no te gusta, volvés atrás."),
+    ])}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Para qué sirve, y para qué no</h2>
+    <div class="dos-col">
+      <div>
+        <h3>Anda muy bien para</h3>
+        <ul class="lista-check">
+          <li>Páginas web, juegos chicos y herramientas para tu negocio o tu clase.</li>
+          <li>Entender un código que no escribiste.</li>
+          <li>Encontrar por qué falla algo y arreglarlo.</li>
+          <li>Probar programas en JavaScript ahí mismo, aislados de tu PC.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Todavía no le pidas</h3>
+        <ul class="lista-check">
+          <li>Un sistema enorme de una sola vez: andá por partes.</li>
+          <li>Que corra Python u otros lenguajes adentro de la app: los escribe, pero los corrés vos.</li>
+          <li>Que decida solo en algo delicado, como pagos o datos de personas. Eso lo tiene que revisar alguien que sepa.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Cinco pedidos para copiar</h2>
+    {funciones([
+        ("Una página", "«Haceme una página para una panadería de barrio, con horarios, un menú de seis productos y un botón de WhatsApp»."),
+        ("Un juego", "«Haceme un juego de memoria con ocho pares, que cuente los intentos»."),
+        ("Un arreglo", "«Me sale este error: (lo pegás). Explicame qué significa y arreglalo»."),
+        ("Una explicación", "«Explicame este archivo renglón por renglón, como si recién empezara»."),
+        ("Un repaso", "«Revisá este código y decime tres cosas para mejorar, de la más a la menos importante»."),
+    ])}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    {preguntas([
+        ("¿Tengo que saber programar?", 'No. Podés pedir y probar. Si querés entender lo que hace, <a href="/aprender">empezá por acá</a>.'),
+        ("¿Quién ve mi código?", "Los archivos quedan en tu PC. Las partes que hacen falta para tu pedido pasan por la IA que contesta; en Privacidad decimos cuál es."),
+        ("¿Puedo usar mi propia clave de IA?", "Sí: de Google Gemini o Groq, o un modelo que corra en tu PC."),
+    ])}
+  </section>"""
+    pagina("programar", "Agente de IA para programar en español, hecho en Uruguay — Timai", "Programá con un agente de IA que habla rioplatense: escribe el código, te muestra cada cambio y lo probás al lado. Hecho en Uruguay y gratis durante la beta.",
+           cuerpo, "", "img/app-codigo.webp", extra_head=datos_para_buscadores(ORGANIZACION, APLICACION))
+
+
+def aprender():
+    def codigo(t):
+        return '<pre class="codigo"><code>' + t.replace("&", "&amp;").replace("<", "&lt;") + "</code></pre>"
+    cuerpo = f"""  <article class="legal guia">
+    <h1>Aprender a programar desde cero, explicado en rioplatense</h1>
+    <p>Programar es darle instrucciones a la compu, en orden y sin vueltas. Con las cinco ideas de esta página ya podés hacer tu primer programa.
+    Usamos JavaScript, porque anda en cualquier navegador y no tenés que instalar nada.</p>
+    <p class="nota">Para probar los ejemplos: en la computadora, abrí el navegador, apretá F12, entrá a «Consola», escribilos y dale Enter. O pegalos en Timai y tocá «Correr».</p>
+
+    <h2>1. Mostrar algo</h2>
+    {codigo('console.log("Hola");')}
+    <p>«console.log» es la forma de decirle a la compu «mostrame esto». Lo que va entre comillas es un texto y sale tal cual.</p>
+
+    <h2>2. Guardar un dato: las variables</h2>
+    {codigo('let nombre = "Ana";' + chr(10) + 'let edad = 12;' + chr(10) + 'console.log(nombre + " tiene " + edad + " años");')}
+    <p>Una variable es una caja con nombre. Guardás algo adentro y después la llamás por el nombre. Si la edad cambia, escribís <b>edad = 13</b> y listo.</p>
+
+    <h2>3. Decidir: si pasa esto, hacé aquello</h2>
+    {codigo('let hora = 22;' + chr(10) + 'if (hora >= 21) {' + chr(10) + '  console.log("A dormir");' + chr(10) + '} else {' + chr(10) + '  console.log("Todavía no");' + chr(10) + '}')}
+    <p>«if» quiere decir «si» y «else», «si no». Entre paréntesis va la pregunta; entre llaves, lo que hace en cada caso. «&gt;=» es «mayor o igual».</p>
+
+    <h2>4. Repetir: los bucles</h2>
+    {codigo('for (let i = 1; i <= 5; i++) {' + chr(10) + '  console.log("Vuelta " + i);' + chr(10) + '}')}
+    <p>Se lee así: «arrancá en 1; mientras sea menor o igual a 5, seguí; y después de cada vuelta, sumá uno». Cuidado: si el final no llega nunca, el programa se cuelga.</p>
+
+    <h2>5. Guardar una receta: las funciones</h2>
+    {codigo('function saludar(quien) {' + chr(10) + '  return "Bo, " + quien + ", ¿todo bien?";' + chr(10) + '}' + chr(10) + 'console.log(saludar("Ana"));' + chr(10) + 'console.log(saludar("Tincho"));')}
+    <p>Una función es una receta que escribís una vez y usás cuando querés. «quien» es el ingrediente que cambia.</p>
+
+    <h2>Tu primer programa de verdad</h2>
+    <p>Juntamos todo: adiviná el número. Copialo entero.</p>
+    {codigo('let secreto = Math.floor(Math.random() * 10) + 1;' + chr(10) + 'let intentos = 0;' + chr(10) + 'let numero = 0;' + chr(10) + chr(10) + 'while (numero !== secreto && intentos < 5) {' + chr(10) + '  numero = Number(prompt("Decime un número del 1 al 10"));' + chr(10) + '  intentos = intentos + 1;' + chr(10) + '  if (numero < secreto) alert("Más alto");' + chr(10) + '  if (numero > secreto) alert("Más bajo");' + chr(10) + '}' + chr(10) + chr(10) + 'if (numero === secreto) {' + chr(10) + '  alert("¡Le pegaste en " + intentos + " intentos!");' + chr(10) + '} else {' + chr(10) + '  alert("Era el " + secreto);' + chr(10) + '}')}
+    <p>Este usa ventanitas para preguntar, así que probalo en la consola del navegador. La primera vez te puede frenar el pegado: es una protección, porque en la consola solo se pega código que uno entiende. Leelo antes, renglón por renglón. Después cambialo: que sea del 1 al 100, que dé más intentos, que diga otra cosa al perder. Cambiar algo que anda es la mejor forma de aprender.</p>
+
+    <h2>Cuando no anda</h2>
+    <ul>
+      <li><b>Leé el error.</b> Está en inglés, pero casi siempre dice el renglón.</li>
+      <li><b>«is not defined»:</b> usaste un nombre que no existe. Fijate las mayúsculas: <b>Nombre</b> y <b>nombre</b> son distintos.</li>
+      <li><b>«Unexpected token»:</b> falta o sobra una llave, un paréntesis o una comilla.</li>
+      <li><b>Deshacé lo último</b> que cambiaste y volvé a probar de a un pedacito.</li>
+    </ul>
+
+    <h2>Cómo usar una IA para aprender, y no para copiar</h2>
+    <ul>
+      <li>Probá vos primero, aunque salga mal.</li>
+      <li>Pedile una pista antes que la respuesta: «no me lo resuelvas, decime qué estoy mirando mal».</li>
+      <li>Cuando te pase código, pedile que te explique el renglón que no entendés.</li>
+      <li>Escribilo de nuevo sin mirar. Si te sale, lo aprendiste.</li>
+    </ul>
+
+    <p><a href="/programar">Timai, el agente de IA hecho en Uruguay</a>, te puede acompañar en todo esto, hablando como hablás vos.</p>
+  </article>"""
+    pagina("aprender", "Aprender a programar desde cero, en español rioplatense", "Guía gratis para aprender a programar desde cero, en rioplatense: variables, if, bucles y funciones con ejemplos en JavaScript que podés probar en el navegador.", cuerpo)
+
+
+def mapa():
+    """robots.txt y sitemap.xml: por acá empieza Google."""
+    (WEB / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO}/sitemap.xml\n", encoding="utf-8")
+    (WEB / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                     + "".join(f"  <url><loc>{u}</loc></url>\n" for u in PAGINAS if not u.endswith("/cuenta")) + "</urlset>\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     admin()
     conector()
     inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); ideas(); cuenta(); privacidad(); cookies()
+    agente(); programar(); aprender(); mapa()

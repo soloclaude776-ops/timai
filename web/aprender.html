@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aprender a programar desde cero, en español rioplatense</title>
+  <meta name="description" content="Guía gratis para aprender a programar desde cero, en rioplatense: variables, if, bucles y funciones con ejemplos en JavaScript que podés probar en el navegador.">
+  <link rel="canonical" href="https://timaitec.com/aprender">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Timai">
+  <meta property="og:locale" content="es_UY">
+  <meta property="og:url" content="https://timaitec.com/aprender">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta property="og:title" content="Aprender a programar desde cero, en español rioplatense">
+  <meta property="og:description" content="Guía gratis para aprender a programar desde cero, en rioplatense: variables, if, bucles y funciones con ejemplos en JavaScript que podés probar en el navegador.">
+  <meta property="og:image" content="https://timaitec.com/img/hero.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=14">
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="/" aria-label="Timai Tec, inicio">
+    <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
+    <span>timai tec</span>
+  </a>
+  <nav class="links" aria-label="Productos">
+    <a href="/tech">Tech</a>
+    <a href="/glasses">Glasses</a>
+    <a href="/module">Module</a>
+    <a href="/desktop">Desktop</a>
+    <a href="/print">Print</a>
+    <a href="/cam">Cam</a>
+    <a href="/ecosistema">Ecosistema</a>
+    <a href="/ideas">Ideas</a>
+  </nav>
+  <a class="pastilla entrar" href="/cuenta">Entrar</a>
+</header>
+
+<main>
+  <article class="legal guia">
+    <h1>Aprender a programar desde cero, explicado en rioplatense</h1>
+    <p>Programar es darle instrucciones a la compu, en orden y sin vueltas. Con las cinco ideas de esta página ya podés hacer tu primer programa.
+    Usamos JavaScript, porque anda en cualquier navegador y no tenés que instalar nada.</p>
+    <p class="nota">Para probar los ejemplos: en la computadora, abrí el navegador, apretá F12, entrá a «Consola», escribilos y dale Enter. O pegalos en Timai y tocá «Correr».</p>
+
+    <h2>1. Mostrar algo</h2>
+    <pre class="codigo"><code>console.log("Hola");</code></pre>
+    <p>«console.log» es la forma de decirle a la compu «mostrame esto». Lo que va entre comillas es un texto y sale tal cual.</p>
+
+    <h2>2. Guardar un dato: las variables</h2>
+    <pre class="codigo"><code>let nombre = "Ana";
+let edad = 12;
+console.log(nombre + " tiene " + edad + " años");</code></pre>
+    <p>Una variable es una caja con nombre. Guardás algo adentro y después la llamás por el nombre. Si la edad cambia, escribís <b>edad = 13</b> y listo.</p>
+
+    <h2>3. Decidir: si pasa esto, hacé aquello</h2>
+    <pre class="codigo"><code>let hora = 22;
+if (hora >= 21) {
+  console.log("A dormir");
+} else {
+  console.log("Todavía no");
+}</code></pre>
+    <p>«if» quiere decir «si» y «else», «si no». Entre paréntesis va la pregunta; entre llaves, lo que hace en cada caso. «&gt;=» es «mayor o igual».</p>
+
+    <h2>4. Repetir: los bucles</h2>
+    <pre class="codigo"><code>for (let i = 1; i &lt;= 5; i++) {
+  console.log("Vuelta " + i);
+}</code></pre>
+    <p>Se lee así: «arrancá en 1; mientras sea menor o igual a 5, seguí; y después de cada vuelta, sumá uno». Cuidado: si el final no llega nunca, el programa se cuelga.</p>
+
+    <h2>5. Guardar una receta: las funciones</h2>
+    <pre class="codigo"><code>function saludar(quien) {
+  return "Bo, " + quien + ", ¿todo bien?";
+}
+console.log(saludar("Ana"));
+console.log(saludar("Tincho"));</code></pre>
+    <p>Una función es una receta que escribís una vez y usás cuando querés. «quien» es el ingrediente que cambia.</p>
+
+    <h2>Tu primer programa de verdad</h2>
+    <p>Juntamos todo: adiviná el número. Copialo entero.</p>
+    <pre class="codigo"><code>let secreto = Math.floor(Math.random() * 10) + 1;
+let intentos = 0;
+let numero = 0;
+
+while (numero !== secreto &amp;&amp; intentos &lt; 5) {
+  numero = Number(prompt("Decime un número del 1 al 10"));
+  intentos = intentos + 1;
+  if (numero &lt; secreto) alert("Más alto");
+  if (numero > secreto) alert("Más bajo");
+}
+
+if (numero === secreto) {
+  alert("¡Le pegaste en " + intentos + " intentos!");
+} else {
+  alert("Era el " + secreto);
+}</code></pre>
+    <p>Este usa ventanitas para preguntar, así que probalo en la consola del navegador. La primera vez te puede frenar el pegado: es una protección, porque en la consola solo se pega código que uno entiende. Leelo antes, renglón por renglón. Después cambialo: que sea del 1 al 100, que dé más intentos, que diga otra cosa al perder. Cambiar algo que anda es la mejor forma de aprender.</p>
+
+    <h2>Cuando no anda</h2>
+    <ul>
+      <li><b>Leé el error.</b> Está en inglés, pero casi siempre dice el renglón.</li>
+      <li><b>«is not defined»:</b> usaste un nombre que no existe. Fijate las mayúsculas: <b>Nombre</b> y <b>nombre</b> son distintos.</li>
+      <li><b>«Unexpected token»:</b> falta o sobra una llave, un paréntesis o una comilla.</li>
+      <li><b>Deshacé lo último</b> que cambiaste y volvé a probar de a un pedacito.</li>
+    </ul>
+
+    <h2>Cómo usar una IA para aprender, y no para copiar</h2>
+    <ul>
+      <li>Probá vos primero, aunque salga mal.</li>
+      <li>Pedile una pista antes que la respuesta: «no me lo resuelvas, decime qué estoy mirando mal».</li>
+      <li>Cuando te pase código, pedile que te explique el renglón que no entendés.</li>
+      <li>Escribilo de nuevo sin mirar. Si te sale, lo aprendiste.</li>
+    </ul>
+
+    <p><a href="/programar">Timai, el agente de IA hecho en Uruguay</a>, te puede acompañar en todo esto, hablando como hablás vos.</p>
+  </article>
+</main>
+
+<footer class="pie">
+  <div class="pie-col">
+    <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
+    <p>El agente de IA hecho en Uruguay, por uruguayos. 100% rioplatense.</p>
+  </div>
+  <div class="pie-col">
+    <b>Productos</b>
+    <a href="/tech">Timai Tech</a><a href="/glasses">Timai Glasses</a><a href="/module">Timai Module</a>
+    <a href="/desktop">Timai Desktop</a><a href="/print">Timai Print</a>
+    <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Dry · Button</a>
+    <a href="/ideas">Proponé una idea</a>
+  </div>
+  <div class="pie-col">
+    <b>Conocé más</b>
+    <a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a>
+  </div>
+  <div class="pie-col">
+    <b>Legal</b>
+    <a href="/privacidad">Política de privacidad</a><a href="/cookies">Política de cookies</a>
+    <a href="/cookies" data-cookies>Configurar cookies</a>
+    <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a>
+  </div>
+  <span class="pie-copy">© 2026 Timai Tec</span>
+</footer>
+
+<script src="ojos.js?v=1"></script>
+<script src="sitio.js?v=14"></script>
+</body>
+</html>

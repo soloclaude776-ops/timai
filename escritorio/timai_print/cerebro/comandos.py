@@ -10,7 +10,7 @@ AYUDA = (
     "Puedo hacer esto (escribilo como te salga):\n"
     "En tu PC:\n"
     "• «abrí la calculadora» · «abrí YouTube» · «abrí descargas»\n"
-    "• «recordame en 10 minutos sacar la ropa» · «alarma a las 7:30» · «mis recordatorios»\n"
+    "• «recordame en 10 minutos sacar la ropa» · «todos los días a las 10, tomar agua» · «alarma a las 7:30» · «mis recordatorios»\n"
     "• «buscá en Google…» · «buscá en YouTube…» · «buscá el archivo tarea»\n"
     "• «¿qué hora es?» · «¿qué clima hace en Salto?» · «¿cuánto es 25 por 4?»\n"
     "Con tu impresora 3D:\n"

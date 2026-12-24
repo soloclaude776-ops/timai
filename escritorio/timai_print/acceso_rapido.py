@@ -120,6 +120,10 @@ def hablar(texto):
         _hablando = None
 
 
+def hablando():
+    return bool(_hablando and _hablando.poll() is None)
+
+
 def callar():
     global _hablando
     if _hablando and _hablando.poll() is None:

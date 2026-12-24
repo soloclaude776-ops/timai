@@ -1,0 +1,212 @@
+[
+ {
+  "id": 1,
+  "imagen": "/redes/01.jpg",
+  "titulo": "Un agente de IA que habla como vos.",
+  "texto": "Timai es un agente de IA hecho en Uruguay, por uruguayos. Le hablás como le hablás a cualquiera y te contesta igual: de vos, claro y sin vueltas.\n\nCharla, programa, diseña y te recuerda las cosas, en la PC y en el celular.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #HechoEnUruguay #InteligenciaArtificial #Uruguay",
+  "alt": "Un agente de IA que habla como vos. Che, ¿me das una mano con la compu? Dale. Contame qué necesitás y lo vemos."
+ },
+ {
+  "id": 2,
+  "imagen": "/redes/02.jpg",
+  "titulo": "Decíselo y olvidate.",
+  "texto": "¿Cuántas cosas se te pasan por no anotarlas? A Timai se lo decís y te avisa a la hora, arriba de todo lo que tengas abierto en la PC.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Productividad #Organizacion #Uruguay",
+  "alt": "Decíselo y olvidate. Timai, agendame para mañana a las 3 que tengo que mirar el mail Listo, te aviso mañana a las 15:00: mirar el mail."
+ },
+ {
+  "id": 3,
+  "imagen": "/redes/03.jpg",
+  "titulo": "¿Qué es una variable?",
+  "texto": "Lo primero que se aprende al programar, sin vueltas: una variable es una caja con nombre.\n\nGuardá esta publicación si estás arrancando.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Programacion #AprenderAProgramar #JavaScript",
+  "alt": "¿Qué es una variable? Es una caja con nombre. Adentro guardás un dato: un número, un texto. Cuando lo necesitás, llamás a la caja por su nombre. Si cambiás lo de adentro, el nombre sigue igual."
+ },
+ {
+  "id": 4,
+  "imagen": "/redes/04.jpg",
+  "titulo": "Pedís una página y la ves andando.",
+  "texto": "Escribís «haceme un sistema solar que se mueva» y aparece andando al lado de la charla. Tocás una parte y pedís el cambio.\n\n¿Qué página le pedirías?\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Programacion #DesarrolloWeb #IA",
+  "alt": "Pedís una página y la ves andando. Hecha con un pedido, en Timai Desktop"
+ },
+ {
+  "id": 5,
+  "imagen": "/redes/05.jpg",
+  "titulo": "El vaso de agua que siempre olvidás.",
+  "texto": "Se lo pedís una vez y queda para siempre. También entiende «cada dos horas», «los martes y jueves» o «de lunes a viernes».\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Habitos #Salud #Organizacion",
+  "alt": "El vaso de agua que siempre olvidás. Recordame todos los días a las 10 tomar agua Listo, te aviso todos los días a las 10:00: tomar agua."
+ },
+ {
+  "id": 6,
+  "imagen": "/redes/06.jpg",
+  "titulo": "Tres datos que mejoran la respuesta.",
+  "texto": "La IA no adivina. Con estos tres datos la respuesta cambia muchísimo, en Timai y en cualquier otra.\n\nProbalo con tu próximo pedido.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #InteligenciaArtificial #Tips #IA",
+  "alt": "Tres datos que mejoran la respuesta. Para quién es: «para mi hermano de 10 años». Cómo lo querés: «en cinco renglones». Un ejemplo de lo que te gusta."
+ },
+ {
+  "id": 7,
+  "imagen": "/redes/07.jpg",
+  "titulo": "Nueve afiches para elegir.",
+  "texto": "Decís para qué es, ponés tus textos y elegís entre nueve opciones ya armadas. Después cambiás colores, letras y fotos a mano.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #DisenoGrafico #Afiches #Emprendedores",
+  "alt": "Nueve afiches para elegir. Diseño, en Timai Desktop"
+ },
+ {
+  "id": 8,
+  "imagen": "/redes/08.jpg",
+  "titulo": "Tu primer programa.",
+  "texto": "Tres renglones y ya programaste. Copialo, cambiá el nombre por el tuyo y corré.\n\nEn Timai hay un botón «Correr» para probarlo ahí mismo.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #JavaScript #AprenderAProgramar #Programacion",
+  "alt": "Tu primer programa. let nombre = \"Ana\"; console.log(\"Hola, \" + nombre); // Hola, Ana"
+ },
+ {
+  "id": 9,
+  "imagen": "/redes/09.jpg",
+  "titulo": "Lo busca y te cuenta.",
+  "texto": "Le decís qué buscar y navega a la vista: abre páginas, busca y te cuenta lo que encontró. Antes de comprar, mandar o aceptar algo, te pregunta. Y nunca escribe tus contraseñas.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #AgenteDeIA #InteligenciaArtificial #Tecnologia",
+  "alt": "Lo busca y te cuenta. Fijate cuánto sale un rollo de filamento PLA de un kilo Lo busco. Vas a ver cada paso en el navegador."
+ },
+ {
+  "id": 10,
+  "imagen": "/redes/10.jpg",
+  "titulo": "Lo que nunca le cuentes a una IA.",
+  "texto": "Vale para todas, también para Timai. Si un dato no se lo darías a un desconocido, no lo escribas en un chat.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Ciberseguridad #Privacidad #Consejos",
+  "alt": "Lo que nunca le cuentes a una IA. Contraseñas y códigos que te llegan por SMS. Números de tarjeta. Fotos de documentos. Secretos de otra persona."
+ },
+ {
+  "id": 11,
+  "imagen": "/redes/11.jpg",
+  "titulo": "Tu impresora 3D, a un mensaje.",
+  "texto": "Mirá cómo va por la cámara, recibí un aviso cuando termina y pedile que pause, desde el celular. Hoy anda con la Bambu Lab A1.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Impresion3D #BambuLab #Maker",
+  "alt": "Tu impresora 3D, a un mensaje. Timai Print, en beta"
+ },
+ {
+  "id": 12,
+  "imagen": "/redes/12.jpg",
+  "titulo": "Explicámelo como si tuviera 10.",
+  "texto": "Pedile que te lo explique fácil, que te tome una prueba o que te arme un cuestionario. Y si algo no cierra, repreguntale.\n\nOjo: revisá los datos importantes con tu libro o tu profe.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Estudiar #Liceo #Educacion",
+  "alt": "Explicámelo como si tuviera 10. Explicame la fotosíntesis fácil La planta cocina su comida: junta luz, agua y aire, y le sobra oxígeno."
+ },
+ {
+  "id": 13,
+  "imagen": "/redes/13.jpg",
+  "titulo": "¿Qué es un bucle?",
+  "texto": "Un bucle repite una tarea hasta que algo se cumple. Si alguna vez se te colgó un programa, capaz que fue un bucle sin final.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Programacion #AprenderAProgramar #Codigo",
+  "alt": "¿Qué es un bucle? Es repetir sin escribir lo mismo mil veces. «Mientras haya platos, lavá uno». Siempre tiene que tener un final. Si no lo tiene, el programa se cuelga."
+ },
+ {
+  "id": 14,
+  "imagen": "/redes/14.jpg",
+  "titulo": "Entiende el «ta» y el «bo».",
+  "texto": "Lo pensamos en rioplatense desde el primer día. No hace falta hablarle en neutro.\n\n¿Qué palabra bien uruguaya le probarías?\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Uruguay #Rioplatense #HechoEnUruguay",
+  "alt": "Entiende el «ta» y el «bo». Bo, ta, dejalo así nomás Ta, queda así."
+ },
+ {
+  "id": 15,
+  "imagen": "/redes/15.jpg",
+  "titulo": "Cada cambio, antes de aceptarlo.",
+  "texto": "Timai cambia los archivos de tu carpeta, pero primero te muestra qué va a tocar. Lo probás al lado y, si no te gusta, volvés atrás.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Programacion #Desarrollo #IA",
+  "alt": "Cada cambio, antes de aceptarlo. Código, en Timai Desktop"
+ },
+ {
+  "id": 16,
+  "imagen": "/redes/16.jpg",
+  "titulo": "Un afiche que se entiende.",
+  "texto": "Cuatro cosas para revisar antes de publicar el afiche de tu feria, tu negocio o tu toque.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Emprendedores #Diseno #Marketing",
+  "alt": "Un afiche que se entiende. Una sola idea, bien grande. Cuándo, dónde y cuánto. Dos colores alcanzan. Miralo de lejos: ¿se lee?"
+ },
+ {
+  "id": 17,
+  "imagen": "/redes/17.jpg",
+  "titulo": "Decí «Timai» y aparece.",
+  "texto": "Vive arriba de tu pantalla. Si te molesta, la sacás. Cuando la necesitás, decís «Timai» y vuelve.\n\nEspera su nombre en tu PC: hasta que la nombrás, no manda nada a internet.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #AsistenteVirtual #Windows #IA",
+  "alt": "Decí «Timai» y aparece. Timai Te escucho."
+ },
+ {
+  "id": 18,
+  "imagen": "/redes/18.jpg",
+  "titulo": "Que la compu decida.",
+  "texto": "«Si pasa esto, hacé aquello». Con un «if» tu programa empieza a tomar decisiones.\n\nCambiá la hora y mirá qué contesta.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #JavaScript #Programacion #AprenderAProgramar",
+  "alt": "Que la compu decida. let hora = 22; if (hora >= 21) {   console.log(\"A dormir\"); } else {   console.log(\"Todavía no\"); }"
+ },
+ {
+  "id": 19,
+  "imagen": "/redes/19.jpg",
+  "titulo": "¿Qué es un agente de IA?",
+  "texto": "Se habla mucho de agentes. La diferencia es simple: el chat te dice cómo; el agente lo hace con vos.\n\nTimai es un agente, y siempre pregunta antes de lo importante.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #AgenteDeIA #InteligenciaArtificial #Tecnologia",
+  "alt": "¿Qué es un agente de IA? Un chat te contesta. Un agente, además, hace: abre, busca, programa, avisa. Trabaja por pasos. Uno bueno te pregunta antes de lo importante."
+ },
+ {
+  "id": 20,
+  "imagen": "/redes/20.jpg",
+  "titulo": "Y lo terminás a tu gusto.",
+  "texto": "Colores, formas, capas y letras. Lo bajás listo para imprimir o para subir a las redes.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #DisenoGrafico #Emprendedores #Creatividad",
+  "alt": "Y lo terminás a tu gusto. El editor de Diseño"
+ },
+ {
+  "id": 21,
+  "imagen": "/redes/21.jpg",
+  "titulo": "Con lo que ya usás.",
+  "texto": "Notion, Trello, GitHub y muchos más. Ves qué puede hacer cada conector y lo desconectás cuando quieras.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Productividad #Trello #Notion",
+  "alt": "Con lo que ya usás. ¿Qué tengo pendiente en Trello? Lo miro. Si hay que cambiar algo, primero te pregunto."
+ },
+ {
+  "id": 22,
+  "imagen": "/redes/22.jpg",
+  "titulo": "Cuando no anda.",
+  "texto": "A todos nos pasa. Lo del pato de goma es en serio: al explicarlo en voz alta, muchas veces encontrás el error solo.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Programacion #Debugging #Codigo",
+  "alt": "Cuando no anda. Leé el error: casi siempre dice el renglón. Deshacé lo último que cambiaste. Probá un pedacito por vez. Explicáselo a alguien, aunque sea a un pato de goma."
+ },
+ {
+  "id": 23,
+  "imagen": "/redes/23.jpg",
+  "titulo": "Que te avise si se cae tu página.",
+  "texto": "Las tareas programadas corren en nuestro servidor, así que andan con tu PC apagada. También: el clima cada mañana o las noticias de un tema.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Automatizacion #Web #Emprendedores",
+  "alt": "Que te avise si se cae tu página. Avisame si mi página deja de andar La reviso cada tanto y te aviso al celular."
+ },
+ {
+  "id": 24,
+  "imagen": "/redes/24.jpg",
+  "titulo": "Tus charlas quedan en tu PC.",
+  "texto": "La IA necesita leer lo que le escribís para contestarte, y en nuestra página de Privacidad está dicho con nombre y apellido quién lo recibe. Sin letra chica.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Privacidad #DatosPersonales #Tecnologia",
+  "alt": "Tus charlas quedan en tu PC. No las guardamos en nuestro servidor. Las claves van cifradas. No vendemos tus datos. En la web decimos qué empresas procesan qué."
+ },
+ {
+  "id": 25,
+  "imagen": "/redes/25.jpg",
+  "titulo": "Un día va a tener cuerpo.",
+  "texto": "Estamos trabajando en Timai Tech: el mismo Timai, con carita, arriba de tu escritorio. Todavía no está a la venta.\n\n¿Qué te gustaría que hiciera?\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Robotica #HechoEnUruguay #Tecnologia",
+  "alt": "Un día va a tener cuerpo. Timai Tech, en desarrollo"
+ },
+ {
+  "id": 26,
+  "imagen": "/redes/26.jpg",
+  "titulo": "Contar hasta 5 sin cansarse.",
+  "texto": "Un «for» repite y cuenta al mismo tiempo. Cambiá el 5 por 100: la compu no se queja.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #JavaScript #AprenderAProgramar #Codigo",
+  "alt": "Contar hasta 5 sin cansarse. for (let i = 1; i <= 5; i++) {   console.log(\"Vuelta \" + i); } // Vuelta 1 … Vuelta 5"
+ },
+ {
+  "id": 27,
+  "imagen": "/redes/27.jpg",
+  "titulo": "La IA también se equivoca.",
+  "texto": "Timai también se puede equivocar. Usala para avanzar más rápido, y revisá lo que importa.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #InteligenciaArtificial #PensamientoCritico #Educacion",
+  "alt": "La IA también se equivoca. Puede inventar un dato y decirlo convencida. Pedile de dónde lo sacó. Compará con otra fuente. Lo importante lo decidís vos."
+ },
+ {
+  "id": 28,
+  "imagen": "/redes/28.jpg",
+  "titulo": "Lo prueba ahí mismo.",
+  "texto": "Timai escribe el programa y vos lo corrés sin instalar nada, aislado del resto de tu PC. Si falla, lo arregla.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Programacion #JavaScript #IA",
+  "alt": "Lo prueba ahí mismo. Haceme un programa que sortee un nombre de esta lista Listo. Tocá «Correr» y mirá quién sale."
+ },
+ {
+  "id": 29,
+  "imagen": "/redes/29.jpg",
+  "titulo": "Arrancar la semana en 5 minutos.",
+  "texto": "Y para el tercer punto: «Timai, agendame el martes a las 6 ir al gimnasio».\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #Organizacion #Productividad #Habitos",
+  "alt": "Arrancar la semana en 5 minutos. Anotá todo lo que tenés en la cabeza. Elegí tres cosas, no diez. Poneles día y hora. Lo demás puede esperar."
+ },
+ {
+  "id": 30,
+  "imagen": "/redes/30.jpg",
+  "titulo": "¿Qué le falta a Timai?",
+  "texto": "Leemos todas las ideas. Dejala en los comentarios o en timaitec.com/ideas\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #HechoEnUruguay #Uruguay #Ideas",
+  "alt": "¿Qué le falta a Timai? Me hacen acá, en Uruguay, y todavía estoy aprendiendo. ¿Qué te gustaría que hiciera?"
+ }
+]

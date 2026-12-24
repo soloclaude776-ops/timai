@@ -5,6 +5,10 @@ para escribirle o hablarle a Timai; cuando te vas, se vuelve a cerrar sola.
   Pasar el mouse      se abre            Ctrl+Alt+T   abrir y escribir (desde cualquier programa)
   Enter               enviar             Esc          cerrar
   Arrastrar la carita mover              Clic derecho menú
+  Decir «Timai»       aparece y escucha (si lo prendiste)
+
+También es la que avisa los recordatorios: se queda hasta que tocás «Listo». Si la sacaste de la pantalla, vuelve cuando la
+llamás o cuando hay algo que avisar, y después se va sola.
 
 Se dibuja con Pillow en una ventana «layered» (transparencia real). El vidrio es una foto borrosa de
 lo que hay detrás de la ventana (la ventana se excluye de las capturas para poder «ver» a través).
@@ -16,6 +20,7 @@ import logging
 import math
 import queue
 import random
+import re
 import threading
 import time
 import tkinter as tk
@@ -24,7 +29,9 @@ from ctypes import wintypes
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageGrab, ImageStat
 
+from . import acceso_rapido, oido
 from .acceso_rapido import SinMicrofono, callar, escuchar_atajo, grabar_frase, hablar
+from .asistente import plano
 from .flotante import CapaWindows
 
 log = logging.getLogger("timai.paleta")
@@ -42,6 +49,20 @@ def _fuente(tam, negrita=False):
         return ImageFont.truetype("segoeuib.ttf" if negrita else "segoeui.ttf", tam)
     except OSError:
         return ImageFont.load_default()
+
+
+def _recortar(texto, f, ancho):
+    if f.getlength(texto) <= ancho:
+        return texto
+    while texto and f.getlength(texto + "…") > ancho:
+        texto = texto[:-1]
+    return texto.rstrip(" ·,") + "…"
+
+
+IRSE = re.compile(r"\W*(?:escondete|andate|desaparece|sali de (?:ahi|la pantalla)|chau|cerrate|eso es todo|nada(?: mas)?)(?: timai)?\W*")
+QUEDARSE = re.compile(r"\W*(?:quedate(?: ahi| aca)?|volve|aparece)(?: timai)?\W*")
+HECHO = re.compile(r"\W*(?:listo|ya esta|ya|ya lo hice|hecho|ok|dale|gracias|bueno)(?: gracias)?\W*")
+DESPUES = re.compile(r"\W*(?:mas tarde|despues|(?:recorda\w*|avisa\w*)?\s*(?:de nuevo )?en (\d+|diez|cinco|quince|veinte|media|una) (minutos?|hora)|en un rato)\W*")
 
 
 def _suave(x):
@@ -123,6 +144,13 @@ class Paleta:
         self.respuesta = None        # {"texto", "botones": [(etiqueta, fn, principal)], "inicio", "hasta"}
         self.pensando = self.escuchando = False
         self.por_voz = False
+        self.avisos = []             # recordatorios que todavía no tocó «Listo»
+        self.escuchar_despues = False  # cuando termine de hablar, vuelve a escuchar (hizo una pregunta)
+        self.oculta = False
+        self.de_paso = False         # la sacaron de la pantalla y apareció solo por un rato
+        self.vuelve = None           # hora en que vuelve sola («esconder 1 hora»)
+        self.proximo_repaso, self.lo_proximo, self.con_impresora = 0.0, "", False
+        self.oido = oido.Oido(lambda *a: self.cola.put(("llamado", a)), lambda m: self.cola.put(("oido_fallo", m)))
         self.estado = nucleo.impresora.estado()
         self.pregunta = nucleo.retiro.pregunta
         self.zonas = {}
@@ -144,18 +172,16 @@ class Paleta:
                        ("<ButtonRelease-1>", self._soltar), ("<ButtonPress-3>", self._menu)):
             r.bind(ev, fn)
         self.menu = tk.Menu(r, tearoff=0)
-        self.menu.add_command(label="Abrir Timai Desktop completo", command=self.abrir_app)
-        self.menu.add_command(label="¿Cómo va?", command=lambda: self._preguntar("¿cómo va?"))
-        self.menu.add_command(label="Prender / apagar luz", command=self._luz)
-        self.menu.add_separator()
-        self.menu.add_command(label="Esconder 1 hora", command=self._esconder)
-        self.menu.add_command(label="Cerrar Timai Desktop", command=self.salir)
 
         nucleo.eventos.suscribir(lambda t, d: self.cola.put((t, d)),
-                                 ["aviso", "pregunta_retiro", "impresion_fin", "impresion_inicio"])
+                                 ["aviso", "recordatorio", "pregunta_retiro", "impresion_fin", "impresion_inicio"])
         threading.Thread(target=escuchar_atajo, args=(self.cola,), daemon=True, name="atajo").start()
         if self.pregunta and not self.pregunta.get("programado_para"):
             self._mostrar_pregunta(self.pregunta)
+        if cfg.get("oculta"):
+            self._sacar()
+        if not cfg.get("ofrecio_llamar") and not nucleo.config.get("voz").get("llamar"):
+            threading.Thread(target=lambda: time.sleep(6) or oido.disponible() and self.cola.put(("ofrecer", None)), daemon=True).start()
         r.after(50, self._tic)
         r.after(3000, self._arriba)
 
@@ -167,6 +193,8 @@ class Paleta:
 
     # ------------------------------------------------------------------ abrir / cerrar
     def abrir(self, enfocar=False, fijar=False):
+        if self.oculta:
+            self._volver(de_paso=self.vuelve is None)
         self.quiere_abierta = True
         self.fijada = self.fijada or fijar
         self.ultimo_dentro = time.time()
@@ -176,7 +204,9 @@ class Paleta:
     def cerrar(self, forzar=False):
         if forzar or not self._ocupada():
             self.quiere_abierta = False
-            self.fijada = False
+            self.fijada = self.escuchar_despues = False
+            if forzar and self.respuesta and self.respuesta.get("aviso") and self.avisos:
+                self.avisos.pop(0)
             callar()
             if not (self.pregunta and not self.pregunta.get("programado_para")):
                 self.respuesta = None
@@ -200,12 +230,109 @@ class Paleta:
 
     def _preguntar(self, texto):
         callar()
+        if self._entre_nosotros(plano(texto)):
+            return
         self.pensando, self.respuesta = True, None
         self.abrir(fijar=True)
         por_voz = self.por_voz
 
         def hacer():
             self.cola.put(("respuesta", (self.nucleo.chat(texto), por_voz)))
+        threading.Thread(target=hacer, daemon=True).start()
+
+    def _entre_nosotros(self, t):
+        """Lo que se le dice a la paleta misma: que se vaya, que se quede o que ya hiciste lo que te recordó."""
+        if self.avisos:
+            m = DESPUES.fullmatch(t)
+            if m:
+                n = {"diez": 10, "cinco": 5, "quince": 15, "veinte": 20, "media": 30, "una": 60}.get(m.group(1)) or int(m.group(1) or 10)
+                self._posponer(min(n * (60 if m.group(2) == "hora" and n < 24 and m.group(1) != "una" else 1), 1440))
+                return True
+            if HECHO.fullmatch(t):
+                self._listo()
+                return True
+        if IRSE.fullmatch(t):
+            self.cerrar(forzar=True)
+            if not t.strip(" .!").startswith(("nada", "eso", "chau", "cerrate")):
+                self._sacar(guardar=True)
+            return True
+        if QUEDARSE.fullmatch(t):
+            self._quedarse()
+            self._mostrar("Acá me quedo.", hablar_tambien=self.por_voz, segundos=4)
+            return True
+        return False
+
+    # ------------------------------------------------------------------ recordatorios
+    def _avisar(self):
+        r = self.avisos[0]
+        texto = r.get("texto") or ("¡Se cumplió el tiempo!" if r.get("tipo") == "alarma" else "Tenías algo a esta hora.")
+        mas = f"\nY {len(self.avisos) - 1} más." if len(self.avisos) > 1 else ""
+        self._mostrar("Acordate: " + texto + (f" {r['tarde']}" if r.get("tarde") else "") + mas, [
+            ("Listo", self._listo, True), ("En 10 min", lambda: self._posponer(10), False), ("En 1 hora", lambda: self._posponer(60), False)],
+            hablar_tambien=not r.get("dicho"))
+        r["dicho"] = True
+        self.respuesta["aviso"] = True
+        self.vel_salto = 260
+
+    def _listo(self):
+        callar()
+        if self.avisos:
+            self.avisos.pop(0)
+        self.respuesta = None
+        if not self.avisos:
+            self.fijada, self.ultimo_dentro = False, time.time()
+
+    def _posponer(self, minutos):
+        r = self.avisos[0] if self.avisos else None
+        self._listo()
+        if r:
+            s = self.nucleo.ejecutar("recordar", {"cuando": time.time() + minutos * 60, "texto": r.get("texto", ""), "tipo": r.get("tipo", "recordatorio")})
+            if not self.avisos:
+                self._mostrar(s["texto"], hablar_tambien=self.por_voz, segundos=4)
+
+    def _repasar(self, ahora):
+        """Una vez por segundo: qué viene ahora, y si prendieron o apagaron el oído desde Ajustes."""
+        self.proximo_repaso = ahora + 1
+        self.con_impresora = self.nucleo.hay_impresora()
+        r = self.nucleo.asistente.proximo()
+        self.lo_proximo = f"{self.nucleo.asistente._cuando(r['cuando']).removeprefix('hoy a las ')} · {r['texto'] or r['tipo']}" if r else ""
+        quiere = bool(self.nucleo.config.get("voz").get("llamar"))
+        if quiere != getattr(self, "_llamar_antes", False):
+            self._llamar_antes = quiere
+            self.oido.prender() if quiere else self.oido.apagar()
+        if self.vuelve and ahora > self.vuelve:
+            self._volver()
+
+    # ------------------------------------------------------------------ que lo llamen
+    def _ofrecer(self):
+        self.nucleo.config.actualizar({"flotante": {"ofrecio_llamar": True}})
+        self._mostrar("¿Querés que aparezca cuando decís «Timai»? Espero la palabra acá en tu PC, sin mandar nada a internet hasta que me "
+                      "nombres. Se apaga cuando quieras con clic derecho.",
+                      [("Sí, dale", lambda: self._llamar(True), True), ("No", lambda: self._llamar(False), False)])
+
+    def _llamar(self, si):
+        self.nucleo.config.actualizar({"voz": {"llamar": bool(si)}})
+        self._mostrar("Listo. Decí «Timai» y aparezco. Probá: «Timai, recordame en diez minutos tomar agua»." if si else "Dale. Si cambiás de idea, está en el clic derecho.",
+                      segundos=10)
+
+    def _llamado(self, wav, solo, seguridad):
+        if self.escuchando or self.pensando or acceso_rapido.hablando():
+            return   # está ocupada, o se escuchó a sí misma
+        self.vel_salto = 260
+        if solo:
+            self._microfono(seguido=True)
+            return
+        self.pensando, self.por_voz = True, True
+        if not (self.respuesta and self.respuesta.get("aviso")):
+            self.respuesta = None
+        self.abrir(fijar=True)
+
+        def hacer():
+            try:
+                texto, nombro = oido.sin_nombre(self.nucleo.transcribir(wav, "audio/wav"))
+                self.cola.put(("orden", (texto, nombro, seguridad)))
+            except Exception as e:
+                self.cola.put(("voz_error", f"No pude entender el audio: {e}"))
         threading.Thread(target=hacer, daemon=True).start()
 
     def _mostrar(self, texto, botones=None, hablar_tambien=False, segundos=None):
@@ -244,6 +371,11 @@ class Paleta:
             botones.append((corto, lambda ruta=a["ruta"]: self._hilo(
                 lambda: self.nucleo.ejecutar("abrir_archivo", {"ruta": ruta})), not botones))
         self._mostrar(texto, botones, hablar_tambien=por_voz, segundos=None if botones else 20)
+        if (r.get("datos") or {}).get("pregunta"):   # «¿para cuándo?»: que pueda contestar enseguida
+            if por_voz:
+                self.escuchar_despues = True
+            else:
+                self._enfocar_pronto = True
 
     def _confirmar(self, accion, args, extra=None):
         self.pensando, self.respuesta = True, None
@@ -265,10 +397,12 @@ class Paleta:
         else:
             self._mostrar(t, hablar_tambien=self.por_voz, segundos=12)
 
-    def _microfono(self):
+    def _microfono(self, seguido=False):
+        """`seguido`: se prendió sola (la llamaron o hizo una pregunta); si nadie habla, se calla sin quejarse."""
         if self.escuchando:
             return
         callar()
+        self.escuchar_despues = False
         self.escuchando, self.respuesta = True, None
         self.abrir(fijar=True)
 
@@ -276,7 +410,7 @@ class Paleta:
             try:
                 wav = grabar_frase()
                 if not wav:
-                    self.cola.put(("voz_error", "No escuché nada. Tocá el micrófono y hablá."))
+                    self.cola.put(("nadie", None) if seguido else ("voz_error", "No escuché nada. Tocá el micrófono y hablá."))
                     return
                 self.cola.put(("voz_procesando", None))
                 self.cola.put(("voz_texto", self.nucleo.transcribir(wav, "audio/wav")))
@@ -296,14 +430,48 @@ class Paleta:
     def _luz(self):
         self._hilo(lambda: self.nucleo.ejecutar("luz", {"prender": self.estado.get("luz") != "on"}))
 
-    def _esconder(self):
+    # ------------------------------------------------------------------ sacarla de la pantalla
+    def _sacar(self, segundos=None, guardar=False):
+        self.oculta, self.de_paso = True, False
+        self.vuelve = time.time() + segundos if segundos else None
+        self.quiere_abierta = self.fijada = False
+        self.apertura = 0.0
         self.root.withdraw()
         self.ven_campo.withdraw()
         self.campo_visible = False
-        self.root.after(3600 * 1000, self.root.deiconify)
+        if guardar:
+            self.nucleo.config.actualizar({"flotante": {"oculta": True}})
+
+    def _volver(self, de_paso=False):
+        self.oculta, self.de_paso, self.vuelve = False, de_paso, None
+        self.fondo = None
+        self.root.deiconify()
+        self.root.attributes("-topmost", True)
+
+    def _quedarse(self):
+        self._volver()
+        self.nucleo.config.actualizar({"flotante": {"oculta": False}})
+
+    def _armar_menu(self):
+        m = self.menu
+        m.delete(0, "end")
+        m.add_command(label="Abrir Timai Desktop completo", command=self.abrir_app)
+        m.add_command(label="Mis recordatorios", command=lambda: self._preguntar("mis recordatorios"))
+        if self.con_impresora:
+            m.add_command(label="¿Cómo va la impresora?", command=lambda: self._preguntar("¿cómo va?"))
+            m.add_command(label="Prender / apagar luz", command=self._luz)
+        m.add_separator()
+        llamar = bool(self.nucleo.config.get("voz").get("llamar"))
+        m.add_command(label=("✓ " if llamar else "") + "Aparecer cuando digo «Timai»", command=lambda: self._llamar(not llamar))
+        if self.de_paso:
+            m.add_command(label="Dejarla en la pantalla", command=self._quedarse)
+        m.add_command(label="Esconder 1 hora", command=lambda: self._sacar(3600))
+        m.add_command(label="Sacar de la pantalla (vuelve si la llamás)", command=lambda: self._sacar(guardar=True))
+        m.add_command(label="Cerrar Timai Desktop", command=self.salir)
 
     def _arriba(self):
-        self.root.attributes("-topmost", True)
+        if not self.oculta:
+            self.root.attributes("-topmost", True)
         if self.campo_visible:
             self.ven_campo.attributes("-topmost", True)
             self.ven_campo.lift()
@@ -331,6 +499,32 @@ class Paleta:
                 self._preguntar(d)
             else:
                 self._mostrar("No te entendí. Probá de nuevo.", segundos=6)
+        elif tipo == "recordatorio":
+            self.avisos.append(dict(d))
+        elif tipo == "llamado":
+            self._llamado(*d)
+        elif tipo == "orden":
+            texto, nombro, seguridad = d
+            self.pensando = False
+            if nombro and texto:
+                self._preguntar(texto)
+            elif nombro or seguridad > 0.6:
+                self._microfono(seguido=True)
+            else:   # no la llamaron: se escuchó parecido
+                self.cerrar(forzar=not self.avisos)
+        elif tipo == "nadie":
+            self.escuchando = False
+            self.cerrar(forzar=not self.avisos)
+        elif tipo == "ofrecer":
+            if self._ocupada() or self.avisos or self.oculta:
+                self.root.after(60_000, lambda: self.cola.put(("ofrecer", None)))
+            else:
+                self._ofrecer()
+        elif tipo == "oido_fallo":
+            if d != "SIN_MICROFONO":
+                self.nucleo.config.actualizar({"voz": {"llamar": False}})
+            self._mostrar("No encuentro un micrófono. Cuando lo conectes, empiezo a escuchar." if d == "SIN_MICROFONO" else
+                          "Este Windows no trae el reconocimiento de voz en español. Llamame con Ctrl+Alt+T.", segundos=10)
         elif tipo == "voz_error":
             self._mostrar(d, segundos=10)
         elif tipo == "pregunta_retiro":
@@ -343,6 +537,8 @@ class Paleta:
         elif tipo == "impresion_inicio":
             self.vel_salto = 200
         elif tipo == "aviso":
+            if d["texto"].startswith("⏰") or self.oculta and d.get("nivel") == "ok":
+                return   # los recordatorios llegan aparte, con sus botones
             if self.respuesta and self.respuesta.get("botones") and d.get("nivel") in ("info", "ok"):
                 return
             if d.get("nivel") in ("ok", "alerta", "error"):
@@ -393,6 +589,7 @@ class Paleta:
 
     def _menu(self, ev):
         if self._en("panel", ev.x, ev.y):
+            self._armar_menu()
             self.menu.tk_popup(ev.x_root, ev.y_root)
 
     def _enfocar(self):
@@ -421,6 +618,16 @@ class Paleta:
             except Exception:
                 log.exception("Error en la paleta")
         self.estado = self.nucleo.impresora.estado()
+        if ahora > self.proximo_repaso:
+            self._repasar(ahora)
+        if self.avisos and not self.respuesta and not self.pensando and not self.escuchando:
+            self._avisar()
+        if self.escuchar_despues and not acceso_rapido.hablando():
+            self._microfono(seguido=True)
+        if self.oculta:   # fuera de la pantalla no dibuja nada ni mira el mouse
+            self._ultimo_tic = ahora
+            self.root.after(150, self._tic)
+            return
 
         # ¿el mouse está encima?
         px, py = self.root.winfo_pointerxy()
@@ -443,6 +650,8 @@ class Paleta:
                 and (not self.fijada or ahora - self.ultimo_dentro > 6) and ahora - self.ultimo_dentro > 0.7:
             self.quiere_abierta = False
             self.fijada = False
+        if self.de_paso and not self.quiere_abierta and self.apertura == 0 and not dentro:
+            self._sacar()   # ya avisó o contestó: se va de nuevo
 
         # animación de apertura
         objetivo = 1.0 if self.quiere_abierta else 0.0
@@ -626,6 +835,7 @@ class Paleta:
         if a < 0.6:
             alfa = int(255 * (1 - a / 0.6))
             titulo, sub = self._textos(e)
+            sub = _recortar(sub, _fuente(int(12 * k)), (CERRADA[0] - 84) * k)
             capa_t = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             dt_ = ImageDraw.Draw(capa_t)
             tx = (x0 + 66) * k
@@ -676,7 +886,7 @@ class Paleta:
                 zonas[nombre] = [(ccx - r_) * conv, (ccy - r_) * conv, (ccx + r_) * conv, (ccy + r_) * conv]
             # estado
             ty = (y0 + 62) * k
-            dc.text(((x0 + 20) * k, ty), self._linea_estado(e), font=f_chico, fill=(*tenue, alfa))
+            dc.text(((x0 + 20) * k, ty), _recortar(self._linea_estado(e), f_chico, (ABIERTA_ANCHO - 44) * k), font=f_chico, fill=(*tenue, alfa))
             ty += 24 * k
             for linea in lineas:
                 dc.text(((x0 + 20) * k, ty), linea, font=f_txt, fill=(*txt, alfa))
@@ -694,7 +904,7 @@ class Paleta:
                     zonas[f"btn_{i}"] = [bx * conv, by * conv, (bx + w) * conv, (by + 32 * k) * conv]
                     self._botones_fn[f"btn_{i}"] = fn
                     bx += w + 8 * k
-            pie = "Ctrl+Alt+T abre · Enter envía · Esc cierra" if self.atajo_ok else "Enter envía · Esc cierra"
+            pie = "Ctrl+Alt+T abre · Enter envía · Esc cierra" + (" · Te escucho si decís «Timai»" if self.oido.escuchando else "") if self.atajo_ok else "Enter envía · Esc cierra"
             dc.text(((x0 + 20) * k, (y0 + alto - 22) * k), pie, font=_fuente(int(10 * k)), fill=(*tenue, int(alfa * 0.8)))
             img = Image.alpha_composite(img, capa)
         else:
@@ -725,7 +935,7 @@ class Paleta:
             self._ojos = [[60.0, 124.0, 0.0, 0.0, 0.0], [60.0, 124.0, 0.0, 0.0, 0.0]]  # w, h, dy, gx, gy
             self._animo, self._animo_hasta, self._prox_animo = "normal", 0.0, ahora + 6
         # ánimo según lo que pasa, o uno al azar cada tanto
-        if not e["conectada"]:
+        if self.con_impresora and not e["conectada"] and not self.lo_proximo:
             animo = "dormido"
         elif self.escuchando:
             animo = "sorpresa"
@@ -759,18 +969,19 @@ class Paleta:
             d.rounded_rectangle([x + (cx - w / 2) * u, y + (cy - h / 2) * u, x + (cx + w / 2) * u, y + (cy + h / 2) * u],
                                 radius=min(w, h) / 2 * u, fill=color)
 
-    @staticmethod
-    def _textos(e):
+    def _textos(self, e):
+        invita = self.lo_proximo or ("Decime «Timai»" if self.oido.escuchando else "Pasá el mouse para hablarme")
         if not e["conectada"]:
-            return "Timai", "Sin impresora · pasá el mouse"
+            return "Timai", invita
         if e["estado"] in ("RUNNING", "PREPARE", "PAUSE"):
             h, m = divmod(e["minutos_restantes"], 60)
             falta = (f"Faltan {h} h {m:02d} min" if h else f"Faltan {m} min") if e["minutos_restantes"] else ""
             return ("En pausa" if e["estado"] == "PAUSE" else "Imprimiendo") + f" · {e['progreso']}%", falta
-        return f"Timai · {e['estado_texto']}", "Pasá el mouse para hablarme"
+        return f"Timai · {e['estado_texto']}", invita
 
-    @staticmethod
-    def _linea_estado(e):
+    def _linea_estado(self, e):
+        if not self.con_impresora or not e["conectada"] and self.lo_proximo:
+            return f"Lo próximo: {self.lo_proximo}" if self.lo_proximo else "Probá: «recordame todos los días a las 10 tomar agua»"
         if not e["conectada"]:
             return f"Sin impresora · {e['detalle_conexion']}"
         if e["estado"] in ("RUNNING", "PREPARE", "PAUSE"):

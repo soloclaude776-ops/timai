@@ -190,7 +190,7 @@ class Nucleo:
         motivo = self.bloqueo()
         if motivo:
             return {"ok": False, "texto": motivo, "datos": None, "confirmar": None, "bloqueo": True}
-        r = self.cerebro.interpretar(texto, self.contexto())
+        r = self.cerebro.interpretar(self.asistente.completar(texto), self.contexto())
         salida = {"texto": r.texto, "datos": None, "confirmar": None}
         if r.accion and r.confirmar:
             salida["confirmar"] = {"accion": r.accion, "args": r.args}
@@ -273,7 +273,13 @@ class Nucleo:
         return {"ok": True, "texto": f"Da {calcular(cuenta)}."}
 
     def _a_recordar(self, **datos):
-        return {"ok": True, "texto": self.asistente.recordar(**datos)}
+        try:
+            return {"ok": True, "texto": self.asistente.recordar(**datos)}
+        except ErrorAsistente as e:
+            return {"ok": False, "texto": str(e), "datos": {"pregunta": True} if datos.get("falta") else None}
+
+    def _a_olvidar_recordatorio(self, texto=""):
+        return {"ok": True, "texto": self.asistente.olvidar(texto)}
 
     def _a_recordatorios(self):
         return {"ok": True, "texto": self.asistente.recordatorios()}

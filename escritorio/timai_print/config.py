@@ -64,6 +64,7 @@ POR_DEFECTO = {
         "motor": "auto",
         "responder_hablando": True,
         "palabra_clave": "timai",
+        "llamar": False,     # la paleta aparece al decir «Timai» (oido.py: se espera la palabra en la PC, sin internet)
         "nombre": "",        # la voz elegida (vacío = la mejor que haya en español)
         "velocidad": 1.05,
         "seguir": True,      # después de contestar escucha unos segundos más, sin tener que decir «Timai»
@@ -86,6 +87,7 @@ POR_DEFECTO = {
     "flotante": {
         "visible": True,
         "estilo": "paleta",  # "paleta" (vidrio futurista, se abre con el mouse), "barra" o "mascota"
+        "oculta": False,     # la sacaron de la pantalla: vuelve al llamarla o si hay un aviso
     },
     "plugins": {
         "habilitados": [],

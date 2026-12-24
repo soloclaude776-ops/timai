@@ -106,7 +106,7 @@ async function cargar() {
     return;
   }
   $("#entrar").hidden = true; $("#panel").hidden = $("#salir").hidden = false; $("#error").textContent = "";
-  pintar(); cargarIA(); cargarEstudio(); cargarCobros(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
+  pintar(); cargarIA(); cargarEstudio(); cargarRedes(); cargarCobros(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
 }
 
 
@@ -155,6 +155,29 @@ $("#ia-borrar").onclick = conBoton($("#ia-borrar"), async () => { if (confirm("�
 
 
 // ---------------------------------------------------------------- imágenes y chat de respaldo
+// Instagram: calendario ya hecho; se prende y se apaga acá
+let redes = null;
+const mandarRedes = async (d, dice) => { pintarRedes(await api("/api/admin/redes", { method: "POST", body: JSON.stringify(d) })); if (dice) aviso(dice); };
+function pintarRedes(d) {
+  redes = d;
+  const cuando = (s) => new Date(s * 1000).toLocaleString("es-UY", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false });
+  $("#r-estado").textContent = d.ilegible ? "Hay que conectarlo de nuevo" : !d.conectado ? "Sin conectar" : d.prendido ? "Publicando solo" : "Apagado";
+  $("#r-pasos").hidden = d.conectado; $("#r-manejo").hidden = !d.conectado; $("#r-borrar").hidden = !d.conectado && !d.ilegible;
+  $("#r-clave").value = ""; $("#r-clave").placeholder = d.conectado ? `Conectado: @${d.usuario}` : "";
+  $("#r-prender").textContent = d.prendido ? "Apagar" : "Prender"; $("#r-hora").value = d.hora;
+  $("#r-dias").replaceChildren(...["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((n, i) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (d.dias.includes(i) ? " primario" : ""); b.textContent = n; b.setAttribute("aria-pressed", d.dias.includes(i)); b.onclick = conBoton(b, () => mandarRedes({ dias: d.dias.includes(i) ? d.dias.filter((x) => x !== i) : [...d.dias, i] })); return b; }));
+  const ult = d.hechas[d.hechas.length - 1];
+  $("#r-nota").textContent = [d.error && `Última falla: ${d.error}`, d.proxima && `La próxima sale el ${cuando(d.proxima)}.`, ult && `La última fue «${ult.titulo}», el ${cuando(ult.cuando)}.`, `Son ${d.posts.length}: al terminar, vuelve a empezar.`].filter(Boolean).join(" ");
+  $("#r-posts").replaceChildren(...d.posts.map((p, i) => { const f = document.createElement("figure"), m = document.createElement("img"), t = document.createElement("figcaption"); f.className = i === d.siguiente ? "sigue" : ""; m.src = p.imagen; m.alt = p.titulo; m.loading = "lazy"; m.width = 150; t.textContent = `${i === d.siguiente ? "Sigue · " : ""}${p.titulo}`; f.title = p.texto; f.append(m, t); return f; }));
+}
+async function cargarRedes() { try { pintarRedes(await api("/api/admin/redes")); } catch (e) { $("#r-estado").textContent = "sin datos"; } }
+$("#f-redes").onsubmit = conBoton($("#f-redes .btn"), () => mandarRedes({ clave: $("#r-clave").value }, "Instagram quedó conectado. Todavía no publica: tocá «Prender»."));
+$("#r-borrar").onclick = conBoton($("#r-borrar"), async () => { if (confirm("¿Quitar Instagram? Timai deja de publicar.")) await mandarRedes({ borrar: true }); });
+$("#r-prender").onclick = conBoton($("#r-prender"), () => mandarRedes({ prendido: !redes.prendido }, redes.prendido ? "Apagado. No sale nada más." : "Prendido. Timai publica solo."));
+$("#r-hora").onchange = () => mandarRedes({ hora: $("#r-hora").value }, "Hora guardada.").catch((e) => aviso(e.message, "alerta"));
+$("#r-saltar").onclick = conBoton($("#r-saltar"), () => mandarRedes({ saltar: true }));
+$("#r-ya").onclick = conBoton($("#r-ya"), async () => { if (confirm(`¿Publicar ahora «${redes.posts[redes.siguiente].titulo}» en @${redes.usuario}?`)) await mandarRedes({ ya: true }, "Publicada."); });
+
 let cobrosListo = false;
 function pintarCobros(d) {
   cobrosListo = d.conectado;

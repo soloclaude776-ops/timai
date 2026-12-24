@@ -124,6 +124,30 @@
     </form>
   </section>
 
+  <section class="tarjeta" id="redes">
+    <div class="cab"><h2>Instagram</h2><span class="etiqueta" id="r-estado">—</span></div>
+    <p class="tenue">Timai publica solo, con las publicaciones que ves acá abajo. No sale nada hasta que toques «Prender».</p>
+    <details id="r-pasos"><summary>Cómo conectarlo</summary>
+      <ol class="tenue">
+        <li>En la app de Instagram, pasá la cuenta de Timai a profesional: Configuración → Tipo de cuenta → Cambiar a cuenta profesional. Es gratis. Tiene que ser pública.</li>
+        <li>Entrá a <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">Meta para desarrolladores</a> y tocá «Crear app». Caso de uso: «Otro». Tipo: «Empresa».</li>
+        <li>En la app nueva buscá «Instagram» y tocá «Configurar».</li>
+        <li>En «Generar tokens de acceso», agregá la cuenta de Instagram, tocá «Generar token» y copialo.</li>
+        <li>Pegalo acá. Se guarda cifrado y se renueva solo.</li>
+      </ol>
+    </details>
+    <form id="f-redes" class="form ia-clave">
+      <label>Token de Instagram <input id="r-clave" type="password" autocomplete="off" spellcheck="false"></label>
+      <div class="fila"><button class="btn primario">Conectar</button><button class="btn" type="button" id="r-borrar" hidden>Quitar</button></div>
+    </form>
+    <div id="r-manejo" hidden>
+      <div class="fila" id="r-dias"></div>
+      <div class="fila"><label>Hora <input id="r-hora" type="time"></label><button class="btn primario" id="r-prender"></button><button class="btn" id="r-ya">Publicar la que sigue ahora</button><button class="btn" id="r-saltar">Saltear</button></div>
+    </div>
+    <p class="tenue" id="r-nota"></p>
+    <div id="r-posts" class="r-posts"></div>
+  </section>
+
   <section class="tarjeta" id="cobros">
     <div class="cab"><h2>Mercado Pago</h2><span class="etiqueta" id="c-estado">—</span></div>
     <p class="tenue">Para cobrar solo, sin comprobantes. Lo podés dejar conectado: no cobra nada hasta que prendas «Modo pago». La cuenta de Mercado Pago tiene que ser de una persona mayor de edad.</p>
@@ -179,6 +203,7 @@
   .estado-ia{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
   .estado-ia::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--tenue)}
   .estado-ia.bien::before{background:var(--ok)} .estado-ia.mal::before{background:var(--alerta)}
+  .r-posts{display:flex;gap:10px;overflow-x:auto;padding:8px 0} .r-posts figure{margin:0;flex:0 0 150px;font-size:.8rem} .r-posts img{width:150px;height:188px;object-fit:cover;border-radius:10px;display:block;margin-bottom:6px} .r-posts .sigue img{outline:3px solid var(--acento,#0f766e);outline-offset:-3px} #r-manejo{display:grid;gap:10px;margin-top:12px} #r-manejo[hidden]{display:none} #r-manejo .fila{flex-wrap:wrap;align-items:flex-end;margin:0} #r-dias .btn{flex:1 1 56px;padding-inline:6px} #r-ya{flex:1 1 220px}
   .ia-clave{flex-direction:row;align-items:flex-end;margin-top:8px} .ia-clave label{flex:1} .ia-clave .btn{min-height:46px}
   #ia-pasos{margin-top:12px;font-size:14px} #ia-pasos summary{cursor:pointer;color:var(--acento);font-weight:600} #ia-pasos li{margin:4px 0}
   .numeros-ia{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
@@ -208,6 +233,6 @@
   .i-acciones{display:flex;gap:8px;margin-top:6px}
 </style>
 <div id="avisos" class="avisos"></div>
-<script src="admin.js?v=8"></script>
+<script src="admin.js?v=9"></script>
 </body>
 </html>

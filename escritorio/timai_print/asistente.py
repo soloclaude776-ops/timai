@@ -24,6 +24,8 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import agenda
+
 log = logging.getLogger("timai.asistente")
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -61,15 +63,6 @@ CLIMA = {0: "despejado", 1: "casi despejado", 2: "algo nublado", 3: "nublado", 4
          81: "con chaparrones", 82: "con chaparrones fuertes", 95: "con tormenta", 96: "con tormenta y granizo",
          99: "con tormenta y granizo"}
 
-NUMEROS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
-           "ocho": 8, "nueve": 9, "diez": 10, "quince": 15, "veinte": 20, "treinta": 30, "cuarenta": 40,
-           "media": 0.5}
-_NUM = r"(\d+(?:[.,]\d+)?|" + "|".join(NUMEROS) + ")"
-_DURACION = re.compile(rf"\b(?:en|de|dentro de)\s+{_NUM}\s+(segundos?|seg|minutos?|min|horas?|hs|h)\b( y media)?")
-_HORA = re.compile(r"\ba las?\s+(\d{1,2})(?:\s*[:.]\s*(\d{2})|\s+y\s+(media|cuarto))?"
-                   r"(?:\s*(?:hs|horas))?(?:\s+de la\s+(manana|tarde|noche))?")
-
-
 class ErrorAsistente(Exception):
     pass
 
@@ -93,7 +86,7 @@ def entender(texto, ahora=None):
     texto = re.sub(r"^\W*timai\b[\s,:]*", "", texto.strip(), flags=re.I)
     t = plano(texto)
 
-    r = _recordatorio(texto, t, ahora or datetime.now())
+    r = agenda.entender(texto, t, ahora or datetime.now())
     if r:
         return r
 
@@ -133,66 +126,6 @@ def entender(texto, ahora=None):
     if m:
         return "calcular", {"cuenta": _limpiar(m.group(1))}
     return None
-
-
-def _numero(s):
-    return NUMEROS[s] if s in NUMEROS else float(s.replace(",", "."))
-
-
-def _recordatorio(texto, t, ahora):
-    if re.search(r"\b(que|mis|ver|mostra\w*|tengo)\b.*\b(recordatorios?|alarmas?)\b", t) and \
-            not re.search(r"\b(borra|cancela|saca|elimina)", t):
-        return "recordatorios", {}
-    if re.search(r"\b(borra|cancela|saca|elimina)\w*\b.*\b(recordatorios?|alarmas?|temporizador(?:es)?|timers?)\b", t):
-        return "borrar_recordatorios", {}
-
-    m = re.search(r"\b(recorda(?:me|r)?|recordatorio|avisa(?:me)?|desperta(?:me)?|alarma|temporizador|timer)\b", t)
-    if not m:
-        return None
-    con_hora = _DURACION.search(t) or _HORA.search(t)
-    if not con_hora and re.search(r"\b(termin\w*|impresion|pieza|impresora)\b", t):
-        return None  # «avisame cuando termine»: eso ya lo hace la impresora
-    tipo = "alarma" if m.group(1).startswith(("alarma", "desperta", "temporizador", "timer")) else "recordatorio"
-
-    tramos = [m.span()]
-    d, h = _DURACION.search(t), _HORA.search(t)
-    if d:
-        n = _numero(d.group(1)) + (0.5 if d.group(3) else 0)
-        unidad = d.group(2)[0]
-        cuando = ahora + timedelta(seconds=n * {"s": 1, "m": 60, "h": 3600}[unidad])
-        tramos.append(d.span())
-    elif h:
-        hora = int(h.group(1))
-        minuto = int(h.group(2) or {"media": 30, "cuarto": 15}.get(h.group(3), 0))
-        if hora > 23 or minuto > 59:
-            return "recordar", {"error": "Esa hora no existe. Probá con «a las 18:30»."}
-        parte = h.group(4)
-        if parte in ("tarde", "noche") and hora < 12:
-            hora += 12
-        cuando = ahora.replace(hour=hora, minute=minuto, second=0, microsecond=0)
-        dia = re.search(r"\b(pasado manana|(?<!la )manana)\b", t)
-        if dia:
-            cuando += timedelta(days=2 if dia.group(1).startswith("pasado") else 1)
-            tramos.append(dia.span())
-        elif cuando <= ahora:
-            # «a las 7» dicho a las 15: si no aclaró, la próxima vez que el reloj marque las 7.
-            if not parte and hora < 12 and cuando + timedelta(hours=12) > ahora and tipo == "recordatorio":
-                cuando += timedelta(hours=12)
-            else:
-                cuando += timedelta(days=1)
-        tramos.append(h.span())
-    else:
-        return "recordar", {"error": "¿Para cuándo? Decime «en 10 minutos» o «a las 18:30»."}
-
-    # Lo que queda del texto original, sin el pedido ni la hora, es el mensaje.
-    resto = list(texto)
-    for a, b in tramos:
-        resto[a:b] = " " * (b - a)
-    msg = _limpiar("".join(resto))
-    for _ in range(3):
-        msg = _limpiar(re.sub(r"^(que|de que|de|para|por favor|un|una|pon[eé]|ponme|poneme|me)\b\s*", "", msg, flags=re.I))
-    msg = _limpiar(re.sub(r"\s+(por favor|para|de|que)$", "", msg, flags=re.I))
-    return "recordar", {"cuando": cuando.timestamp(), "texto": msg, "tipo": tipo}
 
 
 # ---------------------------------------------------------------- cuentas
@@ -237,6 +170,7 @@ class Asistente:
         self.archivo = Path(carpeta) / "recordatorios.json"
         self._lock = threading.Lock()
         self._programas = None
+        self._pendiente = None     # (cuándo se preguntó, qué recordar, tipo) si falta saber para cuándo
         self._encontrados = set()  # solo se pueden abrir archivos que salieron en una búsqueda
         self._parar = threading.Event()
         try:
@@ -418,22 +352,62 @@ class Asistente:
         dia = {0: "hoy", 1: "mañana"}.get(dias, f"el {DIAS[a.weekday()]} {a.day}")
         return f"{dia} a las {a:%H:%M}"
 
-    def recordar(self, cuando=None, texto="", tipo="recordatorio", error=None):
+    def recordar(self, cuando=None, texto="", tipo="recordatorio", error=None, falta=False, repite=None, mas=()):
         if error or not cuando:
+            self._pendiente = (time.time(), texto, tipo) if falta else None
             raise ErrorAsistente(error or "¿Para cuándo?")
+        self._pendiente = None
         with self._lock:
-            self.lista.append({"id": uuid.uuid4().hex[:8], "cuando": cuando, "texto": texto, "tipo": tipo})
+            if len(self.lista) + 1 + len(mas) > 200:
+                raise ErrorAsistente("Ya tenés 200 recordatorios. Borrá alguno primero.")
+            for c in (cuando, *mas):
+                self.lista.append({"id": uuid.uuid4().hex[:8], "cuando": c, "texto": texto, "tipo": tipo, **({"repite": repite} if repite else {})})
             self.lista.sort(key=lambda r: r["cuando"])
             self._guardar()
+        if repite:
+            return f"Listo, te aviso {agenda.decir(repite)}" + (f": {texto}." if texto else ".") + f" La próxima es {self._cuando(cuando)}."
         falta = cuando - time.time()
         momento = f"en {round(falta)} segundos" if falta < 90 else self._cuando(cuando)
+        if mas:
+            momento += " y " + ", ".join(datetime.fromtimestamp(c).strftime("%H:%M") for c in mas)
         return f"Listo, te aviso {momento}" + (f": {texto}." if texto else ".")
+
+    def _momento(self, r):
+        return agenda.decir(r["repite"]).capitalize() + f" · la próxima, {self._cuando(r['cuando'])}" if r.get("repite") else self._cuando(r["cuando"])
+
+    def completar(self, texto):
+        """Timai preguntó «¿para cuándo?» y esto es la respuesta: se arma el pedido entero. Si no lo es, queda como vino."""
+        p = self._pendiente
+        if not p or time.time() - p[0] > 180:
+            return texto
+        t = plano(texto)
+        solo_hora = re.fullmatch(r"\W*(\d{1,2}(?:[:.]\d{2})?)\W*", t)
+        if solo_hora:
+            texto, t = f"a las {solo_hora.group(1)}", f"a las {solo_hora.group(1)}"
+        if len(t) > 70 or not agenda.tiene_cuando(t) or agenda.entender(texto, t, datetime.now()):
+            return texto
+        self._pendiente = None
+        return f"{'alarma' if p[2] == 'alarma' else 'recordame'} {p[1]} {texto}"
+
+    def olvidar(self, texto=""):
+        palabras = {x for x in re.findall(r"\w+", plano(texto)) if len(x) > 2}
+        with self._lock:
+            van = [r for r in self.lista if palabras and palabras <= set(re.findall(r"\w+", plano(r["texto"])))]
+            if not van:
+                raise ErrorAsistente(f"No encontré ningún recordatorio de «{texto}».")
+            self.lista = [r for r in self.lista if r not in van]
+            self._guardar()
+        return f"Borré «{van[0]['texto']}»." if len(van) == 1 else f"Borré {len(van)} recordatorios de «{texto}»."
+
+    def proximo(self):
+        with self._lock:
+            return dict(self.lista[0]) if self.lista else None
 
     def recordatorios(self):
         with self._lock:
             if not self.lista:
                 return "No tenés recordatorios ni alarmas."
-            return "Tenés:\n" + "\n".join(f"• {self._cuando(r['cuando'])}: {r['texto'] or r['tipo']}" for r in self.lista)
+            return "Tenés:\n" + "\n".join(f"• {self._momento(r)}: {r['texto'] or r['tipo']}" for r in self.lista)
 
     def borrar_recordatorios(self):
         with self._lock:
@@ -449,7 +423,7 @@ class Asistente:
         self.eventos.publicar("recordatorios", self.publica())
 
     def publica(self):
-        return [{**r, "momento": self._cuando(r["cuando"])} for r in self.lista]
+        return [{**r, "momento": self._momento(r)} for r in self.lista]
 
     def borrar_recordatorio(self, id=""):
         with self._lock:
@@ -470,11 +444,18 @@ class Asistente:
             vencidos = [r for r in self.lista if r["cuando"] <= ahora]
             if not vencidos:
                 return
-            self.lista = [r for r in self.lista if r["cuando"] > ahora]
+            quedan = [r for r in self.lista if r["cuando"] > ahora]
+            for r in vencidos:   # los que se repiten vuelven a la lista con su próxima vez
+                siguiente = agenda.proxima(r["repite"], datetime.fromtimestamp(ahora)) if r.get("repite") else None
+                if siguiente:
+                    quedan.append({**r, "cuando": siguiente.timestamp()})
+            self.lista = sorted(quedan, key=lambda r: r["cuando"])
             self._guardar()
         for r in vencidos:
             tarde = " (era " + self._cuando(r["cuando"]) + ", la PC estaba apagada)" if ahora - r["cuando"] > 120 else ""
-            self.eventos.publicar("recordatorio", r)
+            if (r.get("repite") or {}).get("cada") and ahora - r["cuando"] > 120:
+                continue   # «cada hora» con la PC apagada: no tiene sentido avisar la que ya pasó
+            self.eventos.publicar("recordatorio", {**r, "tarde": tarde.strip()})
             self.eventos.aviso("⏰ " + (r["texto"] or "¡Se cumplió el tiempo!") + tarde, "alerta")
             self._sonar()
 

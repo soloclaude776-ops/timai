@@ -214,6 +214,11 @@ def listar_usuarios():
     return salida
 
 
+def administradores():
+    with db.motor.connect() as c:
+        return list(c.execute(select(db.usuarios.c.id).where(db.usuarios.c.es_admin.is_(True))).scalars())
+
+
 def por_vencer_en(dias=3):
     """Usuarios cuyo pago vence exactamente en `dias` días y todavía no fueron avisados."""
     objetivo = (date.today() + timedelta(days=dias)).isoformat()
