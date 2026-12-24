@@ -349,7 +349,7 @@ class Asistente:
     def _cuando(ts):
         a, hoy = datetime.fromtimestamp(ts), datetime.now().date()
         dias = (a.date() - hoy).days
-        dia = {0: "hoy", 1: "mañana"}.get(dias, f"el {DIAS[a.weekday()]} {a.day}")
+        dia = {0: "hoy", 1: "mañana"}.get(dias, f"el {DIAS[a.weekday()]} {a.day}" + (f" de {agenda.MESES[a.month - 1]}" if dias > 6 else ""))
         return f"{dia} a las {a:%H:%M}"
 
     def recordar(self, cuando=None, texto="", tipo="recordatorio", error=None, falta=False, repite=None, mas=()):
@@ -389,15 +389,63 @@ class Asistente:
         self._pendiente = None
         return f"{'alarma' if p[2] == 'alarma' else 'recordame'} {p[1]} {texto}"
 
-    def olvidar(self, texto=""):
+    @staticmethod
+    def _es_a_las(r, hora):
+        """«la de las 7» puede ser la de las 07:00 o la de las 19:00."""
+        h = datetime.fromtimestamp(r["cuando"]).strftime("%H:%M")
+        return h == hora or int(hora[:2]) < 12 and h == f"{int(hora[:2]) + 12:02d}{hora[2:]}"
+
+    def olvidar(self, texto="", hora=""):
         palabras = {x for x in re.findall(r"\w+", plano(texto)) if len(x) > 2}
         with self._lock:
-            van = [r for r in self.lista if palabras and palabras <= set(re.findall(r"\w+", plano(r["texto"])))]
+            van = [r for r in self.lista if hora and self._es_a_las(r, hora) or palabras and palabras <= set(re.findall(r"\w+", plano(r["texto"])))]
+            if not van and hora:
+                raise ErrorAsistente(f"No encontré ninguno a las {hora}.")
+            if hora and len(van) > 1:
+                raise ErrorAsistente("Tenés más de uno a esa hora: " + ", ".join(f"«{r['texto'] or r['tipo']}» ({self._cuando(r['cuando'])})" for r in van[:5]) + ". Decime cuál borro.")
             if not van:
                 raise ErrorAsistente(f"No encontré ningún recordatorio de «{texto}».")
             self.lista = [r for r in self.lista if r not in van]
             self._guardar()
-        return f"Borré «{van[0]['texto']}»." if len(van) == 1 else f"Borré {len(van)} recordatorios de «{texto}»."
+        return f"Borré «{van[0]['texto'] or van[0]['tipo']}»." if len(van) == 1 else f"Borré {len(van)} recordatorios de «{texto}»."
+
+    def mover(self, texto="", hora="", cuando=None, alarma=False, dia=True, reloj=True, clara=True):
+        """Cambia para cuándo es uno que ya está. Si no queda claro cuál, pregunta en vez de adivinar."""
+        palabras = {x for x in re.findall(r"\w+", plano(texto)) if len(x) > 2}
+        with self._lock:
+            van = [r for r in self.lista if palabras <= set(re.findall(r"\w+", plano(r["texto"])))]
+            if hora:
+                van = [r for r in van if self._es_a_las(r, hora)]
+            if alarma and any(r["tipo"] == "alarma" for r in van):
+                van = [r for r in van if r["tipo"] == "alarma"]
+            if not van:
+                raise ErrorAsistente("No encontré cuál querés cambiar. Pedime «mis recordatorios» y decime el nombre.")
+            if len(van) > 1:
+                raise ErrorAsistente("Tenés más de uno así: " + ", ".join(f"«{r['texto'] or r['tipo']}» ({self._cuando(r['cuando'])})" for r in van[:5]) + ". ¿Cuál cambio?")
+            r, nueva, ahora = van[0], datetime.fromtimestamp(cuando), datetime.now()
+            vieja = datetime.fromtimestamp(r["cuando"])
+            if not reloj:      # «para mañana»: la misma hora
+                nueva = nueva.replace(hour=vieja.hour, minute=vieja.minute)
+            elif not clara:    # «a las 8»: de mañana o de tarde, como estaba
+                nueva = min((nueva.replace(hour=nueva.hour % 12 + x) for x in (0, 12)), key=lambda n: abs(n.hour * 60 + n.minute - vieja.hour * 60 - vieja.minute))
+            if not dia:        # solo cambió la hora: el mismo día
+                nueva = vieja.replace(hour=nueva.hour, minute=nueva.minute, second=0, microsecond=0)
+                if nueva <= ahora:
+                    nueva = nueva.replace(year=ahora.year, month=ahora.month, day=ahora.day)
+                    nueva += timedelta(days=1 if nueva <= ahora else 0)
+            if nueva <= ahora:
+                raise ErrorAsistente("Esa hora ya pasó. Decime otra.")
+            cuando = nueva.timestamp()
+            rep = dict(r.get("repite") or {})
+            if rep.get("cada") or len(rep.get("horas") or []) > 1:
+                raise ErrorAsistente(f"«{r['texto'] or r['tipo']}» suena varias veces por día. Borralo y pedímelo de nuevo con el horario que quieras.")
+            if rep:   # si se repite, cambia la hora de todas las veces
+                rep.update({"horas": [f"{nueva:%H:%M}"]} if "horas" in rep else {"hora": f"{nueva:%H:%M}"})
+                r["repite"], cuando = rep, agenda.proxima(rep).timestamp()
+            r["cuando"] = cuando
+            self.lista.sort(key=lambda x: x["cuando"])
+            self._guardar()
+        return f"Listo, cambié «{r['texto'] or r['tipo']}»: {self._momento(r)[:1].lower()}{self._momento(r)[1:]}."
 
     def proximo(self):
         with self._lock:

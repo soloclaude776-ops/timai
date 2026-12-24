@@ -154,6 +154,16 @@ resultados = Table(
     Column("creado_en", Float, nullable=False),
 )
 
+respaldos = Table(
+    "recordatorios_respaldo", meta,              # recordatorios de una PC, para avisar al celular si está apagada (ver respaldo.py)
+    Column("id", Integer, primary_key=True),
+    Column("usuario_id", Integer, nullable=False, index=True),
+    Column("equipo_id", Integer, nullable=False, index=True),
+    Column("cuando", Float, nullable=False, index=True),
+    Column("texto", String(200), nullable=False, default=""),
+    Column("alarma", Boolean, nullable=False, default=False),
+)
+
 ia_uso = Table(
     "ia_uso", meta,                              # cuánto usa cada cuenta la IA de Timai, por día (ver ia.py)
     Column("dia", String(10), primary_key=True),
@@ -218,5 +228,5 @@ def ahora():
     return time.time()
 
 
-__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "ia_uso", "pagos", "func", "crear_tablas", "ajuste",
+__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "respaldos", "ia_uso", "pagos", "func", "crear_tablas", "ajuste",
            "todos_los_ajustes", "guardar_ajuste", "ahora", "select", "insert", "update", "delete"]

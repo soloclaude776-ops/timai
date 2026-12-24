@@ -49,6 +49,16 @@ def firmar(*archivos):
         print("firmado:", a)
 
 
+def avisar_version():
+    """timaitec.com/servidor.json dice cuál es la última: así las Timai ya instaladas avisan que hay una nueva."""
+    import json
+    import re
+    archivo = SITIO.parent / "servidor.json"
+    version = re.search(r'VERSION = "([\d.]+)"', (AQUI / "instalador.py").read_text("utf-8")).group(1)
+    archivo.write_text(json.dumps({**json.loads(archivo.read_text("utf-8")), "desktop": version}) + "\n", "utf-8", newline="\n")
+    print("versión publicada en servidor.json:", version)
+
+
 def main():
     correr("TimaiPrint.spec")
     app = AQUI / "dist" / "TimaiPrint"
@@ -75,6 +85,7 @@ def main():
     SITIO.mkdir(parents=True, exist_ok=True)
     shutil.copy2(instalador, SITIO / instalador.name)
     print("copiado a", SITIO)
+    avisar_version()
 
 
 if __name__ == "__main__":

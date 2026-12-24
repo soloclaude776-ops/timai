@@ -142,6 +142,7 @@ def equipos_de(uid: int):
 
 def borrar_equipo(uid: int, eid: int):
     with db.motor.begin() as c:
+        c.execute(delete(db.respaldos).where(db.respaldos.c.equipo_id == eid, db.respaldos.c.usuario_id == uid))
         c.execute(delete(db.equipos).where(db.equipos.c.id == eid, db.equipos.c.usuario_id == uid))
 
 

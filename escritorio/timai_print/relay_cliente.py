@@ -11,20 +11,24 @@ import base64
 import json
 import logging
 import os
+import re
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 
 import websockets
 
+from . import VERSION, agenda
 from .config import RELAY_OFICIAL
 
 log = logging.getLogger("timai.relay")
 
 
 DIRECCION = "https://timaitec.com/servidor.json"
-_vigente = {"url": RELAY_OFICIAL, "hasta": 0.0}
+_vigente = {"url": RELAY_OFICIAL, "hasta": 0.0, "desktop": ""}
 
 
 def servidor_vigente():
@@ -34,12 +38,22 @@ def servidor_vigente():
         try:
             req = urllib.request.Request(DIRECCION, headers={"User-Agent": "TimaiPrint"})
             with urllib.request.urlopen(req, timeout=8) as r:
-                url = str(json.loads(r.read(5000)).get("relay", "")).rstrip("/")
+                d = json.loads(r.read(5000))
+            url, version = str(d.get("relay", "")).rstrip("/"), str(d.get("desktop", ""))
+            _vigente["desktop"] = version if re.fullmatch(r"\d{1,3}(\.\d{1,3}){2}", version) else ""
             if url.startswith("https://"):
                 _vigente["url"] = url
         except Exception as e:
             log.info("Sin servidor.json (%s); uso %s", e, _vigente["url"])
     return _vigente["url"]
+
+
+def version_nueva():
+    """El número de la versión que hay en la web si es más nueva que esta; si no, vacío. La de Microsoft Store se actualiza sola."""
+    if "\\windowsapps\\" in sys.executable.lower():
+        return ""
+    numeros = lambda v: tuple(int(x) for x in v.split("."))
+    return _vigente["desktop"] if _vigente["desktop"] and numeros(_vigente["desktop"]) > numeros(VERSION) else ""
 
 
 class ErrorRelay(Exception):
@@ -63,6 +77,20 @@ class ClienteRelay:
         self._funciones = ({"buscar": True}, 0.0)   # buscar en internet lo hace la PC
         nucleo.eventos.suscribir(self._al_evento, ["estado", "impresion_fin", "pregunta_retiro", "aviso",
                                                    "firmware_nuevo", "impresion_inicio"])
+        self._respaldo, self._respaldo_lock = None, threading.Lock()
+        nucleo.eventos.suscribir(lambda *_: self.respaldar_luego(), ["recordatorios"])
+
+    # ------------------------------------------------------------------ versión nueva
+    def vigilar_version(self):
+        """Mira en la web, al abrir y cada 6 horas, si salió otra versión. No baja ni instala nada: solo avisa en el menú."""
+        def girar():
+            while True:
+                servidor_vigente()
+                nueva = version_nueva()
+                if nueva:
+                    self.nucleo.eventos.publicar("version_nueva", nueva)
+                time.sleep(6 * 3600)
+        threading.Thread(target=girar, daemon=True, name="version").start()
 
     # ------------------------------------------------------------------ control
     def aplicar_config(self):
@@ -113,6 +141,30 @@ class ClienteRelay:
             raise ErrorRelay(detalle if isinstance(detalle, str) else f"El servidor respondió {e.code}.")
         except (OSError, ValueError) as e:
             raise ErrorRelay(f"No llego al servidor de Timai ({getattr(e, 'reason', e)}). ¿Hay internet?")
+
+    # ------------------------------------------------------------------ recordatorios en el celular, con la PC apagada
+    def respaldar(self):
+        """Le deja al servidor los próximos recordatorios. Con la opción apagada manda la lista vacía: no queda nada allá."""
+        prendido = bool(self.nucleo.config.get("asistente").get("al_celular"))
+        with self._respaldo_lock:
+            lista = agenda.proximas_veces(self.nucleo.asistente.publica(), datetime.now()) if prendido else []
+            return self.pedir("/api/recordatorios/respaldo", {"lista": lista})
+
+    def respaldar_luego(self, espera=3.0):
+        """Junta los cambios seguidos en un solo envío. Sin conexión no pasa nada: se manda al volver a conectarse."""
+        if not (self.token and self.nucleo.config.get("asistente").get("al_celular")):
+            return
+        if self._respaldo:
+            self._respaldo.cancel()
+        self._respaldo = threading.Timer(espera, self._respaldar_callado)
+        self._respaldo.daemon = True
+        self._respaldo.start()
+
+    def _respaldar_callado(self):
+        try:
+            self.respaldar()
+        except ErrorRelay as e:
+            log.info("No pude dejar los recordatorios en el servidor: %s", e)
 
     def transcribir(self, audio, mime):
         return str(self.pedir("/api/voz/transcribir", bytes(audio), tipo=(mime or "audio/webm")[:80]).get("texto") or "")
@@ -262,6 +314,7 @@ class ClienteRelay:
                     espera = 2
                     self._publicar()
                     await self._mandar_estado()
+                    self.respaldar_luego(1)
                     camara = asyncio.ensure_future(self._enviar_camara())
                     try:
                         async for crudo in ws:

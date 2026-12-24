@@ -71,6 +71,7 @@ POR_DEFECTO = {
     },
     "asistente": {
         "ciudad": "Montevideo",  # para «¿qué clima hace?»
+        "al_celular": False,     # con la PC apagada, los recordatorios llegan al celular (sus textos pasan por el servidor)
     },
     "perfil": {
         "sobre_vos": "",     # lo que el usuario cuenta de él y cómo quiere que le contesten

@@ -395,6 +395,17 @@ def crear_rutas(nucleo):
         return {"ok": True}
 
     # ------------------------------------------------------------- tareas programadas (viven en el servidor de Timai)
+    @r.post("/api/recordatorios/celular")
+    async def recordatorios_al_celular(req: Request):
+        """Prende o apaga que lleguen al celular con la PC apagada. Si el servidor no contesta, queda como estaba."""
+        antes, prender = bool(nucleo.config.get("asistente").get("al_celular")), bool((await cuerpo(req)).get("prender"))
+        nucleo.config.actualizar({"asistente": {"al_celular": prender}})
+        r = await hacer(nucleo.relay.respaldar)
+        if not isinstance(r, dict):
+            nucleo.config.actualizar({"asistente": {"al_celular": antes}})
+            return r
+        return {**r, "prendido": prender}
+
     @r.get("/api/tareas")
     async def tareas():
         return await hacer(nucleo.relay.pedir, "/api/tareas")

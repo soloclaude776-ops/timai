@@ -4,15 +4,17 @@
   «cada 2 horas, de 9 a 18, estirar las piernas» · «los martes y jueves a las 8 y media, gimnasia»
 
 `entender(texto, plano, ahora)` devuelve (accion, args) o None. `proxima(repite, desde)` dice cuándo toca de nuevo.
-Una repetición es {"dias": [0..6], "horas": ["10:00"]} (0 = lunes) o {"cada": minutos, "desde": "09:00", "hasta": "18:00"}.
+Una repetición es {"dias": [0..6], "horas": ["10:00"]} (0 = lunes) o {"cada": minutos, "desde": "09:00", "hasta": "18:00"},
+{"mes": 1, "hora": "09:00"} (el 1 de cada mes; 31 = el último día) o {"cada_dias": 15, "hora": "09:00", "ancla": "2026-12-24"}.
 """
 
+import calendar
 import re
 from datetime import datetime, timedelta
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
-_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+MESES = _MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 NUMEROS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
            "nueve": 9, "diez": 10, "once": 11, "doce": 12, "quince": 15, "veinte": 20, "veinticinco": 25, "treinta": 30,
            "cuarenta": 40, "cuarenta y cinco": 45, "cincuenta": 50, "media": 0.5}
@@ -23,13 +25,19 @@ _SEGUNDOS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _VERBO = re.compile(
     r"\b(?:(recordatorio)|(recorda(?:me|r|rme|melo)?|acorda(?:me|rme)|hace(?:me|rme)? acordar(?:me)?|avisa(?:me|rme)?)|"
     r"(desperta(?:me|rme)?|alarma|temporizador|timer)|(?<!una )(?<!la )(?<!mi )(?<!un )(agenda(?:me|melo|r|rme)?)|(anota(?:me|melo)?))\b")
-_DURACION = re.compile(rf"\b(en|de|dentro de)\s+{_N}\s+{_UNIDAD}( y media\b)?")
+_DURACION = re.compile(rf"\b(en|dentro de|de aca a|de aqui a|de)\s+{_N}\s+{_UNIDAD}( y media\b)?")
 _HORA_Y_MEDIA = re.compile(r"\b(?:en|dentro de)\s+hora y media\b")
 _PARTE = r"(?:(?:de|a|por|en)\s+la\s+(manana|tarde|noche|madrugada)|([ap])\.?\s?m\b\.?)"
+_RATO = re.compile(r"\b(?:en|dentro de)\s+un\s+rat(?:o|ito)\b")
+_MINUTOS_PELADOS = re.compile(r"\ben\s+(\d{1,3})\s*[.!]*\s*$")
 _RELOJ = re.compile(
-    rf"\b(?:(?:a eso de |tipo |para |sobre )?(?:a )?las?|tipo|y a las?)\s+(?!\d+\s*(?:minutos|horas|dias)\b){_N}"
+    rf"\b(?:(?:a eso de |tipo |para |sobre |antes de )?(?:a )?las?|tipo|y a las?)\s+(?!\d+\s*(?:minutos|horas|dias)\b){_N}"
     r"(?:\s*[:.]\s*(\d{2})\b|\s+y\s+(media|cuarto|\d{1,2}|diez|veinte|veinticinco|cinco)\b(?!\s+a\b)|\s+menos\s+(cuarto|diez|cinco|veinte|veinticinco|\d{1,2})\b)?"
     rf"(?:\s*(?:hs|horas|en punto)\b)?(?:\s*{_PARTE})?")
+# «mañana 18:30», «hoy 20hs», «los lunes 8am»: la hora sin decir «a las». Mismos grupos que _RELOJ.
+_RELOJ_SUELTO = re.compile(r"(?<![\d:.,/$])(?<!\bde )(?<!\ben )(?<!\bcada )(?<!\bpor )(?<!\bunas )(?<!\bdurante )\b(\d{1,2})(?=:\d\d\b|\s?hs\b|\s?[ap]\.?m\b)(?::(\d{2}))?((?!))?((?!))?"
+                           r"(?:\s?hs\b)?(?:\s*(?:(?:de|a|por|en)\s+la\s+(manana|tarde|noche|madrugada)|([ap])\.?m\b\.?))?")
+_DESDE_HASTA = re.compile(r"\bde\s+(\d{1,2}:\d{2})\s+a\s+\d{1,2}:\d{2}\b")
 _FRANJA = re.compile(rf"\b(?:de|entre|desde)\s+(?:las? )?{_N}(?:[:.](\d{{2}}))?\s+(?:a|y|hasta)\s+(?:las? )?{_N}(?:[:.](\d{{2}}))?(?:\s*(?:hs|horas)\b)?(?!\s*(?:de |minutos|personas))")
 _CADA = re.compile(rf"\bcada\s+(?:{_N}\s+)?(minutos?|min|horas?|hs|media hora)\b( y media\b)?")
 _DIA = "(" + "|".join(_DIAS) + ")"
@@ -40,8 +48,18 @@ _FINDE = re.compile(r"\b(?:(?:todos )?los fines de semana|cada fin de semana)\b"
 _HABILES = re.compile(r"\b(?:(?:todos )?los dias (?:de semana|habiles)|entre semana)\b")
 _PARTE_SUELTA = re.compile(r"\b(?:(?:de|a|por|en)\s+la\s+(manana|tarde|noche)|esta\s+(manana|tarde|noche))\b")
 _MANANA = re.compile(r"\b(pasado manana|(?<!la )(?<!esta )manana|hoy|esta (?=noche|tarde|manana))\b")
+_MENSUAL = re.compile(r"\b(?:(?:el |los )?(?:dias? )?(\d{1,2}) de (?:cada mes|todos los meses)|(?:a |el )?(fin) de cada mes|(?:todos los meses|cada mes|una vez (?:por|al) mes)(?:,? (?:a (fin) de mes|el (?:dia )?(\d{1,2})\b(?!\s*(?:de|hs|/))))?)")
+_CADA_DIAS = re.compile(rf"\b(?:cada\s+{_N}\s+(dias|semanas)|(dia por medio|un dia si y (?:un dia|otro) no)|(semana por medio)|(una vez (?:por|a la) semana|cada semana|todas las semanas))\b")
+_UN_FINDE = re.compile(r"\b(?:(?:para )?(?:el|este) (?:proximo )?(?:fin de semana|finde))\b(?: que viene)?")
+_FIN_DE_MES = re.compile(r"\b(?:a|para) fin(?:es)? de mes\b")
+_FIESTA = re.compile(r"\b(?:en|el dia de) (navidad|nochebuena|fin de ano|ano nuevo|reyes)\b")
+_FIESTAS = {"navidad": (25, 12), "nochebuena": (24, 12), "fin de ano": (31, 12), "ano nuevo": (1, 1), "reyes": (6, 1)}
+_MOMENTO = re.compile(r"\b(?:a (primera hora)|(?<=manana )(?:bien )?(temprano)|(?:a|en|por) la (tardecita|nochecita))\b")
+_HORA_MOMENTO = {"primera hora": (8, 0), "temprano": (8, 0), "tardecita": (18, 0), "nochecita": (20, 0)}
+_MOVER = re.compile(r"\b(?:cambi\w+|pasa(?:me|lo|r)?|corre(?:me|r)?|move\w*|pospon\w+|atrasa\w*|adelanta\w*)\s+(?:\w+\s+){0,2}?(?:recordatorio|alarma)s?\b(.*?)\s(?=(?:a|para|al)\s+(?:las?|el|manana|pasado|hoy|mediodia|medianoche|primera)\b[^,]*$|(?:en|dentro de)\s+\S+\s+\S+$)")
 _EL_DIA = re.compile(rf"\b(?:(?:para |este )?el (?:proximo )?|este |proximo ){_DIA}\b(?: que viene)?")
-_FECHA = re.compile(r"\b(?:para )?el (?:dia )?(\d{1,2})(?:\s+de\s+(" + "|".join(_MESES) + r")|/(\d{1,2}))?\b(?!\s*(?:%|por|hs|horas|minutos))")
+_FECHA = re.compile(r"\b(?:para )?(?:(?:el |este )?(?:" + "|".join(_DIAS) + r"),? (?:el )?|el (?:dia )?|(?=\d+ de (?:" + "|".join(_MESES) + r")))"
+                    r"(\d{1,2})(?:\s+de\s+(" + "|".join(_MESES) + r")(?:\s+del?\s+(20\d\d))?|/(\d{1,2}))?\b(?!\s*(?:%|:\d|por|hs|horas|minutos|[ap]\.?m\b))")
 _PUNTO = re.compile(r"\b(?:(?:al|a) (mediodia|medio dia|medianoche)|a (?:esta(?: misma)? hora))\b")
 _HORA_PARTE = {"manana": (9, 0), "tarde": (15, 0), "noche": (21, 0)}
 _PREGUNTA = re.compile(r"^\W*(?:que|como|cual|cuales|quien|quienes|cuanto|cuantos|donde|por que|cuando)\b.*\b(?:es|era|fue|son|eran|se|hay|dije|dijiste|hablamos)\b")
@@ -102,6 +120,20 @@ def proxima(repite, desde=None):
                 dia = cuando if hora < a or cuando.date() != desde.date() else cuando + timedelta(days=1)
                 cuando = dia.replace(hour=int(a[:2]), minute=int(a[3:]), second=0, microsecond=0)
         return cuando
+    if repite.get("mes") or repite.get("cada_dias"):
+        h, m = int(repite["hora"][:2]), int(repite["hora"][3:])
+        if repite.get("mes"):
+            for n in range(3):
+                ano, mes = desde.year + (desde.month - 1 + n) // 12, (desde.month - 1 + n) % 12 + 1
+                cuando = datetime(ano, mes, min(repite["mes"], calendar.monthrange(ano, mes)[1]), h, m)
+                if cuando > desde:
+                    return cuando
+        cuando = datetime.strptime(repite["ancla"], "%Y-%m-%d").replace(hour=h, minute=m)
+        if cuando <= desde:
+            n = repite["cada_dias"]
+            cuando += timedelta(days=((desde - cuando).days // n) * n)
+            cuando += timedelta(days=n if cuando <= desde else 0)
+        return cuando
     for n in range(8):
         dia = desde + timedelta(days=n)
         if dia.weekday() not in repite["dias"]:
@@ -111,6 +143,20 @@ def proxima(repite, desde=None):
             if cuando > desde:
                 return cuando
     return None
+
+
+def proximas_veces(lista, ahora, dias=7, tope=300):
+    """Cada momento en que toca avisar en los próximos días. Lo de «cada 2 horas» no va: con la PC apagada no hace falta."""
+    fin, salida = ahora + timedelta(days=dias), []
+    for r in lista:
+        cuando, repite = datetime.fromtimestamp(r["cuando"]), r.get("repite") or {}
+        if repite.get("cada"):
+            continue
+        while cuando and cuando <= fin and len(salida) < tope * 4:
+            if cuando > ahora:
+                salida.append({"cuando": cuando.timestamp(), "texto": r.get("texto") or "", "tipo": r.get("tipo") or "recordatorio"})
+            cuando = proxima(repite, cuando) if repite else None
+    return sorted(salida, key=lambda x: x["cuando"])[:tope]
 
 
 def _lista(cosas):
@@ -123,6 +169,11 @@ def decir(repite):
         n = repite["cada"]
         base = "cada hora" if n == 60 else "cada media hora" if n == 30 else f"cada {n // 60} horas" if n % 60 == 0 else f"cada {n} minutos"
         return base + (f", de {repite['desde']} a {repite['hasta']}" if repite.get("desde") else "")
+    if repite.get("mes"):
+        return f"todos los meses, el {'último día' if repite['mes'] == 31 else repite['mes']} a las {repite['hora']}"
+    if repite.get("cada_dias"):
+        n = repite["cada_dias"]
+        return f"{'día por medio' if n == 2 else 'una vez por semana' if n == 7 else f'cada {n // 7} semanas' if n % 7 == 0 else f'cada {n} días'} a las {repite['hora']}"
     dias = sorted(repite["dias"])
     cuales = "todos los días" if len(dias) == 7 else "de lunes a viernes" if dias == [0, 1, 2, 3, 4] else "los fines de semana" if dias == [5, 6] \
         else "los " + _lista([DIAS[d] + ("s" if d > 4 else "") for d in dias])
@@ -130,25 +181,46 @@ def decir(repite):
 
 
 def tiene_cuando(t):
-    return any(p.search(t) for p in (_DURACION, _HORA_Y_MEDIA, _RELOJ, _CADA, _SEMANAL, _TODOS, _FINDE, _HABILES, _DE_A, _PUNTO,
+    return any(p.search(t) for p in (_DURACION, _HORA_Y_MEDIA, _RELOJ, _CADA, _SEMANAL, _TODOS, _FINDE, _HABILES, _DE_A, _PUNTO, _RATO,
+                                     _MINUTOS_PELADOS, _RELOJ_SUELTO, _DESDE_HASTA, _MENSUAL, _CADA_DIAS, _UN_FINDE, _FIN_DE_MES, _FIESTA, _MOMENTO,
                                      _MANANA, _EL_DIA, _FECHA, _PARTE_SUELTA))
+
+
+def _que_cambia(t):
+    """Al mover uno: ¿dijo el día?, ¿dijo la hora?, ¿aclaró si es de mañana o de tarde? Lo que no dijo queda como estaba."""
+    r = _RELOJ.search(t) or _RELOJ_SUELTO.search(t)
+    clara = bool(r and (_reloj(r) or (0, 0, False))[2])
+    otra = any(p.search(t) for p in (_PUNTO, _MOMENTO, _PARTE_SUELTA))
+    lapso = bool(_DURACION.search(t) or _RATO.search(t))
+    return {"dia": lapso or any(p.search(t) for p in (_MANANA, _EL_DIA, _FECHA, _UN_FINDE, _FIN_DE_MES, _FIESTA)),
+            "reloj": lapso or bool(r) or otra, "clara": lapso or clara or otra}
 
 
 def entender(texto, t, ahora):
     """`t` es el texto sin tildes ni mayúsculas, del mismo largo que `texto`."""
+    mover = _MOVER.search(t)
+    if mover:   # «cambiá la alarma de las 7 a las 8», «pasá el recordatorio del dentista para mañana a las 5»
+        nuevo = entender("recordame " + texto[mover.end():], "recordame " + t[mover.end():], ahora)
+        if nuevo and nuevo[0] == "recordar" and nuevo[1].get("cuando") and not nuevo[1].get("repite"):
+            vieja, quien = _RELOJ.search(" " + mover.group(1)), mover.group(1)
+            r = _reloj(vieja) if vieja else None
+            return "mover_recordatorio", {"texto": "" if r else _limpiar(re.sub(r"^\W*(?:del?|para|que dice)\s+(?:(?:la|el|las|los)\s+)?", "", quien)),
+                                          "hora": _hhmm(r[0], r[1]) if r else "", "cuando": nuevo[1]["cuando"], "alarma": "alarma" in t[mover.start():mover.start(1)], **_que_cambia(t[mover.end():])}
     verbo = _VERBO.search(t)
     borrar = re.search(r"\b(borra|cancela|saca|elimina|olvida)\w*\b", t)
     if borrar and re.search(r"\b(recordatorios?|alarmas?|temporizador(?:es)?|timers?|agenda)\b", t):
         m = re.search(r"\b(?:recordatorio|alarma)s?\s+(?:de |del |para |que dice )(?:la |el |las |los )?(.+)", t)
         if m and not re.search(r"\btod[oa]s\b", t):
-            return "olvidar_recordatorio", {"texto": _limpiar(texto[m.start(1):m.end(1)])}
+            r = re.fullmatch(_RELOJ, "las " + _limpiar(t[m.start(1):m.end(1)]))
+            r = _reloj(r) if r else None
+            return "olvidar_recordatorio", {"texto": "", "hora": _hhmm(r[0], r[1])} if r else {"texto": _limpiar(texto[m.start(1):m.end(1)])}
         return "borrar_recordatorios", {}
     if re.search(r"^\W*(?:(?:decime|mostra(?:me)?|ver?|cuales son)\s+)?(?:que (?:recordatorios|alarmas)|(?:mis|los|las) (?:recordatorios|alarmas)|mi agenda|"
                  r"que tengo (?:agendado|anotado|pendiente|para hoy|para manana|que hacer hoy|que hacer manana|hoy|manana))\b", t) \
             or re.search(r"\b(?:tengo|ver|mostra\w*)\s+(?:\w+ )?(?:recordatorios|alarmas)\b", t) and not re.search(r"\d", t):
         return "recordatorios", {}
 
-    repite_dicho = _TODOS.search(t) or _SEMANAL.search(t) or _CADA.search(t) or _DE_A.search(t) or _FINDE.search(t) or _HABILES.search(t)
+    repite_dicho = _TODOS.search(t) or _SEMANAL.search(t) or _CADA.search(t) or _DE_A.search(t) or _FINDE.search(t) or _HABILES.search(t) or _MENSUAL.search(t) or _CADA_DIAS.search(t)
     if not verbo:
         # «todos los días a esta hora tengo que tomar agua»: no dijo «recordame», pero se entiende
         if not (repite_dicho and len(t) < 140 and re.search(r"\btengo que\b", t) and (_RELOJ.search(t) or _PUNTO.search(t) or _CADA.search(t))):
@@ -182,8 +254,8 @@ def entender(texto, t, ahora):
         for _ in range(8):
             antes = msg
             msg = _limpiar(re.sub(r"^(?:que tengo que|tengo que|que|de que|de|para|por favor|pone(?:me|r)?|poné(?:me)?|podes|podés|podrias|podrías|"
-                                  r"quiero|necesito|y|o|a|en|me|un|una|hola|che|dale|bueno)\b(?!\s*$)\s*", "", msg, flags=re.I))
-            msg = _limpiar(re.sub(r"\s+(?:por favor|para|de|que|a|y|o|en|el|los|las)$", "", msg, flags=re.I))
+                                  r"quiero|necesito|y|o|a|en|me|un|una|timai|hola|che|dale|bueno)\b(?!\s*$)\s*", "", msg, flags=re.I))
+            msg = _limpiar(re.sub(r"\s+(?:por favor|para|del?|que|a|y|o|en|el|los|las)$", "", msg, flags=re.I))
             if msg == antes:
                 break
         if re.fullmatch(r"(?:para|de|que|a|y|o|en|un|una|me|el|la|los|las|algo|por favor)?", msg, flags=re.I):
@@ -230,8 +302,13 @@ def entender(texto, t, ahora):
         n = _numero(d.group(2)) + (0.5 if d.group(4) else 0)
         return listo(ahora + timedelta(seconds=n * _SEGUNDOS[d.group(3)[0]]))
 
+    m = _RATO.search(t) or _MINUTOS_PELADOS.search(t)
+    if m:   # «en un ratito» son 15 minutos; «despertame en 20», 20
+        usar(m)
+        return listo(ahora + timedelta(minutes=int(m.group(1)) if m.re is _MINUTOS_PELADOS else 15))
+
     # --- a qué hora
-    horas, claras = [], []
+    horas, claras, antes = [], [], False
     for m in _RELOJ.finditer(t):
         r = _reloj(m)
         if r is None:
@@ -241,6 +318,7 @@ def entender(texto, t, ahora):
         usar(m)
         horas.append((r[0], r[1]))
         claras.append(r[2])
+        antes = antes or "antes de" in m.group(0)
         # «a las 10, 14 y 18»
         cola = re.match(r"((?:\s*,\s*\d{1,2}(?::\d{2})?)*\s+y\s+\d{1,2}(?::\d{2})?)(?=\W*(?:$|[a-z]))(?!\s*(?:minutos|personas))", t[m.end():])
         if cola and not m.group(3):
@@ -249,11 +327,29 @@ def entender(texto, t, ahora):
                 if int(x.group(1)) < 24:
                     horas.append((int(x.group(1)), int(x.group(2) or 0)))
                     claras.append(int(x.group(1)) > 12)
+    if not horas:
+        m = _DESDE_HASTA.search(t)
+        if m:   # «reunión de 14:00 a 16:00»: avisa al empezar, y el horario queda en el texto
+            horas, claras = [(int(m.group(1)[:-3]), int(m.group(1)[-2:]))], [True]
+        else:
+            m = _RELOJ_SUELTO.search(t)
+            if m:
+                usar(m)
+                r = _reloj(m)
+                if r is None:
+                    return error("Esa hora no existe. Probá con «a las 18:30».")
+                horas, claras = [(r[0], r[1])], [r[2]]
+        if horas and not (horas[0][0] < 24 and horas[0][1] < 60):
+            return error("Esa hora no existe. Probá con «a las 18:30».")
     p = _PUNTO.search(t)
     if p:
         usar(p)
         horas.append({"mediodia": (12, 0), "medio dia": (12, 0), "medianoche": (0, 0)}.get(p.group(1), (ahora.hour, ahora.minute)))
         claras.append(True)
+    momento = _MOMENTO.search(t)
+    if momento and not horas:
+        usar(momento)
+        horas, claras = [_HORA_MOMENTO[next(x for x in momento.groups() if x)]], [True]
     parte = _PARTE_SUELTA.search(t) if not any(a <= x.start() < b for x in [_PARTE_SUELTA.search(t)] if x for a, b in tramos) else None
     if parte:
         usar(parte)
@@ -261,6 +357,32 @@ def entender(texto, t, ahora):
         if horas:
             horas = [(h + 12 if cual != "manana" and h < 12 and not c else h, mi) for (h, mi), c in zip(horas, claras)]
             claras = [True] * len(horas)
+
+    # --- una vez por mes, o cada tantos días
+    m = _MENSUAL.search(t)
+    cada = None if m else _CADA_DIAS.search(t)
+    if m or cada:
+        usar(m or cada)
+        if not horas:
+            horas, claras = [_HORA_PARTE[parte.group(1) or parte.group(2)] if parte else (9, 0)], [True]
+        hora = _hhmm(horas[0][0] if claras[0] else _de_dia(horas[0][0], alarma), horas[0][1])
+        if m:
+            dia = 31 if m.group(2) or m.group(3) else int(m.group(1) or m.group(4) or ahora.day)
+            if not 1 <= dia <= 31:
+                return error("Ese día no existe.")
+            repite = {"mes": dia, "hora": hora}
+        else:
+            n = _numero(cada.group(1)) * (7 if cada.group(2) == "semanas" else 1) if cada.group(1) else 2 if cada.group(3) else 14 if cada.group(4) else 7
+            if n != int(n) or not 1 <= n <= 366:
+                return error("Puedo repetirlo cada 1 a 366 días.")
+            dia = _EL_DIA.search(t) or _SEMANAL.search(t)
+            primera = ahora + timedelta(days=(_DIAS.index(re.search(_DIA, dia.group(1)).group(1)) - ahora.weekday()) % 7 or 7) if dia else ahora
+            if dia:
+                usar(dia)
+            elif hora <= ahora.strftime("%H:%M"):
+                primera += timedelta(days=1)
+            repite = {"cada_dias": int(n), "hora": hora, "ancla": primera.strftime("%Y-%m-%d")}
+        return listo(proxima(repite, ahora), repite=repite)
 
     # --- qué días se repite
     dias, m = None, _DE_A.search(t)
@@ -301,18 +423,29 @@ def entender(texto, t, ahora):
             usar(otro)
             hoy = otro.group(1).startswith(("hoy", "esta"))
             fecha = ahora + timedelta(days=0 if hoy else 2 if otro.group(1).startswith("pasado") else 1)
-    elif _EL_DIA.search(t):
+    elif _EL_DIA.search(t) and not _FECHA.search(t):
         m = usar(_EL_DIA.search(t))
         fecha = ahora + timedelta(days=(_DIAS.index(m.group(1)) - ahora.weekday()) % 7 or 7)
+    elif _UN_FINDE.search(t):
+        usar(_UN_FINDE.search(t))
+        fecha = ahora + timedelta(days=(5 - ahora.weekday()) % 7 or 7)
+    elif _FIN_DE_MES.search(t):
+        usar(_FIN_DE_MES.search(t))
+        fecha = ahora.replace(day=calendar.monthrange(ahora.year, ahora.month)[1])
+    elif _FIESTA.search(t):
+        dia_f, mes_f = _FIESTAS[usar(_FIESTA.search(t)).group(1)]
+        fecha = ahora.replace(day=dia_f, month=mes_f)
+        if fecha.date() < ahora.date():
+            fecha = fecha.replace(year=ahora.year + 1)
     elif _FECHA.search(t):
         m = usar(_FECHA.search(t))
-        mes = _MESES.index(m.group(2)) + 1 if m.group(2) else int(m.group(3)) if m.group(3) else None
-        for n in range(13 if mes is None else 3):
+        mes = _MESES.index(m.group(2)) + 1 if m.group(2) else int(m.group(4)) if m.group(4) else None
+        for n in range(13 if mes is None else 9):   # 9: un 29 de febrero puede estar a 8 años
             try:
                 cual = ahora.replace(year=ahora.year + (n if mes else (ahora.month - 1 + n) // 12), month=mes or (ahora.month - 1 + n) % 12 + 1, day=int(m.group(1)))
             except ValueError:
                 continue
-            if cual.date() >= ahora.date():
+            if cual.date() >= ahora.date() and (not m.group(3) or cual.year == int(m.group(3))):
                 fecha = cual
                 break
         if fecha is None:
@@ -347,5 +480,7 @@ def entender(texto, t, ahora):
             if cuando <= ahora:
                 cuando = ahora.replace(hour=h if clara else _de_dia(h, alarma), minute=mi, second=0, microsecond=0) + timedelta(days=1)
         momentos.append(cuando)
+    if antes:   # «antes de las 5»: media hora antes, si todavía hay tiempo
+        momentos = [x - timedelta(minutes=30) if x - timedelta(minutes=30) > ahora else x for x in momentos]
     momentos = sorted(set(momentos))
     return listo(momentos[0], **({"mas": [x.timestamp() for x in momentos[1:]]} if len(momentos) > 1 else {}))

@@ -130,6 +130,11 @@ function tomarFoto(d) {
   if (d.roto && !app.roto) { app.roto = true; aviso(`Un archivo de Timai estaba dañado. Empecé uno nuevo y guardé el viejo como «${d.roto}», por si hay que rescatar algo.`, "alerta"); }
   Voz.config({ ...d.config.voz, servidor: !!d.funciones?.voz });
 }
+function pintarVersion(v) {
+  const b = $("#btn-version");
+  b.hidden = !v;
+  if (v) { b.title = `Hay una versión nueva: ${v}. Se baja de timaitec.com y se instala encima; no perdés nada.`; b.replaceChildren(icono("bajar", 18), el("span", { textContent: `Bajar la ${v}` })); }
+}
 function repartir(tipo, datos) { try { vistaActual?.alEvento?.(tipo, datos); } catch (e) { console.error(e); } }
 let primeraVez = true;
 function conectarWS() {
@@ -139,11 +144,12 @@ function conectarWS() {
   ws.onmessage = (ev) => {
     const { tipo, datos } = JSON.parse(ev.data);
     if (tipo === "hola") {
-      tomarFoto(datos); pintarCuenta(datos.cuenta); pintarRetiro(datos.pregunta_retiro);
+      tomarFoto(datos); pintarVersion(datos.version_nueva); pintarCuenta(datos.cuenta); pintarRetiro(datos.pregunta_retiro);
       if (primeraVez) { primeraVez = false; iniciarVoz(); if (datos.cuenta?.vinculado) mirarTareas(); }
     } else if (tipo === "estado") app.estado = datos;
     else if (tipo === "pregunta_retiro") { pintarRetiro(datos); preguntarRetiroPorVoz(datos); }
     else if (tipo === "cuenta") pintarCuenta(datos);
+    else if (tipo === "version_nueva") pintarVersion(datos);
     else if (tipo === "recordatorios") app.recordatorios = datos;
     else if (tipo === "funciones") { app.funciones = datos; Voz.config({ servidor: !!datos.voz }); }
     else if (tipo === "conectores" && datos.usables) app.conectores = datos.usables;

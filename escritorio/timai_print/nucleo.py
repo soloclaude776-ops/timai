@@ -71,6 +71,7 @@ class Nucleo:
         self.asistente.arrancar()
         self.aplicar_impresora()
         self.relay.aplicar_config()
+        self.relay.vigilar_version()
         threading.Thread(target=self._buscar_si_se_mueve, daemon=True, name="relocalizar").start()
 
     def bloqueo(self):
@@ -278,8 +279,11 @@ class Nucleo:
         except ErrorAsistente as e:
             return {"ok": False, "texto": str(e), "datos": {"pregunta": True} if datos.get("falta") else None}
 
-    def _a_olvidar_recordatorio(self, texto=""):
-        return {"ok": True, "texto": self.asistente.olvidar(texto)}
+    def _a_olvidar_recordatorio(self, texto="", hora=""):
+        return {"ok": True, "texto": self.asistente.olvidar(texto, hora)}
+
+    def _a_mover_recordatorio(self, **datos):
+        return {"ok": True, "texto": self.asistente.mover(**datos)}
 
     def _a_recordatorios(self):
         return {"ok": True, "texto": self.asistente.recordatorios()}

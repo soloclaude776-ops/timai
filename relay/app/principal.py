@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acceso, buscador, charlas, cobros, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, redes, tareas, vestidor
+from . import acceso, buscador, charlas, cobros, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, redes, respaldo, tareas, vestidor
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.5.3"
+VERSION = "0.5.4"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -176,6 +176,7 @@ async def _inicio():
     asyncio.create_task(_tareas_diarias())
     if not os.environ.get("RENDER"):   # las tareas programadas las corre un solo servidor: el del VPS
         app.state.girando = asyncio.create_task(reloj.girar())
+        app.state.respaldo = asyncio.create_task(reloj_respaldo.girar())
         app.state.redes = asyncio.create_task(reloj_redes.girar())
     log.info("Relay listo (base: %s)", db.URL.split("@")[-1])
 
@@ -940,6 +941,14 @@ async def _avisar_tarea(f, r):
 
 
 reloj = tareas.Reloj(_tarea_con_ia, _avisar_tarea)
+
+
+async def _avisar_respaldo(f):
+    await run_in_threadpool(push.enviar, f["usuario_id"], f["texto"] or ("Alarma" if f["alarma"] else "Recordatorio"),
+                            "Tu PC está apagada o sin internet, así que te aviso acá.", "/", f"recordatorio-{f['id']}")
+
+
+reloj_respaldo = respaldo.Reloj(lambda eid: eid in hub.equipos, _avisar_respaldo)
 _al_dia = set()
 
 
@@ -1010,6 +1019,18 @@ async def guardar_tarea(req: Request):
     await run_in_threadpool(tareas.guardar, u["id"], await _json(req))
     reloj.despertar()
     return await run_in_threadpool(tareas.listar, u["id"])
+
+
+@app.post("/api/recordatorios/respaldo")
+async def respaldar_recordatorios(req: Request):
+    """Una PC manda sus próximos recordatorios, para que lleguen al celular si se apaga. Con la lista vacía, se borran."""
+    eq = await run_in_threadpool(cuentas.equipo_por_token, _token(req))
+    if not eq:
+        raise HTTPException(401, "Iniciá sesión con tu cuenta de Timai para usar esto.")
+    acceso.freno(("respaldo", eq["id"]), 120, 600)
+    n = await run_in_threadpool(respaldo.guardar, eq, (await _json(req, 200_000)).get("lista"))
+    reloj_respaldo.despertar()
+    return {"guardados": n, "celulares": await run_in_threadpool(respaldo.celulares, eq["usuario_id"])}
 
 
 _corridas = {}   # usuario -> [tiempos] de «Probar ahora»

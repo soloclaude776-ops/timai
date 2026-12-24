@@ -19,7 +19,7 @@ from .impresora import descubrir
 from .impresora.bambu import serie_desde_certificado
 from .mente import ErrorMente
 from .permisos import ErrorPermiso
-from .relay_cliente import ErrorRelay
+from .relay_cliente import ErrorRelay, version_nueva
 from .rutas import crear_rutas
 
 log = logging.getLogger("timai.servidor")
@@ -78,6 +78,7 @@ def crear_app(nucleo):
     def foto_inicial():
         return {
             "version": VERSION,
+            "version_nueva": version_nueva(),
             "estado": nucleo.impresora.estado(),
             "pregunta_retiro": nucleo.retiro.pregunta,
             "config": nucleo.config.publica(),

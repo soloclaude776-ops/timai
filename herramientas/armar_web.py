@@ -33,7 +33,7 @@ def datos_para_buscadores(*cosas):
     return '\n  <script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@graph": list(cosas)}, ensure_ascii=False) + "</script>"
 
 
-ORGANIZACION = {"@type": "Organization", "@id": f"{SITIO}/#timai", "name": "Timai Tec", "alternateName": "Timai", "url": f"{SITIO}/", "logo": f"{SITIO}/img/conector.png",
+ORGANIZACION = {"@type": "Organization", "@id": f"{SITIO}/#timai", "name": "Timai Tec", "alternateName": ["Timai", "TimAI", "TimAI Tec", "TimAI Tech"], "sameAs": ["https://www.instagram.com/timai_tec/"], "url": f"{SITIO}/", "logo": f"{SITIO}/img/conector.png",
                 "description": "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos, en español rioplatense.",
                 "foundingLocation": {"@type": "Country", "name": "Uruguay"}, "areaServed": ["UY", "AR"], "knowsLanguage": "es-UY"}
 APLICACION = {"@type": "SoftwareApplication", "@id": f"{SITIO}/desktop#app", "name": "Timai Desktop", "url": f"{SITIO}/desktop", "image": f"{SITIO}/img/app-pagina.webp",
@@ -60,7 +60,10 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   <meta name="description" content="{descripcion}">
   <link rel="canonical" href="{url}">
   <meta name="theme-color" content="#141619">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <link rel="icon" href="icono-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icono-192.png">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Timai">
   <meta property="og:locale" content="es_UY">
@@ -111,6 +114,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
     <b>Legal</b>
     <a href="/privacidad">Política de privacidad</a><a href="/cookies">Política de cookies</a>
     <a href="/cookies" data-cookies>Configurar cookies</a>
+    <a href="https://www.instagram.com/timai_tec/" target="_blank" rel="noopener">Instagram</a>
     <a href="mailto:{CONTACTO}">{CONTACTO}</a>
   </div>
   <span class="pie-copy">© 2026 Timai Tec</span>
@@ -341,7 +345,7 @@ def inicio():
       <a class="boton principal" href="/cuenta">Crear mi cuenta</a>
     </div>
   </section>"""
-    pagina("index", "Timai: agente de IA hecho en Uruguay, 100% rioplatense", "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos. Habla rioplatense, programa, diseña, navega y te recuerda las cosas. Gratis en la beta.", cuerpo, extra_head=MODEL_VIEWER + datos_para_buscadores(ORGANIZACION, {"@type": "WebSite", "@id": f"{SITIO}/#web", "name": "Timai", "alternateName": "Timai Tec", "url": f"{SITIO}/", "inLanguage": "es-UY", "publisher": {"@id": f"{SITIO}/#timai"}}))
+    pagina("index", "Timai: agente de IA hecho en Uruguay, 100% rioplatense", "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos. Habla rioplatense, programa, diseña, navega y te recuerda las cosas. Gratis en la beta.", cuerpo, extra_head=MODEL_VIEWER + datos_para_buscadores(ORGANIZACION, {"@type": "WebSite", "@id": f"{SITIO}/#web", "name": "Timai", "alternateName": ["Timai Tec", "TimAI Tec", "TimAI Tech"], "url": f"{SITIO}/", "inLanguage": "es-UY", "publisher": {"@id": f"{SITIO}/#timai"}}))
 
 
 # ---------------------------------------------------------------- Timai Tech
@@ -799,7 +803,7 @@ def desktop():
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
         ("Siempre a mano", "Una barrita de vidrio vive arriba de tus ventanas. Le pasás el mouse, o Ctrl + Alt + T, y le escribís o le hablás. Si molesta, le decís «escondete»."),
         ("Decís «Timai» y aparece", "Si lo activás, espera su nombre en tu PC. Hasta que lo nombrás, no manda nada a internet."),
-        ("Recordatorios", "«Agendame para mañana a las 3 que tengo que mirar el mail» o «todos los días a las 10, tomar agua». Te avisa arriba de todo, con la PC prendida y Timai abierto."),
+        ("Recordatorios", "«Agendame para mañana a las 3 que tengo que mirar el mail» o «todos los días a las 10, tomar agua». Te avisa arriba de todo, con la PC prendida y Timai abierto. Si querés, con la PC apagada te llega al celular."),
         ("Centro de tus Timai", "Desde acá se conectan Timai Print, Timai Tech, Timai Glasses y los complementos."),
         ("Tu cuenta en todos lados", "Entrás una vez con tu email y queda guardado. La misma cuenta sirve en el celular."),
     ])}
@@ -946,7 +950,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 24 de diciembre de 2026 (versión 10)</p>
+    <p class="nota">Última actualización: 24 de diciembre de 2026 (versión 11)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -965,7 +969,7 @@ def privacidad():
       <li><b>Avisos:</b> si aceptás notificaciones, la dirección que nos da tu navegador para mandártelas.</li>
       <li><b>Suscripción:</b> si estás en la beta o al día con el pago, y hasta qué fecha. Si pagás con Mercado Pago, también el número del pago, el monto y la fecha. Nunca vemos tu tarjeta.</li>
       <li><b>Tu voz:</b> cuando le hablás a Timai, el audio de esa frase se pasa a texto y se descarta. No guardamos grabaciones. Si activás «Aparecer cuando digo Timai» (viene apagado), el reconocimiento de voz de Windows espera esa palabra dentro de tu PC: lo que se dice sin nombrarlo no se guarda ni sale de ahí, y solo la frase que empieza con «Timai» se manda para pasarla a texto.</li>
-      <li><b>Recordatorios de la PC:</b> los que le pedís a Timai Desktop («recordame a las 3…») se guardan en tu PC.</li>
+      <li><b>Recordatorios de la PC:</b> los que le pedís a Timai Desktop («recordame a las 3…») se guardan en tu PC. Si prendés «Avisarme en el celular si la PC está apagada» (viene apagado), los de los próximos 7 días se guardan también en nuestro servidor, y cada uno se borra cuando suena. Si lo apagás, se borran todos.</li>
       <li><b>Visitas a timaitec.com</b> (solo si aceptás las cookies de analítica): un identificador al azar guardado en una cookie,
       la página que viste, de qué sitio venías, la zona horaria y el idioma de tu navegador (para saber aproximadamente desde dónde
       nos visitan), el tipo de equipo y navegador, el tamaño de pantalla, la campaña que te trajo y la fecha y hora. No guardamos tu
@@ -995,7 +999,7 @@ def privacidad():
     <p>Usamos estos proveedores, que tratan datos solo para prestarnos el servicio:</p>
     <ul>
       <li><b>Render</b> (Estados Unidos): aloja este sitio web.</li>
-      <li><b>Hostinger</b>: aloja el servidor que conecta tu PC con tu celular y corre tus tareas programadas.</li>
+      <li><b>Hostinger</b>: aloja el servidor que conecta tu PC con tu celular y corre tus tareas programadas y los recordatorios que elijas recibir en el celular.</li>
       <li><b>Neon</b> (Estados Unidos): guarda la base de datos de cuentas.</li>
       <li><b>Google, Apple y Mozilla</b>: entregan las notificaciones a tu celular o navegador.</li>
       <li><b>Groq</b> (Estados Unidos): hace funcionar la IA incluida de Timai Desktop. Recibe, a través de nuestro servidor, lo que le escribís, la parte de la charla que hace falta, lo que guardaste en Memoria y el texto de los archivos que sumás. Si le hablás, el audio de cada frase para pasarlo a texto. Si le pedís que navegue por vos, tu pedido y el texto de las páginas que va abriendo. No le mandamos tu nombre, tu email ni tu cuenta. No le pases datos delicados.</li>

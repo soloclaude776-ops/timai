@@ -73,14 +73,27 @@ function formularioTarea(t) {
   });
 }
 
+// Que los recordatorios de la PC lleguen al celular cuando está apagada. Viene apagado: así sus textos no salen de la PC.
+function alCelular() {
+  const c = el("input", { type: "checkbox", role: "switch", checked: !!app.config?.asistente?.al_celular }), nota = el("p", { className: "tenue", role: "status", hidden: true });
+  const decir = (r) => { nota.textContent = r?.prendido && !r.celulares ? "Falta un paso: entrá a Timai en el celular con tu misma cuenta y prendé los avisos." : ""; nota.hidden = !nota.textContent; };
+  c.onchange = async () => {
+    c.disabled = true;
+    try { const r = await post("/api/recordatorios/celular", { prender: c.checked }); if (app.config?.asistente) app.config.asistente.al_celular = r.prendido; decir(r); if (!r.prendido || r.celulares) aviso(r.prendido ? "Listo. Con la PC apagada, te aviso en el celular." : "Listo. Ya no quedan en el servidor.", "ok"); }
+    catch (e) { c.checked = !c.checked; aviso(e.message, "error"); }
+    c.disabled = false;
+  };
+  return el("section", { className: "tarjeta" }, el("label", { className: "llave" }, el("div", {}, el("b", { textContent: "Avisarme en el celular si la PC está apagada" }), el("small", { className: "tenue", textContent: "Los de los próximos 7 días se guardan en el servidor de Timai hasta que suenan. Los de «cada dos horas» suenan solo en la PC." })), c), nota);
+}
+
 Vistas.tareas = {
   montar(raiz) {
-    const lista = el("div", { className: "tareas" }), bandeja = el("div"), locales = el("ul", { className: "lista" }), ideas = el("div", { className: "ideas-grandes" });
+    const lista = el("div", { className: "tareas" }), bandeja = el("div"), locales = el("ul", { className: "lista" }), llaveCelu = el("div", { style: "margin-top:14px" }), ideas = el("div", { className: "ideas-grandes" });
     const nueva = async (t = {}) => { const d = await formularioTarea(t); if (d) { pintar(d); aviso(t.id ? "Tarea guardada." : "Listo, quedó programada.", "ok"); } };
     const hacer = (t, que) => intentar(async () => { pintar(await post(`/api/tareas/${t.id}/${que}`)); if (que === "correr") aviso("Haciéndola… el resultado aparece acá abajo.", "ok"); });
     raiz.append(cabecera("Tareas", "Corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", boton("Tarea nueva", () => nueva(), { ico: "mas", clase: "btn primario" })),
       lista, bandeja, el("h2", { textContent: "Ideas para empezar" }), ideas);
-    if (!app.celular) raiz.append(el("h2", { textContent: "Recordatorios de esta PC" }), locales, el("p", { className: "tenue", textContent: "Estos suenan mientras Timai esté abierto. Pedilos en el chat: «recordame a las 18:30 sacar al perro»." }));
+    if (!app.celular) raiz.append(el("h2", { textContent: "Recordatorios de esta PC" }), locales, el("p", { className: "tenue", textContent: "Pedilos en el chat: «recordame a las 18:30 sacar al perro». Suenan mientras Timai esté abierto." }), llaveCelu);
     ideas.append(...SUGERIDAS.map((x) => el("button", { type: "button", onclick: () => nueva(structuredClone(x)) }, el("i", {}, icono(TIPOS_TAREA[x.tipo].ico, 21)), el("span", {}, el("b", { textContent: x.nombre }), el("small", { textContent: cuandoTexto(x.cuando) })))));
 
     function pintar(d) {
@@ -106,8 +119,9 @@ Vistas.tareas = {
     }
     const cargar = () => api("/api/tareas").then(pintar).catch((e) => lista.replaceChildren(vacio("nube", "No pude leer tus tareas", e.message, boton("Reintentar", cargar))));
     const pintarLocales = (l) => locales.replaceChildren(...(l?.length ? l.map((r) => el("li", {}, icono("reloj", 17), el("div", {}, el("b", { textContent: r.texto || (r.tipo === "alarma" ? "Alarma" : "Recordatorio") }), el("small", { className: "tenue", textContent: r.momento })), botonIcono("tacho", "Borrar", () => intentar(() => post("/api/accion/borrar_recordatorio", { id: r.id }))))) : [el("li", { className: "tenue", textContent: "No hay ninguno." })]));
-    pintarLocales(app.recordatorios);
+    const pintarLlave = () => { if (!app.celular) llaveCelu.replaceChildren(app.config ? alCelular() : ""); };   // los ajustes pueden llegar después que la pantalla
+    pintarLocales(app.recordatorios); pintarLlave();
     cargar();
-    return { alEvento(tipo, datos) { if (tipo === "tarea") cargar(); if (tipo === "recordatorios" || tipo === "hola") pintarLocales(app.recordatorios); } };
+    return { alEvento(tipo, datos) { if (tipo === "tarea") cargar(); if (tipo === "recordatorios" || tipo === "hola") pintarLocales(app.recordatorios); if (tipo === "hola") pintarLlave(); } };
   },
 };
