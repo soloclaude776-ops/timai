@@ -4,7 +4,7 @@
   8.000 tokens por minuto. Por eso hay un tope diario por cuenta, y si un modelo se queda sin cupo se usa el siguiente.
 - El cifrado usa TIMAI_SECRETO (variable del servidor, no está en la base): con la base sola no se puede leer la clave.
 - También se puede conectar a mano otro motor compatible con OpenAI con TIMAI_IA_URL, TIMAI_IA_CLAVE y TIMAI_IA_MODELO.
-- Imágenes (laboratorio): TIMAI_IMG_URL, TIMAI_IMG_CLAVE, TIMAI_IMG_MODELO, TIMAI_IMG_DIARIO.
+- Imágenes, y chat de respaldo cuando Groq llega a su tope: estudio.py. TIMAI_IMG_DIARIO cambia cuántas imágenes por cuenta y por día.
 """
 
 import base64
@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import db
+from . import db, estudio
 from .creativo import PARAMETROS
 
 log = logging.getLogger("relay.ia")
@@ -94,7 +94,7 @@ def _motor():
 def lista(clase):
     if clase == "IA":
         return _motor() is not None
-    return bool(_env(clase, "URL") and _env(clase, "CLAVE") and _env(clase, "MODELO"))
+    return estudio.listo()
 
 
 def funciones(u=None):
@@ -252,6 +252,9 @@ def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
     salida = min(int(max_tokens or 1800), 6000, TOPE_TOKENS - entrada)
     if salida < min(350, int(max_tokens or 1800)):
         raise ErrorIA("Es muy largo para la IA de Timai. Probá con un texto más corto o empezá una charla nueva.")
+
+    def _respaldo():
+        return estudio.chat(mensajes, salida, calor, fuerte if pensar else normal, transmitir, chico, formato) if groq else None
     for vuelta in range(2):
         orden = sorted(modelos, key=lambda m: (_falta(m, entrada + salida) > 0, modelos.index(m)))
         for modelo in orden:
@@ -287,11 +290,17 @@ def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
                     log.warning("Groq %s con %s: %s", e.code, modelo, detalle[:300])
                     raise ErrorIA(f"La IA respondió con un error ({e.code}). Probá de nuevo.")
             except OSError:
+                otra = _respaldo()
+                if otra:
+                    return otra
                 raise ErrorIA("La IA de Timai no responde ahora. Probá en un rato.")
         espera = min(_falta(m, entrada + min(salida, 1200)) for m in modelos)
         if vuelta or espera > 15:
             break
         time.sleep(espera + 0.3)
+    otra = _respaldo()
+    if otra:
+        return otra
     minutos = max(1, round(espera / 60))
     raise ErrorIA("La IA de Timai llegó a su tope gratis por ahora. " + (
         "Probá en un minuto." if minutos <= 1 else f"Vuelve en unos {minutos} minutos." if minutos < 90 else "Se va renovando durante el día."))
@@ -353,7 +362,7 @@ def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
                     if v:
                         letras += len(v)
                         yield {"v": v}
-            yield {"fin": fin, "restan": restan(u), "modelo": modelo.split("/")[-1]}
+            yield {"fin": fin, "restan": restan(u)} | ({"modelo": modelo.split("/")[-1]} if u["es_admin"] else {})   # qué IA es, solo lo ve el administrador
         except OSError:
             yield {"error": "Se cortó la conexión con la IA. Probá de nuevo."}
         finally:
@@ -377,29 +386,22 @@ def completar(mensajes, max_tokens=1200, u=None, tarea="programada", formato=Non
     return (d["choices"][0]["message"].get("content") or "").strip()
 
 
-# ---------------------------------------------------------------- imágenes (laboratorio)
+# ---------------------------------------------------------------- imágenes
 def contar_imagen(uid):
-    tope, clave = int(_env("IMG", "DIARIO") or 10), (uid, _hoy())
+    tope, clave = int(_env("IMG", "DIARIO") or 5), (uid, _hoy())
     if _uso_img.get(clave, 0) >= tope:
-        raise ErrorIA(f"Llegaste al límite de hoy ({tope}). Mañana se renueva.")
+        raise ErrorIA(f"Llegaste a tus {tope} dibujos de hoy. Mañana se renuevan.")
     for k in [k for k in _uso_img if k[1] != clave[1]]:
         _uso_img.pop(k)
     _uso_img[clave] = _uso_img.get(clave, 0) + 1
 
 
-def imagen(pedido, forma):
-    medidas = {"cuadrada": "1024x1024", "vertical": "1024x1536", "horizontal": "1536x1024"}
-    req = urllib.request.Request(_env("IMG", "URL").rstrip("/") + "/images/generations", data=json.dumps(
-        {"model": _env("IMG", "MODELO"), "prompt": pedido, "n": 1, "size": medidas.get(forma, "1024x1024"),
-         "response_format": "b64_json"}).encode(),
-        headers={"Authorization": f"Bearer {_env('IMG', 'CLAVE')}", "Content-Type": "application/json", "User-Agent": "Timai"})
+def imagen(uid, pedido, forma):
+    """Cuenta el dibujo antes de hacerlo; si no sale, lo devuelve."""
+    contar_imagen(uid)
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            d = (json.loads(r.read()).get("data") or [{}])[0]
-    except urllib.error.HTTPError as e:
-        raise ErrorIA("El motor de imágenes está muy ocupado; probá en un rato." if e.code == 429 else f"El motor de imágenes respondió {e.code}.")
-    except OSError:
-        raise ErrorIA("El motor de imágenes no responde ahora.")
-    if not d.get("b64_json"):
-        raise ErrorIA("El motor de imágenes no devolvió nada.")
-    return "data:image/png;base64," + d["b64_json"]
+        return estudio.dibujar(pedido, forma)
+    except estudio.ErrorEstudio as e:
+        clave = (uid, _hoy())
+        _uso_img[clave] = max(0, _uso_img.get(clave, 1) - 1)
+        raise ErrorIA(str(e))

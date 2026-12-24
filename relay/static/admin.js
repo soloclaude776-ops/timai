@@ -106,7 +106,7 @@ async function cargar() {
     return;
   }
   $("#entrar").hidden = true; $("#panel").hidden = $("#salir").hidden = false; $("#error").textContent = "";
-  pintar(); cargarIA(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
+  pintar(); cargarIA(); cargarEstudio(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
 }
 
 
@@ -153,6 +153,22 @@ $("#ia-probar").onclick = conBoton($("#ia-probar"), probarIA);
 $("#ia-pausa").onclick = conBoton($("#ia-pausa"), () => cambiarIA({ activa: !ia.activa }, ia.activa ? "IA en pausa." : "IA prendida."));
 $("#ia-borrar").onclick = conBoton($("#ia-borrar"), async () => { if (confirm("¿Quitar la clave? Todos se quedan sin la IA incluida hasta que pongas otra.")) { await cambiarIA({ borrar: true }, "Clave quitada."); $("#ia-respuesta").hidden = true; } });
 
+
+// ---------------------------------------------------------------- imágenes y chat de respaldo
+function pintarEstudio(d) {
+  $("#s-estado").className = "estado-ia " + (d.conectada ? "bien" : "mal"); $("#s-estado").textContent = d.conectada ? (d.descansa ? "Llegó al tope de hoy" : "Funcionando") : "Sin conectar";
+  $("#s-explica").textContent = d.conectada ? `Todos pueden dibujar con Timai, y el chat tiene respaldo si la otra IA llega a su tope. La clave termina en ${d.final} y está cifrada.`
+    : d.ilegible ? "Hay una clave guardada, pero este servidor no la puede abrir. Pegala de nuevo."
+    : "Una segunda IA gratis: dibuja imágenes y contesta el chat cuando la otra llega a su tope.";
+  $("#s-pasos").open = !d.conectada; $("#s-botones").hidden = !d.conectada;
+}
+async function cargarEstudio() { try { pintarEstudio(await api("/api/admin/estudio")); } catch (e) { $("#s-estado").textContent = "sin datos"; } }
+$("#f-estudio").onsubmit = conBoton($("#f-estudio .btn"), async () => {
+  pintarEstudio(await api("/api/admin/estudio", { method: "POST", body: JSON.stringify({ cuenta: $("#s-cuenta").value, clave: $("#s-clave").value }) }));
+  $("#s-clave").value = ""; aviso("¡Conectada! Tocá «Probar un dibujo».");
+});
+$("#s-probar").onclick = conBoton($("#s-probar"), async () => { const d = await api("/api/admin/estudio/probar", { method: "POST" }); $("#s-imagen").src = d.imagen; $("#s-imagen").hidden = false; });
+$("#s-borrar").onclick = conBoton($("#s-borrar"), async () => { if (confirm("¿Quitar la clave? Se apagan los dibujos y el respaldo del chat.")) { pintarEstudio(await api("/api/admin/estudio", { method: "POST", body: JSON.stringify({ borrar: true }) })); $("#s-imagen").hidden = true; } });
 
 // ---------------------------------------------------------------- entrar con Google
 function pintarGoogle(d) {

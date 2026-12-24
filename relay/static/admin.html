@@ -61,6 +61,27 @@
     <p id="ia-respuesta" class="burbuja-ia" hidden></p>
   </section>
 
+  <section class="tarjeta" id="estudio">
+    <div class="cab"><h2>Imágenes y chat de respaldo</h2><span class="estado-ia" id="s-estado">—</span></div>
+    <p class="tenue" id="s-explica"></p>
+    <form id="f-estudio" class="form ia-clave">
+      <label>Account ID <input id="s-cuenta" placeholder="32 letras y números" autocomplete="off" spellcheck="false"></label>
+      <label>API Token <input type="password" id="s-clave" autocomplete="off" spellcheck="false"></label>
+      <button class="btn primario">Conectar</button>
+    </form>
+    <details id="s-pasos"><summary>Cómo lo consigo gratis</summary>
+      <ol>
+        <li>Entrá a <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank" rel="noopener">Cloudflare, Workers AI</a>. Si no tenés cuenta, se crea ahí. Si sos menor, que la cree un adulto.</li>
+        <li>Tocá «Use REST API» y después «Create a Workers AI API Token».</li>
+        <li>Tocá «Create API Token», copialo y pegalo acá. Se ve una sola vez.</li>
+        <li>En la misma página copiá el «Account ID», pegalo acá y tocá «Conectar».</li>
+      </ol>
+      <p class="tenue">No hace falta poner tarjeta: si se llega al tope gratis del día, espera hasta el día siguiente y no cobra nada.</p>
+    </details>
+    <div class="fila" id="s-botones" hidden><button class="btn" id="s-probar">Probar un dibujo</button><button class="btn peligro" id="s-borrar">Quitar</button></div>
+    <img id="s-imagen" alt="Dibujo de prueba" style="max-width:260px;border-radius:14px;margin-top:12px" hidden>
+  </section>
+
   <section class="tarjeta" id="google">
     <div class="cab"><h2>Entrar con Google</h2><span class="estado-ia" id="g-estado">—</span></div>
     <p class="tenue">Con esto aparece el botón «Continuar con Google» en la app, el celular y la web.</p>
@@ -171,6 +192,6 @@
   .i-acciones{display:flex;gap:8px;margin-top:6px}
 </style>
 <div id="avisos" class="avisos"></div>
-<script src="admin.js?v=7"></script>
+<script src="admin.js?v=8"></script>
 </body>
 </html>

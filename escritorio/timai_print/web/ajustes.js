@@ -60,7 +60,7 @@ const AJUSTES = {
       el("details", { className: "tarjeta ia" + (tipo === "otra" ? " elegida" : ""), open: tipo === "otra" }, el("summary", { textContent: "Otra IA (Ollama, LM Studio, OpenRouter…)" }), campoAjuste("Dirección", url, "Tiene que ser compatible con OpenAI."), campoAjuste("Clave", clave), campoAjuste("Modelo", modelo),
         el("div", { className: "fila final" }, boton("Usar esta", () => intentar(async () => { if (!url.value.trim()) throw new Error("Falta la dirección."); await guardarConfig({ ia: { otra_url: url.value.trim(), otra_clave: clave.value.trim(), otra_modelo: modelo.value.trim() }, cerebro: { tipo: "otra" } }, ""); AJUSTES.ia(c); $(".prueba-ia", c).click(); }), { clase: "btn primario" }))),
       avanzado, simple("comandos", "Sin IA", "Solo órdenes fijas: abrir programas, recordatorios, clima, cuentas y la impresora."),
-      el("p", { className: "tenue", textContent: "Tus claves se guardan cifradas en esta PC. Con la automática, lo que escribís pasa por el servidor de Timai y lo contesta Groq; con una clave tuya va directo a esa IA." })));
+      el("p", { className: "tenue", textContent: "Tus claves se guardan cifradas en esta PC. Con la automática, lo que escribís pasa por el servidor de Timai hacia el servicio de IA que lo contesta (cuáles son, en timaitec.com/privacidad); con una clave tuya va directo a esa IA." })));
   },
 
   voz(c) {

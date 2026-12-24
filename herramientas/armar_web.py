@@ -787,7 +787,7 @@ def desktop():
 {bloque_privacidad("desktop", [
     "Las charlas, los proyectos y los diseños quedan guardados en tu PC, no en nuestros servidores.",
     "Las claves y códigos que cargás se guardan cifrados con la protección de Windows.",
-    "Con la IA incluida, lo que escribís pasa por nuestro servidor hacia Groq para contestarte. No guardamos el texto, solo cuántos mensajes usaste.",
+    "Con la IA incluida, lo que escribís pasa por nuestro servidor hacia el servicio de IA que te contesta (en Privacidad decimos cuáles son). No guardamos el texto, solo cuántos mensajes usaste.",
     "Si conectás una IA con tu propia clave, recibe lo que le escribís y los archivos o fotos que le sumás, directo desde tu PC.",
     "El navegador viene apagado. Tu historial queda en tu PC y Timai lee una página solo si se lo pedís.",
     "Las tareas programadas sí se guardan en nuestro servidor, porque corren ahí. Las borrás cuando quieras.",
@@ -903,7 +903,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 23 de diciembre de 2026 (versión 6)</p>
+    <p class="nota">Última actualización: 23 de diciembre de 2026 (versión 7)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -954,6 +954,7 @@ def privacidad():
       <li><b>Neon</b> (Estados Unidos): guarda la base de datos de cuentas.</li>
       <li><b>Google, Apple y Mozilla</b>: entregan las notificaciones a tu celular o navegador.</li>
       <li><b>Groq</b> (Estados Unidos): hace funcionar la IA incluida de Timai Desktop. Recibe, a través de nuestro servidor, lo que le escribís, la parte de la charla que hace falta, lo que guardaste en Memoria y el texto de los archivos que sumás. No le mandamos tu nombre, tu email ni tu cuenta. No le pases datos delicados.</li>
+      <li><b>Cloudflare</b> (Estados Unidos): hace los dibujos de Timai y contesta el chat cuando Groq llega a su tope. Recibe, a través de nuestro servidor, lo que pedís dibujar o, en el chat, lo mismo que recibe Groq. No le mandamos tu nombre, tu email ni tu cuenta. Según sus condiciones, no guarda esos pedidos ni entrena con ellos. Nosotros tampoco guardamos lo que pediste ni el dibujo.</li>
       <li><b>La IA que conectes vos</b> en Timai Desktop, con tu propia clave: <b>Google Gemini</b> o <b>Groq</b> (Estados Unidos), u otro servicio que elijas. Recibe directo desde tu PC lo que le escribís o decís y los archivos o fotos que sumás, para contestarte. Se rige por las condiciones de ese servicio; en los planes gratis, algunos usan lo que les mandás para mejorar sus modelos, así que no le pases datos delicados.</li>
       <li><b>Exa y Wikipedia</b>: cuando Timai busca en la web, reciben solo lo que hay que buscar. No les mandamos tu cuenta, tu email ni la charla.</li>
       <li><b>Iconify, Wikimedia Commons, Openverse y Fontsource</b>: de ahí salen los íconos, las fotos y las letras de las páginas que hace Timai. Reciben solo la palabra que se busca.</li>
@@ -1007,7 +1008,7 @@ def privacidad():
     <ul>
       <li>Funciona en tu PC. Las charlas, los proyectos, los diseños, la memoria y la configuración quedan en tu PC.</li>
       <li>Las claves que cargás (por ejemplo, la del servicio de voz) se guardan cifradas con la protección de Windows y no se mandan a nuestros servidores.</li>
-      <li>Si usás la IA incluida con tu cuenta, tu pedido va de tu PC a nuestro servidor y de ahí a Groq, que lo contesta. Pasa en el momento: no guardamos el texto. Se manda lo que pedís, la parte de la charla que hace falta, lo que guardaste en Memoria y los archivos que sumaste o, en Proyectos y Código, los de la carpeta que elegiste.</li>
+      <li>Si usás la IA incluida con tu cuenta, tu pedido va de tu PC a nuestro servidor y de ahí a Groq o a Cloudflare, que lo contestan. Pasa en el momento: no guardamos el texto. Se manda lo que pedís, la parte de la charla que hace falta, lo que guardaste en Memoria y los archivos que sumaste o, en Proyectos y Código, los de la carpeta que elegiste.</li>
       <li>Si conectás una IA externa con tu propia clave (Google Gemini, Groq u otra), tu PC le manda en el momento lo que le pedís, la parte de la charla que hace falta para entenderlo, lo que guardaste en Memoria y los archivos o fotos que sumaste. En Proyectos y Código, también los archivos de la carpeta que elegiste. No pasa por nuestros servidores.</li>
       <li>Las respuestas las escribe una inteligencia artificial y pueden tener errores. Podés reportar cualquiera con la banderita que aparece debajo.</li>
       <li>Ningún archivo tuyo cambia sin que aceptes el cambio. Si sumaste archivos a la charla, Timai también te pide permiso antes de abrir programas o páginas.</li>

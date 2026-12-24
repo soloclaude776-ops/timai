@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acceso, buscador, charlas, creativo, cuentas, db, google_id, ia, leer_aparte, lectura, mente, push, tareas, vestidor
+from . import acceso, buscador, charlas, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, tareas, vestidor
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
@@ -426,6 +426,33 @@ async def admin_ia_cambiar(req: Request):
         await run_in_threadpool(ia.conectar, d["clave"])
     await run_in_threadpool(ia.configurar, d)
     return await run_in_threadpool(ia.estado)
+
+
+@app.get("/api/admin/estudio")
+def admin_estudio(req: Request):
+    _admin(req)
+    return estudio.estado()
+
+
+@app.post("/api/admin/estudio")
+async def admin_estudio_cambiar(req: Request):
+    """La segunda IA gratis: imágenes y respaldo del chat."""
+    await run_in_threadpool(_admin, req)
+    d = await _json(req, 2000)
+    try:
+        await run_in_threadpool(lambda: estudio.quitar() if d.get("borrar") else estudio.conectar(d.get("cuenta"), d.get("clave")))
+    except estudio.ErrorEstudio as e:
+        raise HTTPException(400, str(e))
+    return await run_in_threadpool(estudio.estado)
+
+
+@app.post("/api/admin/estudio/probar")
+def admin_estudio_probar(req: Request):
+    _admin(req)
+    try:
+        return {"imagen": estudio.dibujar("Un robot chiquito turquesa que saluda, con una pantalla oscura de cara y dos ojos redondeados", "cuadrada")}
+    except estudio.ErrorEstudio as e:
+        raise HTTPException(503, str(e))
 
 
 @app.get("/api/admin/google")
@@ -1010,13 +1037,12 @@ async def ia_imagen(req: Request):
     u = await run_in_threadpool(_dueno, req)
     _exigir_pago(u)
     if not ia.lista("IMG"):
-        raise HTTPException(503, "Imágenes con IA todavía está en el laboratorio.")
+        raise HTTPException(503, "Las imágenes todavía no están prendidas.")
     d = await _json(req)
     pedido = str(d.get("pedido") or "").strip()[:1000]
     if not pedido:
         raise HTTPException(400, "Contame qué dibujo.")
-    ia.contar_imagen(u["id"])
-    return {"imagen": await run_in_threadpool(ia.imagen, pedido, d.get("forma"))}
+    return {"imagen": await run_in_threadpool(ia.imagen, u["id"], pedido, str(d.get("forma") or ""))}
 
 
 # ====================================================================== PWA
