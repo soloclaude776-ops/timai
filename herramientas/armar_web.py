@@ -39,7 +39,9 @@ ORGANIZACION = {"@type": "Organization", "@id": f"{SITIO}/#timai", "name": "Tima
 APLICACION = {"@type": "SoftwareApplication", "@id": f"{SITIO}/desktop#app", "name": "Timai Desktop", "url": f"{SITIO}/desktop", "image": f"{SITIO}/img/app-pagina.webp",
               "description": "Agente de IA para Windows hecho en Uruguay: chat, programación, diseño, tareas, recordatorios y voz, en español rioplatense.",
               "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows 10, Windows 11", "inLanguage": "es-UY",
+              "downloadUrl": "https://apps.microsoft.com/detail/9P9FJLK5NHVQ", "installUrl": "https://apps.microsoft.com/detail/9P9FJLK5NHVQ",
               "offers": {"@type": "Offer", "price": "0", "priceCurrency": "UYU"}, "publisher": {"@id": f"{SITIO}/#timai"}}
+TIENDA = "https://apps.microsoft.com/detail/9P9FJLK5NHVQ"   # aprobada el 24/12/2026
 PAGINAS = []   # las que van al mapa del sitio
 
 
@@ -779,7 +781,7 @@ def desktop():
         "El agente de IA hecho en Uruguay, en tu PC. Pedí una página o un juego y miralo funcionar al lado mientras se escribe. Elegí entre nueve afiches con tus textos. "
         "Programá viendo cada cambio, y dejá tareas que se hacen solas aunque la PC esté apagada.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
-        f'<div class="acciones"><a class="boton principal" href="/cuenta">Crear mi cuenta</a><a class="boton" href="/print">Usalo con tu impresora →</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton" href="/cuenta">Crear mi cuenta</a></div>')
     cuerpo += galeria([
         ("img/app-pagina.webp", "Un sistema solar que se mueve, abierto al lado de la charla", "Pedís una página y la ves andando"),
         ("img/app-diseno.webp", "Nueve opciones de afiche para una feria de ciencias", "Diseño: elegís entre varias opciones"),
@@ -844,8 +846,8 @@ def desktop():
   <section class="seccion">
     <h2 class="titulo">Preguntas</h2>
     {preguntas([
-        ("¿Está disponible?", "Sí, en beta y gratis. Entrás con tu cuenta y la bajás desde ahí. También la mandamos a Microsoft Store y está en revisión."),
-        ("¿Por qué mi navegador o Windows me avisan al bajarla?", "Porque Timai es nuevo y el instalador todavía no tiene firma digital. Si queda como «Sin confirmar», el archivo ya bajó: abrí la lista de descargas, tocalo y elegí conservarlo. Si Windows directamente no lo abre, no apagues ninguna protección: esperá la versión de Microsoft Store."),
+        ("¿Está disponible?", "Sí, en beta y gratis. Está en Microsoft Store para Windows 10 y 11: buscá «Timai Desktop» o tocá el botón de arriba. Después entrás con tu cuenta de Timai."),
+        ("¿Por qué Windows me avisa cuando bajo el instalador?", "Porque el instalador de la web todavía no tiene firma digital. La versión de Microsoft Store está revisada por Microsoft y no muestra ese aviso: es la que te conviene. Si Windows no abre el instalador, no apagues ninguna protección."),
         ("¿Funciona sin internet?", "Las órdenes fijas, tus proyectos y Diseño sí. La cuenta, las tareas y la IA necesitan internet, salvo que uses un modelo en tu PC."),
         ("¿Me cambia algo en la PC?", "No. Se instala en tu usuario, sin permisos de administrador, y se desinstala desde la configuración de Windows."),
     ])}
@@ -1228,16 +1230,17 @@ def cuenta():
           <b>Timai Desktop</b>
           <p>Tu IA creativa: páginas web, juegos, diseños y código, con vista previa al instante. En la PC y en el celular.</p>
           <div class="acciones">
-            <a class="boton principal" href="descargas/TimaiPrint-Instalador.exe" download="TimaiDesktop-Instalador.exe">Descargar para Windows</a>
+            <a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a>
             <a class="boton" id="c-abrir" href="{APP}">Abrir en el celular</a>
           </div>
-          <details class="c-baja"><summary>¿No te termina de bajar o no abre?</summary>
+          <details class="c-baja"><summary>¿No tenés Microsoft Store?</summary>
+            <p>También podés <a href="descargas/TimaiPrint-Instalador.exe" download="TimaiDesktop-Instalador.exe">bajar el instalador de Timai</a>. Sale antes con las novedades, pero todavía no tiene firma digital y Windows puede desconfiar:</p>
             <ol>
               <li><b>Quedó «Sin confirmar».</b> El archivo ya bajó, pero tu navegador espera que digas si lo querés. Abrí la lista de descargas (la flechita de arriba a la derecha), tocá el archivo y elegí conservarlo.</li>
               <li><b>Windows avisa que no lo conoce.</b> Tocá «Más información» y ahí decidís si lo ejecutás.</li>
-              <li><b>Windows no lo deja abrir y no da opción.</b> Es el Control inteligente de aplicaciones. No lo apagues: esperá la versión de Microsoft Store, que ya está en revisión.</li>
+              <li><b>Windows no lo deja abrir y no da opción.</b> Es el Control inteligente de aplicaciones. No lo apagues: instalá la de Microsoft Store.</li>
             </ol>
-            <p>Avisan porque Timai es nuevo y el instalador todavía no tiene firma digital. Bajalo siempre de timaitec.com, nunca de otra página.</p>
+            <p>Bajalo siempre de timaitec.com, nunca de otra página.</p>
           </details>
           <p class="c-equipos" id="c-equipos"></p>
         </div>

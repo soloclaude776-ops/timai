@@ -124,6 +124,8 @@ POSTS = [
      "Si recién bajaste Timai Desktop, arrancá por acá. Son cinco minutos.", "#Windows #IA #HechoEnUruguay"),
     ("charla", "Gracias", "Esto recién", "empieza.", [("timai", "Gracias por acompañarme. Estoy en beta: si algo falla, contame y lo arreglamos.")],
      "Cada error que nos cuentan mejora la versión que viene. Podés escribirnos acá o en timaitec.com/ideas", "#HechoEnUruguay #Uruguay #Emprendedores"),
+    ("puntos", "Ya disponible", "Timai está en", "Microsoft Store.", ["Buscá «Timai Desktop» en la Store.", "Se instala con un toque.", "Es gratis durante la beta.", "Para Windows 10 y 11."],
+     "Llegamos: Timai Desktop ya se puede instalar desde Microsoft Store.\n\nBuscalo en la tienda de tu PC, entrá con tu cuenta y pedile lo primero que se te ocurra. ¿Qué le vas a pedir?", "#MicrosoftStore #HechoEnUruguay #InteligenciaArtificial"),
 ]
 
 

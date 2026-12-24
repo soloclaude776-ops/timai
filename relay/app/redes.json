@@ -348,5 +348,12 @@
   "titulo": "Esto recién empieza.",
   "texto": "Cada error que nos cuentan mejora la versión que viene. Podés escribirnos acá o en timaitec.com/ideas\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #HechoEnUruguay #Uruguay #Emprendedores",
   "alt": "Esto recién empieza. Gracias por acompañarme. Estoy en beta: si algo falla, contame y lo arreglamos."
+ },
+ {
+  "id": 51,
+  "imagen": "/redes/51.jpg",
+  "titulo": "Timai está en Microsoft Store.",
+  "texto": "Llegamos: Timai Desktop ya se puede instalar desde Microsoft Store.\n\nBuscalo en la tienda de tu PC, entrá con tu cuenta y pedile lo primero que se te ocurra. ¿Qué le vas a pedir?\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com\n\n#Timai #MicrosoftStore #HechoEnUruguay #InteligenciaArtificial",
+  "alt": "Timai está en Microsoft Store. Buscá «Timai Desktop» en la Store. Se instala con un toque. Es gratis durante la beta. Para Windows 10 y 11."
  }
 ]
