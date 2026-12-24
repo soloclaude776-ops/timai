@@ -249,6 +249,11 @@ def _falta(modelo, necesita):
     return espera
 
 
+# A veces el modelo se confunde y «llama una herramienta» en vez de escribir el bloque ```visual: se le pide otra vez, más claro.
+CONFUNDIDO = re.compile(r"tool_use_failed|model called a tool")
+_SIN_HERRAMIENTAS = {"role": "system", "content": "No tenés herramientas ni funciones para llamar. Escribí todo en tu respuesta, como texto; los bloques ```visual también."}
+
+
 def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
     _, calor, normal, fuerte, chico = PARAMETROS.get(tarea) or PARAMETROS["charla"]
     if _con_fotos(mensajes):
@@ -295,6 +300,10 @@ def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
                 elif e.code in (404, 500, 502, 503) or "decommissioned" in detalle or "does not exist" in detalle:
                     _cupo.setdefault(modelo, {})["frio"] = time.time() + (600 if e.code == 404 else 20)
                     log.warning("Groq %s con %s: %s", e.code, modelo, detalle[:200])
+                elif e.code == 400 and CONFUNDIDO.search(detalle):
+                    log.warning("Groq con %s quiso llamar una herramienta: pruebo otra vez", modelo)
+                    if _SIN_HERRAMIENTAS not in mensajes:
+                        mensajes = [*mensajes, _SIN_HERRAMIENTAS]
                 elif e.code in (401, 403):
                     log.warning("Groq no acepta la clave: %s", detalle[:200])
                     raise ErrorIA("La IA de Timai está desconectada: hay que renovar su clave.")
@@ -397,7 +406,7 @@ def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
             _contar_foto(u, -1)
         raise
 
-    def trozos():
+    def trozos(r=r, modelo=modelo, otra_vez=True):
         fin, gasto, letras = "corte", 0, 0
         try:
             with r:
@@ -409,6 +418,15 @@ def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
                         d = json.loads(linea[5:])
                     except ValueError:
                         continue
+                    if d.get("error") and otra_vez and not letras and CONFUNDIDO.search(json.dumps(d["error"])):
+                        log.warning("Groq con %s quiso llamar una herramienta: pruebo otra vez", modelo)
+                        try:
+                            nuevo = _abrir([*mensajes, _SIN_HERRAMIENTAS], max_tokens, pensar, True, tarea)
+                        except ErrorIA as e:
+                            yield {"error": str(e)}
+                            return
+                        yield from trozos(*nuevo, otra_vez=False)
+                        return
                     if d.get("error"):
                         yield {"error": "La IA se cortó a mitad de camino. Probá de nuevo."}
                         return
