@@ -95,6 +95,11 @@ def responder(u, d, impresora=None, al_agendar=lambda: None):
                 yield {"t": "texto", "v": texto}
                 yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
                 return
+            if not mensajes[-1]["extra"].get("adjuntos") and (c := buscador.clima(mensajes[-1]["texto"], [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"])) is not None:
+                texto = _clima(c["ciudad"], c["manana"])   # tampoco: el dato es exacto y la IA a veces dice que no lo tiene
+                yield {"t": "texto", "v": texto}
+                yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
+                return
         extra = mente.IMPRESORA + mente.resumen_impresora({"estado": impresora}) if impresora else ""
         memoria = [_texto(x, 300) for x in (d.get("memoria") if isinstance(d.get("memoria"), list) else [])[:40]]
         fuentes, aviso = yield from _fuentes(u, d, mensajes)

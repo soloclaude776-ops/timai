@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import agenda
+from . import agenda, buscador
 
 log = logging.getLogger("timai.asistente")
 
@@ -81,11 +81,6 @@ def _limpiar(texto):
 
 
 # ---------------------------------------------------------------- entender
-# Habla del clima, pero no pregunta cómo está: un trabajo del liceo, una página, un planeta, un cuento.
-_NO_ES_CLIMA = re.compile(r"\b(?:haceme|hace(?:me|r)? un\w*|crea\w*|disena\w*|arma\w*|escribi\w*|que es|que son|explica\w*|por que|como (?:funciona|influye|afecta|cambia)|diferencia\w*|resumen|"
-                          r"cambio|laboral|marte|luna|venus|jupiter|saturno|mercurio|neptuno|urano|sol|planeta|historia|cuento|juego|pagina|app|libro|pelicula)\b")
-
-
 def entender(texto, ahora=None):
     """Devuelve (accion, args) si es un pedido para la PC, o None."""
     texto = re.sub(r"^\W*timai\b[\s,:]*", "", texto.strip(), flags=re.I)
@@ -126,11 +121,8 @@ def entender(texto, ahora=None):
     if re.search(r"\b(?:que dia es(?: hoy)?|que fecha (?:es|tenemos)(?: hoy)?|a que fecha estamos(?: hoy)?|(?:la )?fecha de hoy)\W*$", t):
         return "hora", {"fecha": True}
 
-    if not _NO_ES_CLIMA.search(t) and re.search(r"\b(clima|pronostico|va a llover|llueve|que tiempo hace|que temperatura hace|hace frio|hace calor)\b", t):
-        m = re.search(r"\b(?:clima|pronostico|llover|llueve|hace|frio|calor)\b.*?\ben\s+([a-z][a-z .]+)", t)
-        ciudad = re.sub(r"\s+(hoy|ahora|mañana|manana)$", "", _limpiar(texto[m.start(1):m.end(1)]) if m else "", flags=re.I)
-        if len(ciudad.split()) <= 4:
-            return "clima", {"ciudad": ciudad, "manana": bool(re.search(r"\bmanana\b", t))}
+    if (c := buscador.clima(texto)) is not None:
+        return "clima", c
 
     m = re.search(r"\b(?:cuanto es|cuanto da|calcula\w*)\s+(.+)", t)
     if m and _en_cuenta(m.group(1)):   # «cuánto es la mitad de un tercio» la piensa la IA

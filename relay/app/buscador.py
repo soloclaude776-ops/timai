@@ -81,6 +81,36 @@ def hace_falta(pedido):
     return bool(_PIDE.search(_llano(p)) or vivo or enlace(p))
 
 
+# Habla del clima, pero no pregunta cómo está: un trabajo del liceo, una página, un planeta, un cuento.
+_NO_ES_CLIMA = re.compile(r"\b(?:haceme|hace(?:me|r)? un\w*|crea\w*|disena\w*|arma\w*|escribi\w*|que es|que son|explica\w*|por que|como (?:funciona|influye|afecta|cambia)|diferencia\w*|resumen|"
+                          r"cambio|laboral|marte|luna|venus|jupiter|saturno|mercurio|neptuno|urano|sol|planeta|historia|cuento|juego|pagina|app|libro|pelicula)\b")
+_CLIMA = re.compile(r"\b(?:clima|pronostico|va a llover|llueve|llovera|que (?:tiempo|temperatura) (?:hace|hay|va a (?:hacer|haber))(?! que\b)|cuantos grados (?:hace|hay)|hace (?:frio|calor)|"
+                    r"(?:llevo|necesito|hace falta) (?:llevar )?(?:un |el )?(?:paraguas|abrigo|campera)|como (?:esta|va a estar) (?:el )?(?:tiempo|dia))\b")
+
+
+_MANANA = r"(?<!esta )(?<!la )\bmanana\b"   # «esta mañana» y «a la mañana» son hoy
+
+
+def clima(texto, antes=()):
+    """{ciudad, manana} si pregunta cómo está el tiempo; si no, None. También «¿y mañana?» o «¿y en Rivera?» después de preguntarlo."""
+    t = _llano(texto or "").replace("ñ", "n")
+    if len(t) > 120 or _NO_ES_CLIMA.search(t):
+        return None
+    if not _CLIMA.search(t):
+        previa = next((x for a in reversed(list(antes)[-4:]) if not _capaz_seguido(a or "") for x in [clima(a)]), None) if _capaz_seguido(texto or "") else None
+        m = _SIGUE.search(t)
+        resto = re.sub(r"\b(?:para |pasado |el |hoy|manana|ahora|en )\b|\bpara manana\b", " ", t[m.end():]).strip(" ¿?.,!") if previa and m else ""
+        nueva = re.search(re.escape(resto), t) if resto else None
+        if not previa or len(resto.split()) > 4 or not resto and not re.search(r"\b(?:hoy|manana)\b", t):
+            return None
+        if nueva and not (texto[nueva.start()].isupper() or re.match(r"en ", t[m.end():])):   # «¿y Rivera?» o «¿y en rivera?»: un lugar; «¿y la lluvia?» no
+            return None
+        return {"ciudad": texto[nueva.start():nueva.end()] if nueva else previa["ciudad"], "manana": bool(re.search(_MANANA, t)) or (bool(nueva) and previa["manana"])}
+    m = re.search(r"\b(?:clima|pronostico|llover|llueve|llovera|tiempo|temperatura|grados|hace|frio|calor|paraguas|abrigo|campera)\b.*?\ben\s+([a-z][a-z .]+)", t)
+    ciudad = re.sub(r"\s+(?:para\s+|el\s+|esta\s+|este\s+(?=fin)|a la\s+|por la\s+|de\s+)?(?:hoy|ahora|ma[ñn]ana|tarde|noche|fin de semana)\b.*$", "", " ".join(texto[m.start(1):m.end(1)].split()).strip(" ¿?¡!.,;:") if m else "", flags=re.I)
+    return {"ciudad": ciudad, "manana": bool(re.search(_MANANA, t))} if len(ciudad.split()) <= 4 else None
+
+
 def pais(zona=""):
     """El país según la zona horaria («America/Montevideo»). Sin zona, la de esta PC. Si no se sabe, nada."""
     if not zona:
