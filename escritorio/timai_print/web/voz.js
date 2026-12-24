@@ -9,7 +9,7 @@
 const Voz = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const cfg = { motor: "auto", servidor: false, responder_hablando: true, palabra_clave: "timai", nombre: "", velocidad: 1.05, seguir: true };
-  let hablando = false;
+  let hablando = false, alHablar = null, soltar = null;   // soltar(): deja de escuchar ya mismo
   let reconocedorFondo = null;
   let fondoActivo = false;
   let ocupado = false;          // atendiendo una orden: el fondo no dispara
@@ -86,7 +86,7 @@ const Voz = (() => {
     let sonando = 0, cerrada = false, avisar;
     const fin = new Promise((ok) => (avisar = ok));
     speechSynthesis.cancel();
-    hablando = true; alEstado("hablando");
+    hablando = true; alEstado("hablando"); alHablar?.();
     const vivo = () => mio === turno;
     function empujar() {
       while (vivo() && sonando < 2 && faltan.length) {
@@ -179,6 +179,7 @@ const Voz = (() => {
       r.onresult = (ev) => { listo = true; clearTimeout(corte); ok(ev.results[0][0].transcript.trim()); };
       r.onerror = (ev) => { clearTimeout(corte); if (!listo) { listo = true; ev.error === "no-speech" ? ok("") : mal(new Error(errorVoz(ev.error))); } };
       r.onend = () => { clearTimeout(corte); if (!listo) ok(""); };
+      soltar = () => { if (!listo) { listo = true; ok(""); } try { r.abort(); } catch (e) {} };
       r.start();
     });
   }
@@ -186,7 +187,8 @@ const Voz = (() => {
   // Graba hasta que dejás de hablar y lo pasa a texto en el servidor.
   async function escucharServidor(segundosMax = 25) {
     const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    let ctx, grabador, hubVoz = false;
+    let ctx, grabador, hubVoz = false, dejar = false;
+    soltar = () => { dejar = true; };
     const trozos = [];
     try {
       ctx = new AudioContext();
@@ -214,7 +216,7 @@ const Voz = (() => {
           if (seguidos >= 3) hubVoz = true;
           if (fuerte) ultimoSonido = ahora;
           const silencio = ahora - ultimoSonido;
-          if ((hubVoz && silencio > 1100) || (!hubVoz && ahora - inicio > 6000) || ahora - inicio > segundosMax * 1000) { clearInterval(reloj); ok(); }
+          if (dejar || (hubVoz && silencio > 1100) || (!hubVoz && ahora - inicio > 6000) || ahora - inicio > segundosMax * 1000) { clearInterval(reloj); ok(); }
         }, 40);
       });
       grabador.stop();
@@ -223,7 +225,7 @@ const Voz = (() => {
       flujo.getTracks().forEach((t) => t.stop());
       ctx?.close();
     }
-    if (!hubVoz) return "";
+    if (!hubVoz || dejar) return "";
     alEstado("pensando");
     const audio = new Blob(trozos, { type: grabador.mimeType || "audio/webm" });
     const j = await api("/api/voz/transcribir", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
@@ -244,6 +246,7 @@ const Voz = (() => {
         throw new Error("No te pude escuchar bien. Decímelo de nuevo.");
       }
     } finally {
+      soltar = null;
       alEstado(fondoActivo ? "esperando" : "apagado");
       reanudarFondo();
     }
@@ -314,6 +317,8 @@ const Voz = (() => {
     get voces() { return voces(); },
     disponible: !!SR || !!navigator.mediaDevices,
     hablar, enVivo, callar, activarHabla, escuchar, manosLibres,
+    soltarMicrofono() { soltar?.(); },
+    set alHablar(fn) { alHablar = fn; },
     alOrden(fn) { alOrden = fn; },
     alEstado(fn) { alEstado = fn; },
     alError(fn) { alError = fn; },

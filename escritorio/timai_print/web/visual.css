@@ -109,7 +109,7 @@
 .sigla { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--acento-suave); color: var(--acento); font-weight: 700; font-size: 14px; }
 .permisos { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 11px; font-size: 14.5px; } .permisos li { display: flex; gap: 11px; } .permisos .ico { flex: none; margin-top: 2px; color: var(--acento); } .historial summary { cursor: pointer; color: var(--tenue); }
 .vista-envio { max-height: 46vh; overflow: auto; border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; } .msj-modo { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; }
-@media (min-width: 1100px) { .vista-chat .inicio-abajo .pedidos { margin-inline: -70px; } }
+@media (min-width: 1340px) { .vista-chat .inicio-abajo .pedidos { margin-inline: -70px; } }
 
 /* ---- navegador: la columna, y el inicio que ocupa toda la ventana */
 .muestras { display: flex; flex-wrap: wrap; gap: 6px; } .muestras button { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--borde); padding: 0; }

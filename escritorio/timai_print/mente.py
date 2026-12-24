@@ -177,6 +177,7 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
             sobre_vos="", modo="", recientes=(), mirando=""):
     """Generador de {"t": "texto" | "estado", …}. Al terminar devuelve (con return) el diccionario de la respuesta."""
     pedido = next((m["texto"] or "" for m in reversed(mensajes) if m["rol"] == "yo"), "")
+    hablada, modo = modo == "hablada", "" if modo == "hablada" else modo
     propio = ia.tipo == "timai"
     pagina = None if propio else pagina_actual(mensajes)
     if pagina and mirando.strip():   # está viendo una versión anterior: los cambios van sobre esa
@@ -205,6 +206,10 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
         partes.append("El usuario señaló con el mouse este elemento de la página y habla de él:\n" + senalado[:700])
     if arte:
         partes.append(creativo.parrafo(arte))
+    if hablada:
+        partes.append("Están charlando en voz alta: el usuario habla y tu respuesta se escucha. Contestá como en una charla, en una a tres frases cortas y sin "
+                      "listas, tablas ni títulos. Lo que dijo lo escribió un reconocedor de voz: si una palabra no encaja, pensá cuál suena parecido. "
+                      "Si pide algo para ver, hacelo igual y contalo en una frase.")
     sistema = "\n\n".join(partes)
     libre = max(1500, ia.contexto - len(sistema) - 400)
     tope = int(ia.contexto * 0.5) if ia.contexto > 30000 else min(libre, 6000)

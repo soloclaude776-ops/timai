@@ -27,7 +27,7 @@ const TRAZOS = {
   codigo: "m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16", diseno: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3", reloj: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2",
   impresora: "M4 4h16v16H4zM8 4v5h8V4M12 9v3M7 17h10", dispositivos: "M4 6h10v9H4zM2 19h12M17 9h4v10h-4z", lab: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9",
   ajustes: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4", mas: "M12 5v14M5 12h14", lupa: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16 16l5 5",
-  plegar: "M4 5h16v14H4zM9 5v14", enviar: "M12 19V5M6 11l6-6 6 6", frenar: "M7 7h10v10H7z", mic: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
+  plegar: "M4 5h16v14H4zM9 5v14", enviar: "M12 19V5M6 11l6-6 6 6", frenar: "M7 7h10v10H7z", onda: "M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4", mic: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
   clip: "m20 11-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8", copiar: "M9 9h11v11H9zM5 15H4V4h11v1", rehacer: "M20 11a8 8 0 1 0-2 6M20 5v6h-6",
   parlante: "M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11", bandera: "M5 21V4h12l-2 4 2 4H5", lapiz: "M4 20l4-1L19 8l-3-3L5 16z", tacho: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   puntos: "M5.6 12a.6.6 0 1 1-1.2 0 .6.6 0 0 1 1.2 0ZM12.6 12a.6.6 0 1 1-1.2 0 .6.6 0 0 1 1.2 0ZM19.6 12a.6.6 0 1 1-1.2 0 .6.6 0 0 1 1.2 0Z", cerrar: "M6 6l12 12M18 6 6 18", ojo: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",

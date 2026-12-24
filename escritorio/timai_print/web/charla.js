@@ -86,13 +86,14 @@ const MODOS = {
   estudiar: { ico: "libro", texto: "Estudiar", ejemplo: "¿Qué tema tenés que estudiar?" },
   internet: { ico: "lupa", texto: "Buscar en internet", ejemplo: "¿Qué querés averiguar?" },
   navegar: { ico: "senalar", texto: "Navegar por vos", ejemplo: "¿Qué hago en internet por vos?" },
+  hablada: { ico: "mic", texto: "Hablando", ejemplo: "" },
 };
 // Un conector también es un modo: «c:notion».
 const comoEs = (m) => MODOS[m] || comoConector(app.conectores?.find((c) => `c:${c.id}` === m));
 const comoConector = (c) => ({ ico: "enchufe", logo: c?.logo, texto: c?.nombre || "Conector", ejemplo: "Decime qué buscar o qué hacer ahí…" });
 const dibujoDe = (x, lado) => (x.logo ? logoDe(x.logo, lado + 2) : icono(x.ico, lado));
 // opciones: modos (cuáles ofrece), mas (otras opciones del «+»), borrador (clave para no perder lo escrito)
-function redactor({ ejemplo = "Escribile a Timai…", alEnviar, alFrenar, extras = [], pensar = true, compacto = false, modos = [], mas = [], borrador = "" }) {
+function redactor({ ejemplo = "Escribile a Timai…", alEnviar, alFrenar, alHablada, extras = [], pensar = true, compacto = false, modos = [], mas = [], borrador = "" }) {
   const texto = el("textarea", { rows: 1, placeholder: ejemplo, "aria-label": ejemplo });
   const lista = el("div", { className: "adjuntos" });
   const archivos = el("input", { type: "file", multiple: true, hidden: true });
@@ -104,7 +105,7 @@ function redactor({ ejemplo = "Escribile a Timai…", alEnviar, alFrenar, extras
   const arriba = el("div", { className: "redactor-arriba" });
   const bMas = modos.length || mas.length ? botonIcono("mas", "Agregar", () => abrirMas()) : botonIcono("clip", "Agregar fotos o archivos", () => archivos.click());
   const forma = el("form", { className: "redactor" + (compacto ? " compacto" : "") }, arriba, lista, texto,
-    el("div", { className: "redactor-pie" }, bMas, bModo, pensar ? bPensar : null, extras, el("span", { className: "espacio" }), bMic, bEnviar), archivos);
+    el("div", { className: "redactor-pie" }, bMas, bModo, pensar ? bPensar : null, extras, el("span", { className: "espacio" }), bMic, alHablada && Voz.disponible ? botonIcono("onda", "Charlar hablando", alHablada) : null, bEnviar), archivos);
   let adjuntos = [], ocupado = false, modo = "", clave = borrador;
 
   function abrirMas() {
@@ -228,7 +229,7 @@ class Hilo {
     this.charla = null;
     this.lista = el("div", { className: "hilo-lista", role: "log", "aria-live": "off" });
     this.caja = el("div", { className: "hilo" }, this.lista);
-    this.red = redactor({ ...this.o.redactor, alEnviar: (t, x) => this.enviar(t, x), alFrenar: () => this.flujo?.frenar() });
+    this.red = redactor({ ...this.o.redactor, alEnviar: (t, x) => this.enviar(t, x), alFrenar: () => this.flujo?.frenar(), alHablada: this.o.tipo === "chat" && typeof Hablada !== "undefined" ? () => Hablada.abrir(this) : null });
     this.pegado = true;
     this.lista.addEventListener("correr", (e) => { this.enviar(e.detail); });
     this.caja.addEventListener("scroll", () => { this.pegado = this.caja.scrollHeight - this.caja.scrollTop - this.caja.clientHeight < 90; });

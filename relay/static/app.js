@@ -241,7 +241,23 @@ function desdeAviso() {
   if (q.get("retiro")) { ir("#/impresora"); if (["si", "no", "luego"].includes(que)) responderRetiro(que); }
 }
 
+// ------------------------------------------------------------------ lo que mandaron desde otra app, y el atajo para hablar
+async function alEntrar() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("compartido") && !q.has("hablar")) return;
+  history.replaceState(null, "", "/#/"); enrutar();
+  if (q.has("hablar")) return confirmar("¿Charlamos?", "Te escucho y te contesto en voz alta, sin tocar nada.", "Empezar").then((si) => si && Hablada.abrir(vistaActual.hilo));
+  const cs = (await caches.keys()).filter((k) => k.startsWith("timai-")), tomar = async (n) => { for (const k of cs) { const c = await caches.open(k), r = await c.match(`/compartido/${n}`); if (r) { await c.delete(`/compartido/${n}`); return r; } } };
+  const d = await (await tomar("datos"))?.json();
+  if (!d) return;
+  const fs = [];
+  for (const [i, nombre] of d.archivos.entries()) { const r = await tomar(i); if (r) fs.push(new File([await r.blob()], nombre, { type: r.headers.get("Content-Type") })); }
+  if (d.texto) vistaActual.hilo.red.poner(d.texto);
+  if (fs.length) { await funcionesListas; vistaActual.hilo.red.sumar(fs); }
+}
+
 // ------------------------------------------------------------------ arranque
+let funcionesListas = Promise.resolve();
 async function leerFunciones() {
   app.funciones = await api("/api/funciones");
   Voz.config({ servidor: !!app.funciones.voz });
@@ -266,7 +282,8 @@ async function arrancar() {
   if (!pintarCuenta(r)) return;
   app.ia = { lista: true, nombre: "IA de Timai", imagenes: false, admin: false };
   elegirEquipos(r.equipos); colorDeBarra(); enrutar(); conectar();
-  leerFunciones().catch(() => {}); mirarTareas();
+  funcionesListas = leerFunciones().catch(() => {}); mirarTareas();
+  alEntrar().catch(() => {});
   if (recordado.get("avisos")) activarAvisos(true);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
