@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, taller
+from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, piloto, taller
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
@@ -313,7 +313,25 @@ def crear_rutas(nucleo):
             return JSONResponse({"error": "Esa dirección no se puede abrir."}, 400)
         if not nucleo.config.get("navegador").get("activado"):
             return JSONResponse({"error": "Primero activá el navegador."}, 403)
-        return await hacer(lambda: nucleo.navegador.abrir(req.url.port, url, "claro" if d.get("tema") == "claro" else "oscuro") or {"ok": True})
+        return await hacer(lambda: nucleo.navegador.abrir(req.url.port, url, "claro" if d.get("tema") == "claro" else "oscuro",
+                                                          str(d.get("pedido") or "")[:1500]) or {"ok": True})
+
+    @r.post("/api/navegador/pendiente")
+    def navegador_pendiente():
+        pedido, nucleo.navegador.pendiente = nucleo.navegador.pendiente, ""
+        return {"pedido": pedido}
+
+    @r.post("/api/navegador/paso")
+    async def navegador_paso(req: Request):
+        """Timai navega por vos: mira la página y elige el próximo paso (piloto.py)."""
+        d = await cuerpo(req)
+
+        def pensar():
+            ia = nucleo.proveedor()
+            if not ia:
+                raise ErrorIA("Para esto necesito la IA: iniciá sesión con tu cuenta de Timai.")
+            return piloto.paso(ia, d)
+        return await hacer(pensar)
 
     @r.post("/api/navegador/app")
     async def volver_a_la_app(req: Request):

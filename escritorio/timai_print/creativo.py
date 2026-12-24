@@ -134,7 +134,8 @@ ESTUDIAR = (
 )
 CODIGO = (
     "CÓDIGO. Entregalo completo en un bloque con su lenguaje, simple y sin partes salteadas. Decí en una frase cómo se corre y en "
-    "otra qué puede fallar. No lo probaste: no digas que sí. Si te pasan un error, primero la causa y después el arreglo."
+    "otra qué puede fallar. Si no piden otro lenguaje, usá ```js sin paquetes y mostrá el resultado con console.log: acá se corre con el botón "
+    "«Correr». No lo probaste: no digas que sí. Si te pasan un error, primero la causa y después el arreglo."
 )
 VER = (
     "Si lo mejor para contestar es algo que se ve o se usa, hacelo: UN bloque ```html completo, con <title>, CSS y JS adentro, sin "
@@ -191,7 +192,7 @@ PARAMETROS = {
     "codigo": (2600, 0.3, "medium", "high", False), "charla": (1800, 0.7, "low", "high", False),
     "saludo": (500, 0.8, "low", "low", True), "proyecto": (5000, 0.3, "medium", "high", False),
     "diseno": (900, 1.0, "low", "medium", False), "programada": (900, 0.6, "low", "low", True),
-    "acomodar": (2000, 0.2, "low", "low", True),
+    "acomodar": (2000, 0.2, "low", "low", True), "navegar": (700, 0.1, "low", "low", True),
 }
 VISTOSAS = {"pagina", "juego", "herramienta"}   # las que llevan dirección de arte
 RECETAS = {"pagina": PAGINA, "juego": JUEGO, "herramienta": HERRAMIENTA, "dibujo": DIBUJO, "cambiar": CAMBIAR, "texto": TEXTO,

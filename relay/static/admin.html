@@ -124,6 +124,22 @@
     </form>
   </section>
 
+  <section class="tarjeta" id="cobros">
+    <div class="cab"><h2>Mercado Pago</h2><span class="etiqueta" id="c-estado">—</span></div>
+    <p class="tenue">Para cobrar solo, sin comprobantes. Lo podés dejar conectado: no cobra nada hasta que prendas «Modo pago». La cuenta de Mercado Pago tiene que ser de una persona mayor de edad.</p>
+    <ol class="tenue">
+      <li>Entrá a <a href="https://www.mercadopago.com.uy/developers/panel/app" target="_blank" rel="noopener">Tus integraciones</a> y creá una aplicación («Checkout Pro»).</li>
+      <li>En «Webhooks» poné esta dirección, elegí el evento «Pagos» y guardá: <code id="c-aviso"></code></li>
+      <li>Copiá acá el «Access Token» y la «clave secreta» de Webhooks.</li>
+    </ol>
+    <form id="f-cobros" class="form ia-clave">
+      <label>Access Token <input id="c-clave" type="password" autocomplete="off" spellcheck="false"></label>
+      <label>Clave secreta de Webhooks <input id="c-firma" type="password" autocomplete="off" spellcheck="false"></label>
+      <div class="fila"><button class="btn primario">Conectar</button><button class="btn" type="button" id="c-borrar" hidden>Quitar</button></div>
+    </form>
+    <p class="tenue" id="c-nota"></p>
+  </section>
+
   <section class="tarjeta">
     <div class="cab"><h2>Usuarios</h2><span class="etiqueta" id="cuenta-usuarios">0</span></div>
     <input id="buscar" placeholder="Buscar por email…" style="width:100%;margin-bottom:8px">

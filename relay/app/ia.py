@@ -348,6 +348,19 @@ def leer_mensajes(lista_, tope=22000):
     return salida
 
 
+PASOS_POR_CUENTA = 70     # pasos por día de «Timai navega por vos»: son cortos y no gastan los mensajes de la charla
+_uso_pasos = {}   # (cuenta, día) -> pasos
+
+
+def _contar_paso(u):
+    clave = (u["id"], _hoy())
+    for k in [k for k in _uso_pasos if k[1] != clave[1]]:
+        _uso_pasos.pop(k, None)
+    if _uso_pasos.get(clave, 0) >= PASOS_POR_CUENTA and not u["es_admin"]:
+        raise ErrorIA("Por hoy ya navegué mucho por vos. Mañana seguimos.")
+    _uso_pasos[clave] = _uso_pasos.get(clave, 0) + 1
+
+
 def reservar(u):
     """Cuenta el pedido antes de hacerlo: muchos a la vez no pueden pasarse del tope. Si no sale, `devolver`."""
     _anotar(u["id"])   # asegura la fila de hoy
@@ -363,15 +376,21 @@ def reservar(u):
 
 def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
     """Abre el pedido (los errores saltan acá) y devuelve un generador de {"v"}, y al final {"fin","restan"} o {"error"}."""
-    fotos = _con_fotos(mensajes)
+    fotos, paso = _con_fotos(mensajes), tarea == "navegar"
     if fotos:
         _contar_foto(u, 1)
     try:
-        reservar(u)
+        if paso:
+            _contar_paso(u)
+            max_tokens = min(int(max_tokens or 700), 700)
+            _anotar(u["id"])
+        else:
+            reservar(u)
         try:
             r, modelo = _abrir(mensajes, max_tokens, pensar, True, tarea)
         except BaseException:
-            _anotar(u["id"], pedidos=-1)
+            if not paso:
+                _anotar(u["id"], pedidos=-1)
             raise
     except BaseException:
         if fotos:

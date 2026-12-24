@@ -192,12 +192,12 @@ function pintarCuenta(r) {
   pintarEntrada(sin);
   if (teniaCuenta === false && r.vinculado) { sinCuenta(false); mirarTareas(); aviso("Listo, ya entraste. Timai también anda en tu celular con esta cuenta.", "ok"); }
   teniaCuenta = !!r.vinculado;
-  $("#bl-datos").hidden = !vencido || !p.datos_bancarios; $("#bl-whatsapp").hidden = !vencido || !p.whatsapp_url;
+  $("#bl-datos").hidden = !vencido || !p.datos_bancarios; $("#bl-whatsapp").hidden = !vencido || !(p.mercadopago || p.whatsapp_url);
   if (sin) { $("#bl-titulo").textContent = "Entrá a Timai"; $("#bl-texto").textContent = "Con una cuenta gratis tenés la IA incluida, las tareas programadas y Timai en el celular."; }
   else if (vencido) {
     $("#bl-titulo").textContent = "Renová tu suscripción";
-    $("#bl-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. Transferí y mandá el comprobante; se activa sola cuando lo confirmemos.`;
-    $("#bl-datos").textContent = p.datos_bancarios || ""; if (p.whatsapp_url) $("#bl-whatsapp").href = p.whatsapp_url;
+    $("#bl-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. ${p.mercadopago ? "Entrá con tu cuenta en la página que se abre y pagás un mes. No es débito automático." : "Transferí y mandá el comprobante; se activa sola cuando lo confirmemos."} Si sos menor, que lo haga un adulto.`;
+    $("#bl-datos").textContent = p.datos_bancarios || ""; $("#bl-whatsapp").textContent = p.mercadopago ? "Pagar con Mercado Pago" : "Enviar comprobante por WhatsApp"; $("#bl-whatsapp").href = p.mercadopago ? r.url : p.whatsapp_url || "";
   }
 }
 $("#bl-entrar").onsubmit = async (e) => {

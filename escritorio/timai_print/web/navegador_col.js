@@ -86,7 +86,7 @@ function pintarArriba() {
 
 // ------------------------------------------------------------------ charla
 const hilo = new Hilo({
-  redactor: { ejemplo: "Preguntale a Timai…", borrador: "navegador", modos: ["pagina", "estudiar", "internet"], pensar: false, compacto: true },
+  redactor: { ejemplo: "Preguntale a Timai…", borrador: "navegador", modos: ["navegar", "pagina", "estudiar", "internet"], pensar: false, compacto: true },
   // Una página hecha por Timai se ve grande, al lado.
   alVer: (codigo) => intentar(async () => { if (await activarNavegador()) decir("ir", { url: (await post("/api/navegador/vista", { codigo: await vestida(codigo) })).url }); }),
 });
@@ -102,6 +102,111 @@ hilo.enviar = async (texto, x = {}) => {
   leerla = false; senalada = null; pintarArriba();
   return mandar(texto, { ...x, adjuntos: [...suma, ...(x.adjuntos || [])].slice(0, 8) });
 };
+
+// ------------------------------------------------------------------ Timai navega por vos
+// La IA elige un paso, navegador.py lo hace en la página que se ve, y acá se cuenta y se pregunta. Los frenos están en piloto.py y webview/manos.js.
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const pilotos = [];   // lo que ya hizo en esta ventana, para poder seguir hablando
+let piloto = null;
+navegarPorVos = (pedido) => intentar(async () => {
+  if (!pedido || !(await activarNavegador())) return;
+  piloto?.frenar();
+  const p = new Piloto(pedido);
+  piloto = p;
+  try { await p.correr(); } finally { if (piloto === p) piloto = null; }
+});
+class Piloto {
+  constructor(pedido) {
+    this.pedido = pedido; this.hechos = []; this.vivo = true;
+    this.lista = el("ol", { className: "piloto-pasos" }); this.pie = el("div", { className: "piloto-pie" });
+    this.ahora = el("p", { className: "piloto-ahora", role: "status" }, el("span", { className: "punto-vivo" }), el("span", { textContent: "Empezando…" }));
+    this.bFrenar = boton("Frenar", () => this.frenar(), { ico: "frenar", clase: "btn chico" });
+    this.nodo = el("section", { className: "tarjeta piloto", "aria-label": "Timai navega por vos" }, el("b", { textContent: pedido }), this.lista, this.ahora, this.pie, this.bFrenar);
+    hilo.lista.append(this.nodo); hilo.bajar(true);
+  }
+  frenar() { if (!this.vivo) return; this.vivo = false; this.contesta?.(null); this.cerrar("Lo frené acá. La página queda como está."); }
+  cerrar(texto) {
+    this.vivo = false;
+    this.ahora.remove(); this.bFrenar.remove(); this.pie.replaceChildren(markdown(texto));
+    pilotos.push(`Pidió: ${this.pedido}\nResultado: ${texto}`);
+    hilo.bajar();
+  }
+  decir(texto) { this.ahora.lastChild.textContent = texto; hilo.bajar(); }
+  anotar(digo, hecho) { if (digo) this.lista.append(el("li", { textContent: digo })); this.hechos.push(hecho); hilo.bajar(); }
+  // Pregunta algo y espera. Devuelve true/false, o el texto si `escribir`.
+  preguntar(texto, escribir) {
+    this.ahora.hidden = true;
+    decir("frente");
+    return new Promise((ok) => {
+      const listo = (v) => { this.contesta = null; this.ahora.hidden = false; this.pie.replaceChildren(); ok(v); };
+      this.contesta = listo;
+      const casilla = escribir ? el("input", { type: "text", "aria-label": "Tu respuesta", placeholder: "Tu respuesta" }) : null;
+      this.pie.replaceChildren(el("p", { textContent: texto }), escribir
+        ? el("form", { className: "fila", onsubmit: (e) => { e.preventDefault(); listo(casilla.value.trim() || "Listo, ya lo hice."); } }, casilla, el("button", { className: "btn primario chico", textContent: "Seguir" }))
+        : el("div", { className: "fila" }, boton("Sí, hacelo", () => listo(true), { clase: "btn primario chico" }), boton("No", () => listo(false), { clase: "btn chico" })));
+      casilla?.focus(); hilo.bajar();
+      if (Voz.hablando) Voz.callar();
+    });
+  }
+  manos(orden) { return pedirPagina("manos", { orden }); }
+  async calma() {   // hasta que la página termine de cargar
+    await esperar(600);
+    for (let i = 0; i < 40 && barra.classList.contains("cargando"); i++) await esperar(250);
+    await esperar(400);
+  }
+  async mirar() {
+    if (!pagina) return { url: "about:blank" };
+    for (let i = 0; i < 3; i++) { const v = await this.manos({ hacer: "ver" }).catch(() => null); if (v?.url) return v; await esperar(900); }
+    return { url: pagina.url, titulo: pagina.titulo, texto: "(No pude leer esta página.)", piezas: [] };
+  }
+  async correr() {
+    let fallas = 0;
+    try {
+      while (this.vivo) {
+        const vista = await this.mirar();
+        if (!this.vivo) return;
+        const p = await post("/api/navegador/paso", { pedido: this.pedido, antes: pilotos.slice(-3), hechos: this.hechos, pagina: vista });
+        if (!this.vivo) return;
+        if (p.hacer === "nada") { if (++fallas > 3) return this.cerrar("Me perdí con esta página. Probá pedírmelo de otra forma."); this.hechos.push(p.nota); continue; }
+        if (p.hacer === "listo") { this.cerrar(p.digo || "Listo."); return; }
+        if (p.hacer === "preguntar") {
+          const r = await this.preguntar(p.digo || "¿Cómo sigo?", true);
+          if (!this.vivo) return;
+          this.anotar("", `Pregunté «${p.digo}» y la persona contestó: ${r}`);
+          continue;
+        }
+        this.decir((p.digo || "Sigo") + "…");
+        const r = await this.hacer(p);
+        if (!this.vivo) return;
+        const igual = /^(Baj|Sub)/.test(r) ? 0 : this.hechos.slice(-4).filter((h) => h === r).length;
+        this.anotar(p.digo, r);
+        if (igual >= 2) return this.cerrar("Estoy dando vueltas en lo mismo y no avanzo. Seguí vos desde acá, o pedímelo de otra forma.");
+        await this.calma();
+      }
+    } catch (e) { if (this.vivo) this.cerrar(e.message); }
+  }
+  // Hace el paso y cuenta cómo le fue (eso lo lee la IA en el próximo).
+  async hacer(p) {
+    if (p.permiso === "no") return `No fui: ahí no manejo (${sitio(p.url || "") || "página de plata o sin conexión segura"}).`;
+    if (p.permiso === "pregunta" && !(await this.preguntar(`¿Entro a ${sitio(p.url)}?`))) return `La persona no quiso que entre a ${sitio(p.url)}.`;
+    if (!this.vivo) return "";
+    if (p.hacer === "ir") { decir("ir", { url: p.url }); return `Fui a ${p.url.slice(0, 120)}`; }
+    if (p.hacer === "atras") { decir("atras"); return "Volví a la página anterior"; }
+    if (p.hacer === "bajar" || p.hacer === "subir") { const v = await this.manos({ hacer: "mover", cuanto: p.hacer === "bajar" ? 1 : -1 }); if (v?.igual) return "La página no se mueve más para ese lado"; return p.hacer === "bajar" ? "Bajé un poco" : "Subí un poco"; }
+    if (p.hacer === "encontrar") { const v = await this.manos({ hacer: "encontrar", texto: p.texto }); return v?.textos?.length ? `Busqué «${p.texto}» en la página y dice: ${v.textos.join(" … ")}` : `Busqué «${p.texto}» en la página y no está`; }
+    const que = p.hacer === "tocar" ? `Toqué «${p.nombre}»` : p.hacer === "elegir" ? `Elegí «${p.texto}» en «${p.nombre}»` : `Escribí «${p.texto}» en «${p.nombre}»${p.enter ? " y apreté Enter" : ""}`;
+    const orden = p.hacer === "elegir" ? { hacer: "elegir", n: p.n, huella: p.huella, texto: p.texto } : { hacer: "preparar", para: p.hacer, n: p.n, huella: p.huella, texto: p.texto, enter: p.enter };
+    let v = await this.manos(orden);
+    if (v?.pide) {
+      const si = await this.preguntar(p.hacer === "escribir" ? `¿Mando «${p.texto.slice(0, 200)}» en «${v.texto || "esta casilla"}»?` : `¿Toco «${v.texto || "este botón"}» en ${sitio(pagina?.url)}?`);
+      if (!this.vivo) return "";
+      if (!si) return `La persona no quiso: ${que}. Buscá otra forma o terminá.`;
+      v = await this.manos({ ...orden, si: true });
+    }
+    const fallo = { privado: "esa casilla la llena la persona (usá preguntar)", cambio: "la página cambió", tapada: "hay algo adelante, quizás un aviso para cerrar", opcion: "esa opción no está", casilla: "ahí no se escribe" }[v?.error];
+    return v?.ok ? que : `No pude: ${que}. ${fallo || "La página no respondió"}`;
+  }
+}
 
 // ------------------------------------------------------------------ inicio (toda la ventana)
 const IDEAS = [["Páginas premiadas", "https://www.awwwards.com/websites/"], ["Diseños de gente", "https://dribbble.com/shots/popular/web-design"], ["Letras gratis", "https://fonts.google.com/"], ["Fotos libres", "https://commons.wikimedia.org/wiki/Main_Page"], ["Aprender a hacer páginas", "https://developer.mozilla.org/es/docs/Learn_web_development"], ["Paletas de colores", "https://colorhunt.co/"]];
@@ -153,8 +258,8 @@ let empezo = false;
     const { tipo, datos } = JSON.parse(ev.data);
     if (tipo === "hola") {
       Object.assign(app, { version: datos.version, config: datos.config, ia: datos.ia, funciones: datos.funciones, conectores: datos.conectores, cuenta: datos.cuenta });
-      if (!empezo) { empezo = true; const url = parametros.get("ir"); if (url) intentar(() => abrir2(url)); }
-    } else if (tipo === "navegar") { if (datos.url) intentar(() => abrir2(datos.url)); else decir("frente"); }
+      if (!empezo) { empezo = true; const url = parametros.get("ir"); if (url) intentar(() => abrir2(url)); else intentar(async () => { const { pedido } = await post("/api/navegador/pendiente"); if (pedido) navegarPorVos(pedido); }); }
+    } else if (tipo === "navegar") { if (datos.pedido) { decir("frente"); navegarPorVos(datos.pedido); } else if (datos.url) intentar(() => abrir2(datos.url)); else decir("frente"); }
     else if (tipo === "cuenta") app.cuenta = datos;
     else if (tipo === "funciones") app.funciones = datos;
   };

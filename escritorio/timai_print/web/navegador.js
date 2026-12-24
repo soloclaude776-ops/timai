@@ -8,7 +8,7 @@ async function activarNavegador() {
     titulo: "Activar el navegador", aceptar: "Activar", cancelar: "Ahora no",
     cuerpo: el("ul", { className: "permisos" }, el("li", {}, icono("globo", 17), el("span", { textContent: "Podés entrar a cualquier página, y puede haber cosas que no son para tu edad." })),
       el("li", {}, icono("candado", 17), el("span", { textContent: "La búsqueda (DuckDuckGo) sale siempre en modo seguro. Las páginas no pueden usar tu cámara, micrófono ni ubicación." })),
-      el("li", {}, icono("ojo", 17), el("span", { textContent: "Timai lee una página solo si se lo pedís. Ahí el texto va a la IA para contestarte." }))),
+      el("li", {}, icono("ojo", 17), el("span", { textContent: "Timai lee o maneja una página solo si se lo pedís. Ahí el texto va a la IA para contestarte." }))),
   }))) return false;
   const d = await post("/api/config", { navegador: { activado: true } });
   app.config = d.config;
@@ -17,6 +17,13 @@ async function activarNavegador() {
 function abrirNavegador(url = "") {
   return intentar(async () => { if (await activarNavegador()) await post("/api/navegador/abrir", { url, tema: document.documentElement.dataset.tema }); });
 }
+
+// «Navegar por vos»: el pedido se hace en la ventana del navegador, donde se ve cada paso.
+let navegarPorVos = (pedido) => intentar(async () => {
+  if (!(await activarNavegador())) return;
+  await post("/api/navegador/abrir", { pedido, tema: document.documentElement.dataset.tema });
+  aviso("Lo hago en la ventana del navegador. Podés mirar y frenarme cuando quieras.");
+});
 
 // Una página hecha en Timai, en grande: la ventana del navegador la muestra aislada, igual que acá.
 const verEnNavegador = (codigo) => intentar(async () => { if (await activarNavegador()) await abrirNavegador((await post("/api/navegador/vista", { codigo })).url); });

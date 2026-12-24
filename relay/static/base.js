@@ -261,11 +261,14 @@ function bloqueCodigo(codigo, lengua, cerrado, alVer) {
   const c = el("code");
   pintarCodigo(c, codigo, lengua);
   const vista = cerrado && alVer && (/^(html|htm|svg)$/i.test(lengua) || (!lengua && /^\s*<(!doctype html|html|svg)/i.test(codigo)));
-  return el("figure", { className: "codigo" },
+  const corre = cerrado && typeof Correr === "object" && Correr.sabe(lengua);
+  const nodo = el("figure", { className: "codigo" },
     el("figcaption", {}, el("span", { textContent: lengua || "texto" }), el("span", { className: "espacio" }),
       vista ? boton("Ver", () => alVer(codigo, lengua), { ico: "ojo", clase: "btn chico" }) : null,
+      corre ? boton("Correr", () => { $(".consola", nodo)?.remove(); nodo.append(Correr.consola(codigo)); }, { ico: "terminal", clase: "btn chico" }) : null,
       boton("Copiar", () => copiar(codigo), { ico: "copiar", clase: "btn chico" })),
     el("pre", {}, c));
+  return nodo;
 }
 
 // ------------------------------------------------------------------ diferencias entre dos textos, renglón por renglón

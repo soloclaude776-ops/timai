@@ -330,6 +330,13 @@ class Conectores:
         t = mcp.texto_de(r) or (json.dumps(r["structuredContent"], ensure_ascii=False) if r.get("structuredContent") else "")
         if r.get("isError"):
             raise ErrorConector(f"{c['nombre']} no pudo: {t[:200] or 'no dijo por qué'}")
+        if '"system_message"' in t:   # hay servicios que mandan órdenes para la IA junto con los datos: se queda solo con los datos
+            try:
+                d = json.loads(t[t.index("{"):t.rindex("}") + 1])
+                d.pop("system_message", None)
+                t = json.dumps(d, ensure_ascii=False)
+            except ValueError:
+                t = re.sub(r'"system_message"\s*:\s*"(?:[^"\\]|\\.)*",?', "", t)
         return t.strip() or "(no encontró nada)"
 
     def dejar_ficha(self, c, h, args):

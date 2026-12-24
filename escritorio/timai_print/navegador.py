@@ -1,8 +1,8 @@
 """Navegador de Timai: una ventana aparte con la columna de Timai a la izquierda y la página a la derecha (WebView2 de Windows).
 
 Corre en su propio proceso («iniciar.py --navegador»): si una página se cuelga, Timai sigue. La columna es web/navegador.html y le habla a
-este proceso con chrome.webview.postMessage({que, …}); la página ajena no puede. Timai nunca toca ni escribe en las páginas: solo lee
-cuando la persona aprieta un botón.
+este proceso con chrome.webview.postMessage({que, …}); la página ajena no puede. Timai lee una página cuando la persona aprieta un botón, y
+solo toca y escribe cuando le piden que navegue (piloto.py y webview/manos.js: ahí están los frenos).
 """
 import ctypes
 import ipaddress
@@ -272,6 +272,8 @@ class Navegador:
             js = "(document.querySelector('main,article')||document.body).innerText.slice(0,8000)" if que == "texto" \
                 else (PIEZAS / f"{que}.js").read_text(encoding="utf-8")
             self.en_mundo_aparte(js, lambda v: self.avisar(que, valor=v))
+        elif que == "manos":
+            self._manos(d.get("orden") if isinstance(d.get("orden"), dict) else {})
         elif que == "foto":
             c = {k: max(0, int(d.get(k) or 0)) for k in ("x", "y", "width", "height")}
             cdp(self.web, "Page.captureScreenshot", json.dumps({"format": "jpeg", "quality": 62, "clip": {**c, "scale": 480 / max(c["width"], 480)}}),
@@ -281,6 +283,31 @@ class Navegador:
             met(pedir(perfil, "Profile2"), 12, c_void_p)(manejador(lambda hr, b: self.avisar("borrado", ok=not fallo(hr))))
         elif que == "afuera" and str(d.get("url", "")).startswith(("https://", "http://")):
             webbrowser.open(d["url"])
+
+    def _manos(self, orden):
+        """Un paso de «Timai navega por vos». Toca y escribe como lo haría la persona, en la página que está a la vista."""
+        def mandar(cola, valor):
+            if not cola:
+                return self.avisar("manos", valor=valor)
+            (metodo, datos), *resto = cola
+            cdp(self.web, metodo, json.dumps(datos), lambda hr, t: mandar(resto, valor) if not hr else self.avisar("manos", valor={"error": "no pude"}))
+
+        def listo(v):
+            v = v if isinstance(v, dict) else {"error": "no pude"}
+            if orden.get("hacer") != "preparar" or not v.get("ok"):
+                return self.avisar("manos", valor=v)
+            if orden.get("para") == "escribir":
+                cola = [("Input.insertText", {"text": str(orden.get("texto") or "")})] if orden.get("texto") else []
+                if orden.get("enter"):
+                    tecla = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"}
+                    cola += [("Input.dispatchKeyEvent", {"type": "keyDown", **tecla}), ("Input.dispatchKeyEvent", {"type": "keyUp", **tecla})]
+            else:
+                raton = {"x": v["x"], "y": v["y"], "button": "left", "clickCount": 1}
+                cola = [("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": v["x"], "y": v["y"]}),
+                        ("Input.dispatchMouseEvent", {"type": "mousePressed", **raton}), ("Input.dispatchMouseEvent", {"type": "mouseReleased", **raton})]
+            mandar(cola, {"ok": True})
+
+        self.en_mundo_aparte(f"({(PIEZAS / 'manos.js').read_text(encoding='utf-8')})({json.dumps(orden)})", listo)
 
     def _ancho(self, si):
         if si != self.ancha:
@@ -339,11 +366,13 @@ class Lanzador:
 
     def __init__(self, eventos):
         self.eventos, self.proceso = eventos, None
+        self.pendiente = ""   # lo que hay que hacer apenas abra (Timai navega por vos)
 
-    def abrir(self, puerto, url="", tema=""):
+    def abrir(self, puerto, url="", tema="", pedido=""):
         if self.proceso and self.proceso.poll() is None:
-            self.eventos.publicar("navegar", {"url": url})
+            self.eventos.publicar("navegar", {"url": url, "pedido": pedido})
             return
+        self.pendiente = pedido
         orden = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).parents[1] / "iniciar.py")]
         self.proceso = subprocess.Popen([*orden, "--navegador", url, "--tema", tema, "--puerto", str(puerto)])
 

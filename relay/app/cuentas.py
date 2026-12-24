@@ -176,8 +176,9 @@ def datos_pago(email, a):
              f"Mi cuenta: {email}")
     numero = re.sub(r"\D", "", a.get("whatsapp") or "")
     from urllib.parse import quote
+    from . import cobros
     return {
-        "precio": a["precio"], "moneda": a["moneda"], "datos_bancarios": a["datos_bancarios"],
+        "mercadopago": cobros.listo(), "precio": a["precio"], "moneda": a["moneda"], "datos_bancarios": a["datos_bancarios"],
         "whatsapp_url": f"https://wa.me/{numero}?text={quote(texto)}" if numero else None,
         "mensaje": texto,
     }

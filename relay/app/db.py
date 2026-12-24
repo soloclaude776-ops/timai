@@ -168,6 +168,16 @@ ajustes = Table(
     Column("valor", Text),
 )
 
+# Pagos confirmados por Mercado Pago (ver cobros.py). La clave es el número del pago: así ninguno cuenta dos veces.
+pagos = Table(
+    "pagos", meta,
+    Column("id", String(40), primary_key=True),
+    Column("usuario_id", Integer, index=True),
+    Column("monto", String(20)),
+    Column("moneda", String(5)),
+    Column("creado_en", Float),
+)
+
 AJUSTES_POR_DEFECTO = {
     "modo": "beta",               # "beta" (todo gratis) o "pago"
     "precio": "20",
@@ -208,5 +218,5 @@ def ahora():
     return time.time()
 
 
-__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "ia_uso", "func", "crear_tablas", "ajuste",
+__all__ = ["motor", "usuarios", "sesiones", "equipos", "suscripciones", "visitas", "ideas", "avisos", "ajustes", "tareas", "resultados", "ia_uso", "pagos", "func", "crear_tablas", "ajuste",
            "todos_los_ajustes", "guardar_ajuste", "ahora", "select", "insert", "update", "delete"]

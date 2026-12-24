@@ -187,8 +187,17 @@ function taller(raiz, pid, cid) {
 
   // --- probar
   const paginaDePrueba = () => (SE_VE(actual) ? actual : archivos.find((a) => a.ruta === "index.html")?.ruta || archivos.find((a) => /\.html?$/i.test(a.ruta))?.ruta || "");
+  // Un .js suelto corre encerrado (correr.js). Si falla, Timai lo arregla en la charla de al lado.
+  function correrArchivo() {
+    $(".consola", centro)?.remove();
+    const c = Correr.consola(abiertos.get(actual)?.texto ?? editor.valor, (t) => hilo.enviar(t));
+    centro.append(c);
+  }
   function ponerModo(m) {
-    if (m === "vista" && !paginaDePrueba()) { if (modo !== "vista") aviso("Para probar hace falta una página .html en el proyecto.", "alerta"); m = "codigo"; }
+    if (m === "vista" && !paginaDePrueba()) {
+      if (modo !== "vista") { if (Correr.sabe((actual || "").split(".").pop())) correrArchivo(); else aviso("Para probar hace falta una página .html en el proyecto, o abrí un archivo .js.", "alerta"); }
+      m = "codigo";
+    }
     modo = m;
     bCodigo.setAttribute("aria-pressed", String(m === "codigo")); bVista.setAttribute("aria-pressed", String(m === "vista"));
     nada.hidden = m === "vista" || !!actual || !dif.hidden; editor.nodo.hidden = m === "vista" || !actual || !dif.hidden; prueba.hidden = m !== "vista" || !dif.hidden;

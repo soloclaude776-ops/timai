@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acceso, buscador, charlas, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, tareas, vestidor
+from . import acceso, buscador, charlas, cobros, creativo, cuentas, db, estudio, google_id, ia, leer_aparte, lectura, mente, push, tareas, vestidor
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("relay")
@@ -453,6 +453,53 @@ def admin_estudio_probar(req: Request):
         return {"imagen": estudio.dibujar("Un robot chiquito turquesa que saluda, con una pantalla oscura de cara y dos ojos redondeados", "cuadrada")}
     except estudio.ErrorEstudio as e:
         raise HTTPException(503, str(e))
+
+
+@app.get("/api/admin/cobros")
+def admin_cobros(req: Request):
+    _admin(req)
+    return cobros.estado()
+
+
+@app.post("/api/admin/cobros")
+async def admin_cobros_cambiar(req: Request):
+    """Mercado Pago. Conectarlo no prende el cobro: eso lo hace «Modo pago»."""
+    await run_in_threadpool(_admin, req)
+    d = await _json(req, 2000)
+    try:
+        await run_in_threadpool(lambda: cobros.quitar() if d.get("borrar") else cobros.conectar(d.get("clave"), d.get("firma")))
+    except cobros.ErrorCobro as e:
+        raise HTTPException(400, str(e))
+    return await run_in_threadpool(cobros.estado)
+
+
+@app.post("/api/cobros/pagar")
+def cobros_pagar(req: Request):
+    u = _dueno(req)
+    if db.ajuste("modo") != "pago":
+        raise HTTPException(400, "Timai es gratis por ahora: no hay nada que pagar.")
+    try:
+        return {"url": cobros.enlace(u, f"https://{req.url.netloc}")}
+    except cobros.ErrorCobro as e:
+        raise HTTPException(503, str(e))
+
+
+@app.post("/api/cobros/aviso")
+async def cobros_aviso(req: Request):
+    """Mercado Pago avisa que algo pasó con un pago. Se comprueba la firma y después se le pregunta a Mercado Pago."""
+    q = req.query_params
+    dato = q.get("data.id") or ""
+    if q.get("type") != "payment" or not dato:
+        return {"ok": True}   # otros avisos no interesan
+    if not await run_in_threadpool(cobros.firmado, req.headers.get("x-signature"), req.headers.get("x-request-id"), dato):
+        raise HTTPException(401, "Aviso sin firma válida.")
+    try:
+        uid = await run_in_threadpool(cobros.confirmar, dato)
+    except (OSError, ValueError, KeyError, cobros.ErrorCobro):
+        raise HTTPException(503, "Ahora no puedo confirmarlo.")   # Mercado Pago vuelve a avisar
+    if uid:
+        await _avisar_cuentas_a_todos()
+    return {"ok": True}
 
 
 @app.get("/api/admin/google")

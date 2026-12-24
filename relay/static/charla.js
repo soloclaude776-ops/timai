@@ -85,6 +85,7 @@ const MODOS = {
   pagina: { ico: "globo", texto: "Página o app", ejemplo: "Contame qué página, juego o app querés…" },
   estudiar: { ico: "libro", texto: "Estudiar", ejemplo: "¿Qué tema tenés que estudiar?" },
   internet: { ico: "lupa", texto: "Buscar en internet", ejemplo: "¿Qué querés averiguar?" },
+  navegar: { ico: "senalar", texto: "Navegar por vos", ejemplo: "¿Qué hago en internet por vos?" },
 };
 // Un conector también es un modo: «c:notion».
 const comoEs = (m) => MODOS[m] || comoConector(app.conectores?.find((c) => `c:${c.id}` === m));
@@ -229,6 +230,7 @@ class Hilo {
     this.caja = el("div", { className: "hilo" }, this.lista);
     this.red = redactor({ ...this.o.redactor, alEnviar: (t, x) => this.enviar(t, x), alFrenar: () => this.flujo?.frenar() });
     this.pegado = true;
+    this.lista.addEventListener("correr", (e) => { this.enviar(e.detail); });
     this.caja.addEventListener("scroll", () => { this.pegado = this.caja.scrollHeight - this.caja.scrollTop - this.caja.clientHeight < 90; });
   }
   get vacio() { return !this.lista.childElementCount; }
@@ -264,6 +266,7 @@ class Hilo {
   // --- mandar
   async enviar(texto, { adjuntos = [], pensar = false, voz = false, desde = null, modo = "" } = {}) {
     if (this.flujo) { aviso("Esperá a que termine de responder, o frenalo.", "alerta"); return null; }
+    if (modo === "navegar") { navegarPorVos(texto); return null; }
     if (this.o.antes) await this.o.antes();
     $$(".seguir-corte", this.lista).forEach((n) => n.remove());
     const propio = { rol: "yo", texto, extra: { ...(adjuntos.length ? { adjuntos } : {}), ...(modo ? { modo } : {}) } };
@@ -503,7 +506,7 @@ Vistas.chat = {
       marcarNav();
     };
     const hilo = new Hilo({
-      redactor: { ejemplo: "Pedime lo que quieras…", borrador: cid || "nueva", modos: ["pagina", "estudiar", "internet"], mas: [{ ico: "diseno", texto: "Un diseño", hacer: () => ir("#/diseno") }].filter(() => !app.celular) }, alCambiar, alVer: (c, l) => panel.abrir(c, l),
+      redactor: { ejemplo: "Pedime lo que quieras…", borrador: cid || "nueva", modos: ["pagina", "estudiar", "internet", ...(app.celular ? [] : ["navegar"])], mas: [{ ico: "diseno", texto: "Un diseño", hacer: () => ir("#/diseno") }].filter(() => !app.celular) }, alCambiar, alVer: (c, l) => panel.abrir(c, l),
       extra: () => { const d = { pagina: panel.abierto || (app.celular && hilo.paginas.length > 0), senalado: senalado?.html, mirando: panel.abierto && !panel.enVivo ? panel.codigo : undefined }; senalar(null); return d; },
       alVersion: () => { const p = hilo.paginas.at(-1); if (p && panel.abierto) panel.abrir(p.codigo, p.lengua); },
       alTerminar: () => { if (panel.enVivo) panel.cerrar(); },

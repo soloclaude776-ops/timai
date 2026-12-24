@@ -203,8 +203,8 @@ function pintarCuenta(r) {
   $("#entrada").hidden = c.puede_usar; $("#movil").hidden = !c.puede_usar;
   if (!c.puede_usar) {
     $("#en-forma").hidden = $("#en-google").hidden = true; $("#en-pago").hidden = false;
-    $("#en-titulo").textContent = "Renová tu suscripción"; $("#en-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. Transferí y mandá el comprobante; se activa cuando lo confirmemos.`;
-    $("#en-pago").replaceChildren(el("pre", { className: "datos-pago", textContent: p.datos_bancarios || "Pedile los datos de pago al administrador." }), p.whatsapp_url ? el("a", { className: "btn primario ancho", href: p.whatsapp_url, target: "_blank", rel: "noopener", textContent: "Enviar comprobante por WhatsApp" }) : "",
+    $("#en-titulo").textContent = "Renová tu suscripción"; $("#en-texto").textContent = `Timai cuesta ${p.moneda || "USD"} ${p.precio || "20"} por mes. ${p.mercadopago ? "Pagás un mes y se activa solo. No es débito automático." : "Transferí y mandá el comprobante; se activa cuando lo confirmemos."} Si sos menor, que lo haga un adulto.`;
+    $("#en-pago").replaceChildren(p.mercadopago ? boton("Pagar con Mercado Pago", () => intentar(async () => { location.href = (await post("/api/cobros/pagar")).url; }), { clase: "btn primario ancho" }) : "", p.mercadopago && !p.datos_bancarios ? "" : el("pre", { className: "datos-pago", textContent: p.datos_bancarios || "Pedile los datos de pago al administrador." }), p.whatsapp_url ? el("a", { className: "btn primario ancho", href: p.whatsapp_url, target: "_blank", rel: "noopener", textContent: "Enviar comprobante por WhatsApp" }) : "",
       boton("Ya me lo activaron", () => intentar(arrancar), { clase: "btn ancho" }), boton("Cerrar sesión", cerrarSesion, { clase: "btn ancho" }));
   }
   return c.puede_usar;

@@ -88,7 +88,7 @@ async function guardarAjustes(cambios, msg) {
 $("#b-beta").onclick = () => datos.ajustes.modo !== "beta" && confirm("¿Pasar a BETA GRATIS? Todos los usuarios van a poder usar todo sin pagar.") && guardarAjustes({ modo: "beta" }, "Modo beta gratis activado.");
 $("#b-pago").onclick = () => {
   if (datos.ajustes.modo === "pago") return;
-  if (!datos.ajustes.datos_bancarios || !datos.ajustes.whatsapp) { aviso("Primero cargá los datos de pago y tu WhatsApp.", "alerta"); return; }
+  if (!cobrosListo && (!datos.ajustes.datos_bancarios || !datos.ajustes.whatsapp)) { aviso("Primero conectá Mercado Pago, o cargá los datos de pago y tu WhatsApp.", "alerta"); return; }
   if (confirm("¿Pasar a MODO PAGO? Los usuarios sin pago al día van a ver la pantalla para pagar.")) guardarAjustes({ modo: "pago" }, "Modo pago activado.");
 };
 $("#f-ajustes").onsubmit = (ev) => {
@@ -106,7 +106,7 @@ async function cargar() {
     return;
   }
   $("#entrar").hidden = true; $("#panel").hidden = $("#salir").hidden = false; $("#error").textContent = "";
-  pintar(); cargarIA(); cargarEstudio(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
+  pintar(); cargarIA(); cargarEstudio(); cargarCobros(); cargarGoogle(); cargarVisitas(); cargarIdeas(); cargarEspera();
 }
 
 
@@ -155,6 +155,20 @@ $("#ia-borrar").onclick = conBoton($("#ia-borrar"), async () => { if (confirm("�
 
 
 // ---------------------------------------------------------------- imágenes y chat de respaldo
+let cobrosListo = false;
+function pintarCobros(d) {
+  cobrosListo = d.conectado;
+  $("#c-estado").textContent = d.conectado ? (d.prueba ? "Conectado (de prueba)" : "Conectado") : d.ilegible ? "Hay que cargarlo de nuevo" : "Sin conectar";
+  $("#c-aviso").textContent = `${location.origin}/api/cobros/aviso`;
+  $("#c-borrar").hidden = !d.conectado && !d.ilegible; $("#c-clave").value = $("#c-firma").value = ""; $("#c-clave").placeholder = d.conectado ? `Guardado, termina en ${d.final}` : "APP_USR-…";
+  $("#c-nota").textContent = d.conectado && d.moneda ? `Esta cuenta cobra en ${d.moneda}: poné el precio en esa moneda, arriba en «Datos de pago».` : "";
+}
+async function cargarCobros() { try { pintarCobros(await api("/api/admin/cobros")); } catch (e) { $("#c-estado").textContent = "sin datos"; } }
+$("#f-cobros").onsubmit = conBoton($("#f-cobros .btn"), async () => {
+  pintarCobros(await api("/api/admin/cobros", { method: "POST", body: JSON.stringify({ clave: $("#c-clave").value, firma: $("#c-firma").value }) }));
+  aviso("Mercado Pago quedó conectado. Todavía no cobra: eso lo prende «Modo pago».");
+});
+$("#c-borrar").onclick = conBoton($("#c-borrar"), async () => { if (confirm("¿Quitar Mercado Pago? La gente va a tener que transferir y mandar el comprobante.")) pintarCobros(await api("/api/admin/cobros", { method: "POST", body: JSON.stringify({ borrar: true }) })); });
 function pintarEstudio(d) {
   $("#s-estado").className = "estado-ia " + (d.conectada ? "bien" : "mal"); $("#s-estado").textContent = d.conectada ? (d.descansa ? "Llegó al tope de hoy" : "Funcionando") : "Sin conectar";
   $("#s-explica").textContent = d.conectada ? `Todos pueden dibujar con Timai, y el chat tiene respaldo si la otra IA llega a su tope. La clave termina en ${d.final} y está cifrada.`
