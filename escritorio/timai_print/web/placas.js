@@ -1,0 +1,143 @@
+"use strict";
+// Imágenes para redes con lo que vende el negocio. Se dibujan acá, en la PC: no gastan IA ni mandan nada a ningún lado.
+
+// [nombre, fondo, letra, detalle, letra sobre el detalle]
+const COLORES_PLACA = [
+  ["Bosque", "#0f4c43", "#fdf8ec", "#f3c969", "#2b2208"], ["Crema", "#f6efe3", "#2a211a", "#b8452a", "#fff8ef"], ["Noche", "#14181b", "#ffffff", "#2dd4bf", "#062420"],
+  ["Rosa", "#f8dde0", "#55182a", "#b3264a", "#fff5f6"], ["Cielo", "#dceaf5", "#12324d", "#12324d", "#ffffff"], ["Sol", "#f6c445", "#1d1a12", "#1d1a12", "#f6c445"],
+];
+const FORMAS_PLACA = [["sello", "Sello"], ["marco", "Marco"], ["corte", "Corte"]];
+const TAMANOS_PLACA = { post: [1080, 1350], historia: [1080, 1920] };
+const LETRA_PLACA = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+
+/** Parte el texto en renglones y busca la letra más grande que entra. Si ni la más chica entra, corta con «…». */
+function encajarTexto(x, texto, ancho, alto, max, min, peso = 700, aire = 1.12) {
+  const partir = (t) => {
+    x.font = `${peso} ${t}px ${LETRA_PLACA}`;
+    const l = []; let entra = true;
+    for (const parrafo of texto.split("\n")) {
+      let r = "";
+      for (const p of parrafo.split(/[ \t]+/).filter(Boolean)) {
+        const s = r ? `${r} ${p}` : p;
+        if (x.measureText(s).width <= ancho) { r = s; continue; }
+        if (r) l.push(r);
+        r = p;
+        if (x.measureText(p).width > ancho) entra = false;
+      }
+      l.push(r);
+    }
+    return { l, entra: entra && l.length * t * aire <= alto };
+  };
+  let t = max, r = partir(t);
+  while (!r.entra && t > min) { t = Math.max(min, Math.floor(t * 0.94)); r = partir(t); }
+  const caben = Math.max(1, Math.floor(alto / (t * aire)));
+  const cortar = (s, puntos) => { let c = [...s]; if (!puntos && x.measureText(s).width <= ancho) return s; while (c.length > 1 && x.measureText(`${c.join("")}…`).width > ancho) c.pop(); return `${c.join("").trimEnd()}…`; };
+  const l = r.l.slice(0, caben).map((s, i) => cortar(s, i === caben - 1 && r.l.length > caben));
+  return { l, t, paso: t * aire, alto: l.length * t * aire, peso };
+}
+function escribirPlaca(x, e, izq, arriba, color, lado = "left") {
+  x.font = `${e.peso} ${e.t}px ${LETRA_PLACA}`; x.fillStyle = color; x.textAlign = lado; x.textBaseline = "middle";
+  e.l.forEach((s, i) => x.fillText(s, izq, arriba + e.paso * (i + 0.5)));
+}
+
+// «de maicena» va junto: una palabrita sola en un renglón queda fea.
+const juntarChicas = (t) => t.replace(/(^|[ \t])(de|del|con|y|e|o|a|al|la|el|los|las|en|un|una|por|sin|su|mi)[ \t]+(?=\S)/gi, "$1$2\u00a0");
+
+/** p: {tipo, titulo, bajada, precio, pie, lista: [[nombre, precio]], foto, color, forma, medida} */
+function dibujarPlaca(lienzo, p) {
+  const [w, h] = TAMANOS_PLACA[p.medida], [, fondo, tinta, detalle, sobre] = COLORES_PLACA[p.color], x = lienzo.getContext("2d");
+  lienzo.width = w; lienzo.height = h;
+  const M = 90, historia = p.medida === "historia", arriba = historia ? 230 : M, abajo = h - (historia ? 250 : M);   // en las historias, arriba y abajo los tapan los botones
+  const marco = p.forma === "marco", lado = marco ? "center" : "left", X = marco ? w / 2 : M, A = w - 2 * M - (marco ? 40 : 0);
+  x.fillStyle = fondo; x.fillRect(0, 0, w, h);
+  let y = arriba, fin = abajo;
+  if (p.foto && p.tipo !== "lista") {
+    const alto = Math.round(h * 0.52), f = p.foto, k = Math.max(w / f.width, alto / f.height), aw = w / k, ah = alto / k;
+    x.save();
+    if (p.forma === "corte") { x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(w, alto - 110); x.lineTo(0, alto); x.clip(); }
+    x.drawImage(f, (f.width - aw) / 2, (f.height - ah) / 2, aw, ah, 0, 0, w, alto);
+    x.restore(); y = alto + 50;
+  } else if (p.forma === "corte") {
+    x.fillStyle = detalle; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(w, 70); x.lineTo(0, 180); x.fill();
+    y = Math.max(y, 230);
+  } else if (p.forma === "sello" && p.tipo === "frase") {
+    x.fillStyle = detalle; x.fillRect(M, y, 130, 16); y += 60;
+  }
+  if (marco) { x.strokeStyle = detalle; x.lineWidth = 8; x.strokeRect(40, 40, w - 80, h - 80); }
+  if (marco) fin -= 20;
+  if (p.pie) { const e = encajarTexto(x, p.pie, A, 60, 40, 26, 600); fin -= e.alto; escribirPlaca(x, e, X, fin, tinta, lado); fin -= 34; }
+
+  if (p.tipo === "lista") {
+    const t = encajarTexto(x, p.titulo || "Precios", A, 230, 104, 48); escribirPlaca(x, t, X, y, tinta, lado); y += t.alto + 46;
+    const l = p.lista, paso = Math.min(118, (fin - y) / Math.max(l.length, 1)), letra = Math.min(50, paso * 0.52);
+    l.forEach(([nombre, precio], i) => {
+      const m = y + paso * (i + 0.5), der = w - M;
+      x.font = `700 ${letra}px ${LETRA_PLACA}`; const ap = x.measureText(precio).width;
+      const n = encajarTexto(x, nombre, w - 2 * M - ap - 60, letra * 1.3, letra, Math.min(letra, 24), 500, 1.2); escribirPlaca(x, n, M, m - n.alto / 2, tinta);
+      x.font = `700 ${letra}px ${LETRA_PLACA}`; x.fillStyle = tinta; x.textAlign = "right"; x.fillText(precio, der, m);
+      x.fillStyle = detalle; x.fillRect(M, y + paso * (i + 1) - 3, w - 2 * M, 3);
+    });
+    return;
+  }
+  // El precio va en su propio lugar, abajo, y lo demás se acomoda arriba.
+  if (p.precio) {
+    const e = encajarTexto(x, p.precio, A - 100, 170, p.foto ? 104 : 140, 44, 800), aw = Math.max(...e.l.map((s) => x.measureText(s).width)) + 100, ah = e.alto + 44, iz = marco ? (w - aw) / 2 : M;
+    fin -= ah; x.fillStyle = detalle; x.beginPath(); x.roundRect(iz, fin, aw, ah, p.forma === "sello" ? ah / 2 : p.forma === "marco" ? 14 : 0); x.fill();
+    escribirPlaca(x, e, iz + aw / 2, fin + 24, sobre, "center"); fin -= 44;
+  }
+  const lugar = fin - y, b = p.bajada ? encajarTexto(x, p.bajada, A, lugar * 0.38, 56, 36, 450, 1.3) : null, sobra = lugar - (b ? b.alto + 28 : 0);
+  const t = encajarTexto(x, juntarChicas(p.titulo || ""), A, sobra, p.tipo === "frase" ? 150 : 170, 40, 750, 1.08), junto = t.alto + (b ? b.alto + 28 : 0);
+  if (marco) y += Math.max(0, (lugar - junto) / 2);
+  escribirPlaca(x, t, X, y, tinta, lado);
+  if (b) escribirPlaca(x, b, X, y + t.alto + 28, tinta, lado);
+}
+
+function placaRedes(d) {
+  const M = d.config.moneda, conPrecio = d.productos.filter((x) => x.precio), negocio = d.config.nombre || "", TOPE = 12;
+  const p = { tipo: d.productos.length ? "producto" : "frase", titulo: "", bajada: "", precio: "", pie: negocio, lista: [], foto: null, color: 0, forma: "sello", medida: "post" };
+  const lienzo = el("canvas", { className: "placa-vista" }); lienzo.setAttribute("role", "img");
+  const pintar = () => { dibujarPlaca(lienzo, p); lienzo.setAttribute("aria-label", `Vista de la placa: ${[p.titulo, p.precio].filter(Boolean).join(", ") || "vacía"}`); };
+  const campo = (t, k, ayuda, largo) => { const i = el(largo ? "textarea" : "input", { placeholder: ayuda, maxLength: largo ? 160 : 80, value: p[k], oninput: () => { p[k] = i.value.trim(); pintar(); } }); if (largo) i.rows = 2; return el("label", { className: "campo" }, el("span", { textContent: t }), i); };
+  const elegir = (ops, k, luego) => { const c = el("div", { className: "opciones" }, ops.map(([v, x]) => el("button", { type: "button", textContent: x, onclick: () => { p[k] = v; marcar(); (luego || pintar)(); } }))), marcar = () => ops.forEach(([v], i) => c.children[i].setAttribute("aria-pressed", String(p[k] === v))); marcar(); c.marcar = marcar; return c; };
+  const datos = el("div", { className: "placa-datos" });
+  const archivo = el("input", { type: "file", accept: "image/*", hidden: true });
+  const armar = () => {
+    if (p.tipo === "lista") {
+      p.titulo = "Precios"; const elegidos = new Set(conPrecio.slice(0, TOPE).map((x) => x.id));
+      const poner = () => { p.lista = conPrecio.filter((x) => elegidos.has(x.id)).map((x) => [x.nombre, plataNeg(x.precio, M)]); pintar(); };
+      datos.replaceChildren(campo("Título", "titulo", "Precios"), conPrecio.length ? el("div", { className: "placa-prod" }, conPrecio.map((x) => { const c = el("input", { type: "checkbox", checked: elegidos.has(x.id), onchange: () => { if (c.checked && elegidos.size >= TOPE) { c.checked = false; return aviso(`Entran ${TOPE} por imagen. Hacé otra con el resto.`, "alerta"); } elegidos[c.checked ? "add" : "delete"](x.id); poner(); } }); return el("label", {}, c, el("span", { textContent: x.nombre })); }))
+        : el("p", { className: "tenue", textContent: "Primero cargá tus productos con su precio, en Productos." }), campo("Abajo", "pie", "Tu negocio o cómo pedirte"));
+      return poner();
+    }
+    p.lista = [];
+    if (p.tipo === "frase") {
+      p.titulo = "Hoy abrimos hasta las 20"; p.precio = p.bajada = "";
+      datos.replaceChildren(campo("Qué dice", "titulo", "Hoy abrimos hasta las 20", true), campo("Más chico, abajo", "bajada", "Ejemplo: te esperamos", true), campo("Abajo de todo", "pie", "Tu negocio o cómo pedirte"));
+      return pintar();
+    }
+    const poner = (x) => { p.titulo = x?.nombre || ""; p.precio = x?.precio ? plataNeg(x.precio, M) : ""; };
+    const mas = d.productos[0]; if (!d.productos.some((x) => x.nombre === p.titulo)) poner(mas);
+    const campos = () => [campo("Nombre", "titulo", "Torta de chocolate"), campo("Precio o promo", "precio", "$600 o 2x1"), campo("Contá algo", "bajada", "Ejemplo: recién hecha, por encargo", true), campo("Abajo", "pie", "Tu negocio o cómo pedirte")];
+    const s = el("select", { "aria-label": "Producto", onchange: () => { poner(d.productos.find((x) => String(x.id) === s.value)); datos.replaceChildren(cual, ...campos()); pintar(); } }, d.productos.map((x) => el("option", { value: x.id, textContent: x.nombre, selected: x.nombre === p.titulo }))), cual = d.productos.length ? el("label", { className: "campo" }, el("span", { textContent: "Producto" }), s) : "";
+    datos.replaceChildren(cual, ...campos()); pintar();
+  };
+  const fotoBoton = boton("Poner una foto", () => { if (p.foto) { p.foto = null; ponerFoto("Poner una foto"); pintar(); } else archivo.click(); }, { ico: "imagen", clase: "btn chico" });
+  const ponerFoto = (t) => { fotoBoton.lastChild.textContent = t; fotoBoton.setAttribute("aria-label", t); };
+  archivo.onchange = () => intentar(async () => {
+    const f = archivo.files[0]; archivo.value = ""; if (!f) return;
+    let img; try { img = await createImageBitmap(f); } catch { throw new Error("No pude abrir esa foto. Probá con un JPG o un PNG."); }
+    p.foto = img; ponerFoto("Sacar la foto"); pintar();
+  });
+  const colores = el("div", { className: "placa-colores" }, COLORES_PLACA.map(([n, f, , det], i) => { const b = el("button", { type: "button", title: n, onclick: () => { p.color = i; marcarColor(); pintar(); } }); b.setAttribute("aria-label", n); b.style.background = `linear-gradient(135deg, ${f} 55%, ${det} 55%)`; return b; }));
+  const marcarColor = () => [...colores.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === p.color)));
+  const formas = elegir(FORMAS_PLACA, "forma"), bloque = el("div", { className: "fila" }, fotoBoton, archivo);
+  const tipos = elegir([["producto", "Producto"], ["lista", "Precios"], ["frase", "Aviso"]], "tipo", () => { bloque.hidden = p.tipo === "lista"; armar(); });
+  const png = () => new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No pude armar la imagen."))), "image/png"));
+  const caja = el("dialog", { className: "cuadro ancho placa" }), cerrar = () => { caja.close(); caja.remove(); };
+  const nombre = () => `${(p.titulo || "placa").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "placa"}.png`;
+  caja.append(marcoNeg(el("h2", { textContent: "Imagen para redes" }), el("div", { className: "placa-partes" }, el("div", { className: "placa-controles" }, tipos, datos, bloque, colores, formas, elegir([["post", "Publicación"], ["historia", "Historia"]], "medida")), lienzo),
+    el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Otra idea", () => { const c = p.color, f = p.forma; while (p.color === c && p.forma === f) { p.color = Math.floor(Math.random() * COLORES_PLACA.length); p.forma = FORMAS_PLACA[Math.floor(Math.random() * 3)][0]; } marcarColor(); formas.marcar(); pintar(); }, { ico: "rehacer" }),
+      boton("Copiar", () => intentar(async () => { await navigator.clipboard.write([new ClipboardItem({ "image/png": await png() })]); aviso("Copiada. Pegala donde quieras.", "ok"); }), { ico: "copiar" }), boton("Bajar imagen", () => intentar(async () => descargar(nombre(), await png())), { ico: "bajar", clase: "btn primario" }))));
+  caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
+  document.body.append(caja); marcarColor(); armar(); caja.showModal();
+}
