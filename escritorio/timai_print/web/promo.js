@@ -47,3 +47,41 @@ function armarPromo(d) {
   caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
   document.body.append(caja); agregar(); caja.showModal();
 }
+
+// ------------------------------------------------------------------ a cuánto vender algo
+/** Todo en centésimos, menos salen (cuántas), horas y por (ganancia en % sobre el costo). El precio se redondea para arriba, a 10 pesos. */
+function cuentaPrecio({ materiales = 0, salen = 1, horas = 0, hora = 0, otros = 0, por = 0 }) {
+  if (!(salen > 0)) return null;
+  const costo = Math.round((materiales + Math.round(horas * hora) + otros) / salen), justo = Math.round(costo * (100 + por) / 100), precio = justo >= 10000 ? Math.ceil(justo / 1000) * 1000 : Math.ceil(justo / 100) * 100;
+  return { costo, precio, gana: precio - costo };
+}
+function ponerPrecio(d) {
+  const M = d.config.moneda, S = (c) => plataNeg(c, M), v = {}, cuenta = el("div", { className: "promo-cuenta", "aria-live": "polite" });
+  const num = (t) => { const x = t.trim(); return /^\d{1,3}([.,]\d{3})+$/.test(x) ? +x.replace(/[.,]/g, "") : +(x.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) || 0; };
+  const campo = (t, k, ayuda, valor = "") => { v[k] = el("input", { inputMode: "decimal", placeholder: ayuda, value: valor, oninput: () => pintar() }); return el("label", { className: "campo" }, el("span", { textContent: t }), v[k]); };
+  const plata = (k) => Math.round(num(v[k].value) * 100);
+  const sacar = () => cuentaPrecio({ materiales: plata("materiales"), salen: num(v.salen.value), horas: num(v.horas.value), hora: plata("hora"), otros: plata("otros"), por: num(v.por.value) });
+  const pintar = () => {
+    const r = sacar(), fila = (t, x, c = "") => el("div", { className: c }, el("span", { textContent: t }), el("strong", { textContent: x }));
+    cuenta.replaceChildren(...(!r ? [el("p", { className: "tenue", textContent: "Poné cuántas salen." })] : !r.costo ? [el("p", { className: "tenue", textContent: "Poné lo que gastás y acá aparece el precio." })]
+      : [fila("Cada una te cuesta", S(r.costo)), fila("Vendela a", S(r.precio)), fila("Te queda por cada una", S(r.gana), r.gana > 0 ? "bien" : "mal")]));
+  };
+  const nombre = el("input", { placeholder: "Torta de chocolate", maxLength: 80 }), dl = el("datalist", { id: "neg-precio" }, d.productos.map((p) => el("option", { value: p.nombre }))); nombre.setAttribute("list", "neg-precio");
+  const caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); };
+  const guardar = () => {
+    const r = sacar(), n = nombre.value.trim(); if (!n) { aviso("¿De qué producto es?", "alerta"); return nombre.focus(); }
+    if (!r?.costo) return aviso("Poné primero lo que gastás.", "alerta");
+    return intentar(async () => {
+      const ya = d.productos.find((p) => p.nombre.toLowerCase() === n.toLowerCase());
+      if (ya?.precio && ya.precio !== r.precio && !await confirmar(`¿Cambio el precio de «${ya.nombre}»?`, `Ahora vale ${S(ya.precio)} y pasaría a ${S(r.precio)}.`, "Cambiar")) return;
+      await post("/api/negocio/producto", { ...(ya ? { id: ya.id, stock: ya.stock, minimo: ya.minimo } : {}), nombre: ya?.nombre || n, precio: montoCampo(r.precio), costo: montoCampo(r.costo) });
+      aviso("Guardado en Productos.", "ok"); cerrar(); ir("#/negocio/productos");
+    });
+  };
+  caja.append(marcoNeg(el("h2", { textContent: "Poner un precio" }), el("label", { className: "campo" }, el("span", { textContent: "¿Qué vendés?" }), nombre), dl,
+    el("div", { className: "precio-campos" }, campo("Materiales, en total", "materiales", "800"), campo("¿Cuántas salen con eso?", "salen", "1", "1"), campo("Horas que te lleva", "horas", "Opcional"), campo("¿Cuánto vale tu hora?", "hora", "Opcional"), campo("Otros gastos", "otros", "Envase, luz, envío"), campo("Ganancia que querés (%)", "por", "50", "50")), cuenta,
+    el("p", { className: "tenue neg-pie", textContent: "Tu hora ya va en el costo: la ganancia es aparte. Fijate también a cuánto lo venden otros." }),
+    el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Guardar en Productos", guardar, { ico: "tilde", clase: "btn primario" }))));
+  caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
+  document.body.append(caja); pintar(); caja.showModal();
+}

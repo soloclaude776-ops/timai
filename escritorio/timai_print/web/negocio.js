@@ -25,7 +25,7 @@ const CREAR = [
   ["Para pensar", [
     ["foco", "Vender más", "Mirá mis números y mis productos y dame 5 ideas concretas para vender más este mes, de la más fácil a la más difícil."],
     ["mas", "Algo nuevo", "Inventame 5 productos o servicios nuevos que peguen con lo que ya hago. Que uno sea bien raro."],
-    ["grafico", "Poner un precio", "Ayudame a calcular a cuánto vender un producto. Preguntame de a una cosa: materiales, tiempo, gastos y cuánto quiero ganar."],
+    ["grafico", "Poner un precio", "precio"],
     ["emoji", "Un cliente difícil", "Ayudame a contestarle bien a un cliente. Me dijo: "]]],
 ];
 // Una por día, sin gastar IA: [idea, pedido para hacerla con Timai]
@@ -275,7 +275,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "presupuesto" ? presupuesto(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Elegí algo y queda escrito en el chat, para que lo cambies antes de mandarlo."] };
 
 Vistas.negocio = {

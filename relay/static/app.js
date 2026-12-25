@@ -110,7 +110,7 @@ Vistas.mas = {
         grupo("Este celular", fila("bajar", "Copia de tus charlas", "Para no perderlas si cambiás de teléfono", "#/mas/copia"), fila("bandera", avisos ? "Avisos prendidos" : "Prender los avisos", avisos ? "Tocá para mandarte uno de prueba" : "Para enterarte cuando termina una tarea", avisos ? probarAvisos : () => activarAvisos().then(pintar)),
           instalada() ? null : fila("celular", "Instalar Timai", esIOS() ? "Compartir → «Agregar a inicio»" : "Queda con su ícono, como una app", instalar)),
         grupo("Tu PC", fila("monitor", eq ? eq.nombre : "Timai Desktop", eq ? (eq.conectado ? "Conectada" : "Apagada") : "Más lugar para diseñar y programar", "https://timaitec.com"), fila("impresora", "Impresora 3D", tieneImpresora(estadoActual()) ? estadoActual().estado_texto || "" : "Timai Print: opcional", "#/impresora")),
-        grupo("Cuenta", fila("persona", c.email || "Mi cuenta", "Datos y contraseña", "https://timaitec.com/cuenta.html"), c.es_admin ? fila("candado", "Panel de administrador", "", `${location.origin}/admin`) : null, fila("archivo", "Privacidad", "", "https://timaitec.com/privacidad.html"), fila("volver", "Cerrar sesión", "", cerrarSesion)),
+        grupo("Cuenta", fila("persona", c.email || "Mi cuenta", "Datos, contraseña y borrar la cuenta", "https://timaitec.com/cuenta.html"), c.es_admin ? fila("candado", "Panel de administrador", "", `${location.origin}/admin`) : null, fila("archivo", "Privacidad", "", "https://timaitec.com/privacidad.html"), fila("volver", "Cerrar sesión", "", cerrarSesion)),
       ]);
       $$(".grupo-mas", lista).forEach((g) => g.childElementCount || g.parentElement.remove());
     }
