@@ -130,7 +130,7 @@ function placaRedes(d, promo) {
   });
   const colores = el("div", { className: "placa-colores" }, COLORES_PLACA.map(([n, f, , det], i) => { const b = el("button", { type: "button", title: n, onclick: () => { p.color = i; marcarColor(); pintar(); } }); b.setAttribute("aria-label", n); b.style.background = `linear-gradient(135deg, ${f} 55%, ${det} 55%)`; return b; }));
   const marcarColor = () => [...colores.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === p.color)));
-  const formas = elegir(FORMAS_PLACA, "forma"), bloque = el("div", { className: "fila" }, fotoBoton, archivo);
+  const formas = elegir(FORMAS_PLACA, "forma"), bloque = el("div", { className: "fila", hidden: p.tipo === "lista" }, fotoBoton, archivo);
   const tipos = elegir([["producto", "Producto"], ["lista", "Precios"], ["frase", "Aviso"]], "tipo", () => { bloque.hidden = p.tipo === "lista"; promo = null; armar(); });
   const png = () => new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No pude armar la imagen."))), "image/png"));
   const caja = el("dialog", { className: "cuadro ancho placa" }), cerrar = () => { caja.close(); caja.remove(); };

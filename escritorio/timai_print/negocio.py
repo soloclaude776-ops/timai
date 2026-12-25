@@ -545,9 +545,12 @@ def _movimiento(p, o, neg):
 # ---------------------------------------------------------------- lo que se le explica a la IA
 _REGLAS = ("El usuario está en el modo Empresa: habla de su negocio. Usá estos datos solo si vienen al caso y no los repitas porque sí. No inventes nada del negocio: ni envíos, ni medios de pago, ni premios, ni años de trabajo. "
            "Si falta un dato (dirección, teléfono, horario), dejá un hueco entre corchetes. No le pongas precio ni costo a algo que no está en la lista, tampoco a una versión más chica, ni digas que cuesta la mitad: si te lo pregunta, decile que lo saca en «Crear → Poner un precio». "
+           "Lo que le cuesta, lo que gana y lo que vende es privado: nunca lo pongas en algo que vayan a ver otros (una página, una lista de precios, un post, un mensaje). "
            "Si pregunta por un solo producto que abajo dice «le cuesta», podés hacer esa cuenta. De los que no lo dicen, no hables de margen ni asegures ganancia. "
            "Vos no podés anotar ventas, gastos ni deudas: nunca digas que lo anotaste. Si te lo pide, decile en una frase que lo escriba así: «vendí 3 tortas a 450».")
 _SEGUN = (
+    (re.compile(r"\b(?:pagina|web|sitio|landing|tienda)\b"),
+     "La página es para los clientes: el nombre y qué hace, cada producto con su precio, y un botón para escribirle por WhatsApp a https://wa.me/[tu número]. Sin costos, sin comparaciones y sin explicar la idea del diseño. Después de la página, decile en una línea qué dato le falta poner."),
     (re.compile(r"\b(?:mini|minis|mas chic[oa]s?|a cuanto (?:lo|la|los|las)? ?vend\w+|que precio)\b"),
      "Sobre el precio de algo nuevo o más chico: no escribas ningún número de costo ni de precio, tampoco la mitad (la caja, la luz y el trabajo no bajan a la mitad). Explicá qué tiene que sumar (ingredientes, envase, tiempo) y que el precio lo saca en «Crear → Poner un precio»."),
     (re.compile(r"\b(?:promos?|promociones|promocion|combos?|descuentos?|ofertas?|packs?|\dx\d|vender mas)\b"),
@@ -560,6 +563,21 @@ _SEGUN = (
      "Para mostrar el negocio: que cada texto diga algo que solo pueda decir este negocio, con una situación concreta (para quién es, en qué momento, qué se nota al probarlo o usarlo), dicha como invitación o pregunta. No cuentes como cierto un cliente, un pedido o una opinión que no te dieron. Prohibido: «hecho con amor», «el sabor que conquista», «calidad artesanal», «ideal para», "
      "«perfecto para», «sorprendé», «momentos especiales», «no te lo pierdas». Palabras de Uruguay: manteca, no mantequilla; porciones, no rebanadas. En los videos, poné precio solo si te lo piden."),
 )
+# Los costos y las ventas son del dueño. Solo se le cuentan a la IA cuando la pregunta es de cuentas; si es algo para mostrar, nunca.
+_MOSTRAR = re.compile(r"\b(?:paginas?|webs?|sitio|landing|tienda|catalogos?|listas?|menu|carta|cartas|carteles|cartel|afiches?|folletos?|volantes?|flyers?|tarjetas?|tarjetitas?|etiquetas?|notitas?|imagen|imagenes|dibuj\w+|logos?|placas?|banner"
+                      r"|posts?|posteos?|publica\w+|historias?|reels?|video|videos|guion|eslogan(?:es)?|instagram|tiktok|facebook|redes|whatsapp|mensajes?|mails?|correo|presupuestos?|clientes?)\b")
+_CUENTAS = re.compile(r"\b(?:costos?|cuestan?|gan[ao]r?|ganamos|ganando|ganancias?|margen(?:es)?|rinden?|rentab\w+|convienen?|deja|dejan|queda|numeros|cuentas|vend[ioe]|vendimos|vendiendo|ventas?|vender|gast\w+|plata|precios?|subir|subo|aument\w+|como (?:voy|vengo|viene|va))\b")
+
+
+def _de_cuentas(texto):
+    """¿Lo que pide es sacar cuentas del negocio? `texto`: los últimos pedidos, el de ahora al final, separados por el carácter nulo."""
+    *antes, ahora = llano(texto).split("\0")
+    if _MOSTRAR.search(ahora):
+        return False
+    antes = " ".join(antes)
+    return bool(_CUENTAS.search(ahora) or (_CUENTAS.search(antes) and not _MOSTRAR.search(antes)))
+
+
 _FECHAS = re.compile(r"\bfechas?\b|\bdias? (?:especial|festivo|de la madre|del padre|del nino)|\btemporada\b|\bque (?:festejo|fiesta)s?\b")
 
 
@@ -969,7 +987,7 @@ class Negocio:
         «texto» es lo último que pidió: según eso van unas reglas u otras, porque todas juntas se mezclaban."""
         n = self.config.get("negocio")
         d, h, _ = self.periodo("mes")
-        t = self.totales(d.isoformat(), h.isoformat())
+        t, privado = self.totales(d.isoformat(), h.isoformat()), _de_cuentas(texto)
         ps = self.productos()[:40]
         mas = self.a._leer(f"SELECT que, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND que<>'' AND contacto_id IS NULL AND fecha>=? GROUP BY limpio(que) ORDER BY v DESC LIMIT 5", (date.today() - timedelta(days=60)).isoformat())
         r = [_REGLAS] + [regla for patron, regla in _SEGUN if patron.search(llano(texto))]
@@ -980,11 +998,11 @@ class Negocio:
         if n.get("rubro"):
             r.append(f"Qué hace: {n['rubro']}.")
         if ps:
-            r.append("Productos: " + "; ".join(f"{p['nombre']}{' ' + self.plata(p['precio']) if p['precio'] else ''}{' (le cuesta ' + self.plata(p['costo']) + ')' if p['costo'] else ''}" for p in ps) + ".")
-        if t["cuantos"]:
+            r.append("Productos: " + "; ".join(f"{p['nombre']}{' ' + self.plata(p['precio']) if p['precio'] else ''}{' (le cuesta ' + self.plata(p['costo']) + ')' if p['costo'] and privado else ''}" for p in ps) + ".")
+        if t["cuantos"] and privado:
             r.append(f"Este mes: vendió {self.plata(t['ventas'])}, gastó {self.plata(t['gastos'])}.")
         if mas:
-            r.append("Lo que más vendió en 60 días: " + ", ".join(f"{m['que']} ({self.plata(m['v'])})" for m in mas) + ".")
+            r.append("Lo que más vendió en 60 días: " + ", ".join(f"{m['que']} ({self.plata(m['v'])})" if privado else m["que"] for m in mas) + ".")
         return "\n".join(r)[:4000]
 
     def _deja(self, p):

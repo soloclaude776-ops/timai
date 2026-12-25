@@ -21,7 +21,7 @@ const CREAR = [
     ["persona", "Mi historia", "Haceme preguntas de a una para contar la historia de mi negocio, y al final escribila en dos párrafos."]]],
   ["Para mostrar", [
     ["globo", "Una página", "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme."],
-    ["tabla", "Lista de precios", "Haceme una lista de precios linda para imprimir o mandar, con todos mis productos."],
+    ["tabla", "Lista de precios", "lista"],
     ["imagen", "Un afiche", "#/diseno"],
     ["archivo", "Un presupuesto", "presupuesto"]]],
   ["Para pensar", [
@@ -133,6 +133,36 @@ async function copiasNeg(recargar) {
   document.body.append(caja); caja.showModal();
 }
 
+// ------------------------------------------------------------------ para imprimir: una hoja que solo ve la impresora (o el PDF)
+const escaparNeg = (t) => el("i", { textContent: t }).innerHTML;
+function imprimirHoja(titulo, estilo, cuerpo) {
+  const m = el("iframe", { className: "neg-imprimir", title: titulo });
+  m.srcdoc = `<!doctype html><html lang="es"><meta charset="utf-8"><title>${escaparNeg(titulo)}</title><style>body{font:15px/1.5 "Segoe UI",sans-serif;color:#1c1f22;margin:40px}h1{margin:0;font-size:26px}p{margin:4px 0}small{color:#555}${estilo}</style>${cuerpo}</html>`;
+  m.onload = () => { m.contentWindow.focus(); m.contentWindow.print(); setTimeout(() => m.remove(), 60000); };
+  $$(".neg-imprimir").forEach((x) => x.remove()); document.body.append(m);
+}
+
+// ------------------------------------------------------------------ lista de precios. Se arma acá: nunca lleva los costos ni gasta IA
+function listaPrecios(d) {
+  const M = d.config.moneda, hay = d.productos.filter((x) => x.precio), propio = d.config.nombre || "", quien = propio || "Lista de precios";
+  if (!hay.length) return aviso("Primero cargá tus productos con su precio, en Productos.", "alerta");
+  const elegidos = new Set(hay.map((x) => x.id)), nota = el("input", { placeholder: "Ejemplo: pedidos con un día de anticipación", maxLength: 160 });
+  const lista = () => { const l = hay.filter((x) => elegidos.has(x.id)); if (!l.length) aviso("Elegí por lo menos un producto.", "alerta"); return l.length ? l : null; };
+  const texto = (l) => [`*${quien}*${propio ? "\nLista de precios" : ""}`, l.map((x) => `• ${x.nombre}: ${plataNeg(x.precio, M)}`).join("\n"), nota.value.trim()].filter(Boolean).join("\n\n");
+  const imprimir = (l) => {
+    const chica = l.length > 22;
+    imprimirHoja(`Precios ${propio}`.trim(), `body{margin:${chica ? 30 : 56}px;font-size:${chica ? 14 : 18}px}h1{font-size:${chica ? 30 : 44}px;line-height:1.1}h1+p{color:#0f766e;font-weight:600;margin:6px 0 ${chica ? 18 : 34}px}ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:baseline;gap:10px;padding:${chica ? 4 : 11}px 0;break-inside:avoid}li i{flex:1;border-bottom:2px dotted #b9bfc4}li span{max-width:70%}li b{white-space:nowrap}.n{margin-top:${chica ? 16 : 34}px}.f{margin-top:10px}`,
+      `<h1>${escaparNeg(quien)}</h1><p>${propio ? "Lista de precios" : ""}</p><ul>${l.map((x) => `<li><span>${escaparNeg(x.nombre)}</span><i></i><b>${escaparNeg(plataNeg(x.precio, M))}</b></li>`).join("")}</ul><p class="n">${escaparNeg(nota.value.trim())}</p><p class="f"><small>Precios al ${new Date().toLocaleDateString("es-UY")}</small></p>`);
+  };
+  const caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); }, con = (f) => () => { const l = lista(); if (l) f(l); };
+  caja.append(marcoNeg(el("h2", { textContent: "Lista de precios" }),
+    el("div", { className: "placa-prod" }, hay.map((x) => { const c = el("input", { type: "checkbox", checked: true, onchange: () => elegidos[c.checked ? "add" : "delete"](x.id) }); return el("label", {}, c, el("span", { textContent: `${x.nombre} · ${plataNeg(x.precio, M)}` })); })),
+    el("label", { className: "campo" }, el("span", { textContent: "Aclaración" }), nota),
+    el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Hacer una imagen", con((l) => { cerrar(); placaRedes({ ...d, productos: l }, { tipo: "lista" }); }), { ico: "imagen" }), boton("Imprimir o PDF", con(imprimir), { ico: "archivo" }), boton("Copiar para WhatsApp", con((l) => copiar(texto(l))), { ico: "copiar", clase: "btn primario" }))));
+  caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
+  document.body.append(caja); caja.showModal();
+}
+
 // ------------------------------------------------------------------ presupuesto para mandar o imprimir
 function presupuesto(d) {
   const M = d.config.moneda, filas = el("div", { className: "neg-items" }), total = el("strong"), cliente = el("input", { placeholder: "Nombre", "aria-label": "Para quién" }), nota = el("input", { placeholder: "Ejemplo: vale por 15 días, seña del 50%", "aria-label": "Aclaración" });
@@ -150,10 +180,8 @@ function presupuesto(d) {
   const quien = d.config.nombre || "Presupuesto", hoy = new Date().toLocaleDateString("es-UY");
   const texto = (l) => [`*${quien}*`, `Presupuesto${cliente.value.trim() ? ` para ${cliente.value.trim()}` : ""} (${hoy})`, "", ...l.map((x) => `• ${cuantoNeg(x.n)} × ${x.que}: ${plataNeg(Math.round(x.n * x.precio), M)}`), "", `*Total: ${plataNeg(suma(), M)}*`, nota.value.trim()].join("\n").trim();
   const imprimir = (l) => {
-    const e = (t) => el("i", { textContent: t }).innerHTML, m = el("iframe", { className: "neg-imprimir", title: "Presupuesto" });
-    m.srcdoc = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Presupuesto</title><style>body{font:15px/1.5 "Segoe UI",sans-serif;color:#1c1f22;margin:40px}h1{margin:0;font-size:26px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:28px 0 14px}th,td{padding:9px 6px;border-bottom:1px solid #ccc;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap}.t{text-align:right;font-size:20px;font-weight:700}small{color:#555}</style><h1>${e(quien)}</h1><p>Presupuesto${cliente.value.trim() ? ` para ${e(cliente.value.trim())}` : ""}</p><p><small>${hoy}</small></p><table><tr><th>Detalle</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr>${l.map((x) => `<tr><td>${e(x.que)}</td><td>${cuantoNeg(x.n)}</td><td>${plataNeg(x.precio, M)}</td><td>${plataNeg(Math.round(x.n * x.precio), M)}</td></tr>`).join("")}</table><p class="t">Total: ${plataNeg(suma(), M)}</p><p>${e(nota.value.trim())}</p><p><small>Este presupuesto no es una factura.</small></p></html>`;
-    m.onload = () => { m.contentWindow.focus(); m.contentWindow.print(); setTimeout(() => m.remove(), 60000); };
-    $$(".neg-imprimir").forEach((x) => x.remove()); document.body.append(m);
+    const e = escaparNeg;
+    imprimirHoja("Presupuesto", `table{width:100%;border-collapse:collapse;margin:28px 0 14px}th,td{padding:9px 6px;border-bottom:1px solid #ccc;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap}.t{text-align:right;font-size:20px;font-weight:700}`, `<h1>${e(quien)}</h1><p>Presupuesto${cliente.value.trim() ? ` para ${e(cliente.value.trim())}` : ""}</p><p><small>${hoy}</small></p><table><tr><th>Detalle</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr>${l.map((x) => `<tr><td>${e(x.que)}</td><td>${cuantoNeg(x.n)}</td><td>${plataNeg(x.precio, M)}</td><td>${plataNeg(Math.round(x.n * x.precio), M)}</td></tr>`).join("")}</table><p class="t">Total: ${plataNeg(suma(), M)}</p><p>${e(nota.value.trim())}</p><p><small>Este presupuesto no es una factura.</small></p>`);
   };
   const dl = el("datalist", { id: "neg-prod" }, d.productos.map((p) => el("option", { value: p.nombre })));
   const caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); };
@@ -268,7 +296,7 @@ const HOJAS_NEG = {
   },
   productos(d, recargar) {
     const M = d.config.moneda;
-    return [el("div", { className: "fila" }, boton("Agregar", () => formProducto({}, recargar), { ico: "mas", clase: "btn primario" }), d.productos.length ? boton("Hacer la lista de precios", () => alChat(CREAR[2][1][1][2]), { ico: "chispa" }) : null),
+    return [el("div", { className: "fila" }, boton("Agregar", () => formProducto({}, recargar), { ico: "mas", clase: "btn primario" }), d.productos.length ? boton("Hacer la lista de precios", () => listaPrecios(d), { ico: "archivo" }) : null),
       d.productos.length ? el("ul", { className: "lista neg-lista" }, d.productos.map((p) => {
         const falta = p.stock != null && p.stock <= (p.minimo || 0), mas = botonIcono("puntos", `Opciones de ${p.nombre}`, () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: () => formProducto(p, recargar) }, { ico: "chispa", texto: "Hacerle un post", hacer: () => alChat(`Escribime un post para vender «${p.nombre}», corto y con gracia. Decime también qué foto sacar.`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg(`¿Borro «${p.nombre}»?`, "Las ventas que ya anotaste quedan.", "borrar-producto", p.id, recargar) }]));
         return el("li", {}, el("button", { type: "button", className: "neg-persona", onclick: () => formProducto(p, recargar) }, el("b", { textContent: p.nombre }), el("small", { className: falta ? "mal" : "tenue", textContent: p.stock == null ? "Sin llevar la cantidad" : `Quedan ${cuantoNeg(p.stock)}${falta ? ": hay que reponer" : ""}` }), p.costo && p.precio ? el("small", { className: p.costo >= p.precio ? "mal" : "tenue", textContent: p.costo > p.precio ? `Perdés ${plataNeg(p.costo - p.precio, M)} en cada venta` : p.costo === p.precio ? "No te deja nada" : `Te deja ${plataNeg(p.precio - p.costo, M)} por venta` }) : null), el("strong", { textContent: p.precio ? plataNeg(p.precio, M) : "Sin precio" }), mas);
@@ -282,7 +310,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Elegí algo y queda escrito en el chat, para que lo cambies antes de mandarlo."] };
 
 Vistas.negocio = {
