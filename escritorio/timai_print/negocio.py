@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT,
   que TEXT DEFAULT '', cantidad REAL, unidades REAL DEFAULT 0, contacto_id INTEGER, producto_id INTEGER, fiado INTEGER DEFAULT 0,
   fecha TEXT NOT NULL, creado REAL);
 CREATE INDEX IF NOT EXISTS i_neg_mov ON neg_movimientos(fecha);
-CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL);
+CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL, para TEXT DEFAULT '');
 """
 log = logging.getLogger("timai.negocio")
 TIPOS = ("venta", "gasto", "cobro", "pago")
@@ -38,7 +38,7 @@ TABLAS = {
     "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float},
     "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int},
     "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float},
-    "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float},
+    "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str},
 }
 COPIA = re.compile(r"Negocio \d{4}-\d\d-\d\d\.json")
 GUARDAR_COPIAS = 30
@@ -95,6 +95,48 @@ def una_fecha(texto):
         return date.fromisoformat(str(texto)).isoformat() if texto else date.today().isoformat()
     except ValueError:
         raise ErrorNegocio("Esa fecha no existe.")
+
+
+_DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
+_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"]
+_MES = rf"(?P<{{0}}>{'|'.join(_MESES)}|septiembre)"
+_PARA = re.compile(rf"\b(?P<antes>(?:para|entregar|entrega|entregarle|entregarlo|entregarla)(?::| es)? )?(?:(?:el |este |la entrega del )?(?:proximo )?(?P<dia>{'|'.join(_DIAS)})\b(?! pasado)(?:,? (?P<n1>\d{{1,2}})(?: de {_MES.format('m1')})?(?=$|[\s,.;:)]))?"
+                   rf"|(?:el )?(?P<d>\d{{1,2}})/(?P<m>\d{{1,2}})(?:/(?P<a>20\d\d|\d\d))?(?![\d/])|el (?P<n2>\d{{1,2}})(?: de {_MES.format('m2')}\b|(?=$|[,.;:)]|\s+(?:a|al|de la|de tarde|de manana|y|que|en|con)\b))"
+                   r"|(?P<pm>pasado manana)|(?<!la )(?<!de )(?P<ma>manana)\b|(?P<hoy>hoy)\b)")
+_ESPERA = re.compile(r"^(?:hay que |tengo que |acordarme de )?\w+(?:ar|er|ir)(?:l[aeo]s?|se|me)?\b|\b(?:pedidos?|encargos?|encargo|encargaron|entregas?|entregar|turno|reunion|viene|vienen|retira|pasa a buscar)\b")
+
+
+def para_cuando(texto, hoy=None):
+    """El día de entrega que se nombra en una anotación («2 tortas para el sábado»), como AAAA-MM-DD, o "". Siempre hoy o después."""
+    hoy, p = hoy or date.today(), llano(str(texto or ""))
+    todos = list(_PARA.finditer(p))
+    m = next((x for x in todos if x["antes"]), None) or next((x for x in todos if x["ma"] or x["pm"] or x["m1"] or x["m2"] or _ESPERA.search(p)), None)
+    if not m:
+        return ""
+    if m["hoy"] or m["ma"] or m["pm"]:
+        return (hoy + timedelta(days=0 if m["hoy"] else 1 if m["ma"] else 2)).isoformat()
+    n, mes, anio = int(m["n1"] or m["n2"] or m["d"] or 0), m["m1"] or m["m2"], None
+    if not n:
+        return (hoy + timedelta(days=(_DIAS.index(m["dia"]) - hoy.weekday() - 1) % 7 + 1)).isoformat()
+    mes = _MESES.index("setiembre" if mes == "septiembre" else mes) + 1 if mes else int(m["m"] or 0)
+    if m["a"]:
+        anio = int(m["a"]) + (2000 if len(m["a"]) == 2 else 0)
+    for k in range(13):   # el primer día con ese número (y ese mes) que todavía no pasó
+        a, x = hoy.year + (hoy.month - 1 + k) // 12, (hoy.month - 1 + k) % 12 + 1
+        if mes in (0, x) and anio in (None, a):
+            try:
+                if (f := date(a, x, n)) >= hoy:
+                    return f.isoformat()
+            except ValueError:
+                pass
+    return ""
+
+
+def dia_dicho(f, hoy=None):
+    hoy, d = hoy or date.today(), date.fromisoformat(f)
+    if 0 <= (d - hoy).days <= 1:
+        return ("hoy", "mañana")[(d - hoy).days]
+    return f"el {['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][d.weekday()]} {d.day}/{d.month}"
 
 
 # ---------------------------------------------------------------- entender
@@ -289,6 +331,8 @@ def _consulta(p, o, neg):
     if m := re.fullmatch(r"cuanto (?:me|nos) debe (.+)", p):
         c = neg.contacto(o[m.start(1):m.end(1)])
         return {"que": "saldo", "contacto": c["id"]} if c else None
+    if m := re.fullmatch(r"(?:(?:decime |mostrame )?(?:que|cuales|cuantos|cuantas|los|las) (?:son )?(?:los |las |mis )?(?:pedidos|encargos|entregas)(?: pendientes)?(?: (?:tengo|hay|quedan|me quedan|faltan|me faltan))?(?: pendientes?| por entregar)?|que (?:tengo|hay|me falta) (?:que |para |por )?entregar)(?: (?:para )?(?P<per>hoy|manana|(?:en )?(?:esta|la) semana))?", p):
+        return {"que": "pedidos", "periodo": (m["per"] or "").split(" ")[-1]}
     if m := re.fullmatch(r"cuant[oa]s? (.+?) (?:me |nos )?(?:queda|quedan|hay|tengo)(?: en stock)?", p):
         prod, _ = neg.producto(m[1])
         return {"que": "stock", "producto": prod["id"]} if prod else None
@@ -425,6 +469,8 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
+            if not any(c[1] == "para" for c in almacen._db.execute("PRAGMA table_info(neg_notas)")):   # venía de la 0.7.7 o antes
+                almacen._db.execute("ALTER TABLE neg_notas ADD COLUMN para TEXT DEFAULT ''")
 
     @property
     def activo(self):
@@ -503,6 +549,9 @@ class Negocio:
                 if m["tipo"] not in TIPOS or not 0 < int(m["monto"]) <= TOPE:
                     raise mala
                 date.fromisoformat(m["fecha"])
+            for m in d["datos"]["neg_notas"]:
+                if m.get("para"):
+                    date.fromisoformat(m["para"])
             nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda")}
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
             raise mala
@@ -675,18 +724,21 @@ class Negocio:
 
     # ---- notas
     def notas(self):
-        return self.a._leer("SELECT * FROM neg_notas ORDER BY hecha, id DESC LIMIT 500")
+        """Primero lo que falta hacer, y de eso lo que vence antes."""
+        return self.a._leer("SELECT * FROM neg_notas ORDER BY hecha, CASE WHEN hecha=1 OR COALESCE(para,'')='' THEN '9999' ELSE para END, id DESC LIMIT 500")
 
-    def guardar_nota(self, texto="", id=None, hecha=None):
+    def guardar_nota(self, texto="", id=None, hecha=None, para=None):
+        """«para» es el día de entrega. Si no viene, se busca en lo escrito: «2 tortas para el sábado»."""
         texto = str(texto or "").strip()[:2000]
+        para = para_cuando(texto) if para is None else una_fecha(para) if para else ""
         if id and hecha is not None:
             self.a._hacer("UPDATE neg_notas SET hecha=? WHERE id=?", int(bool(hecha)), int(id))
         elif not texto:
             raise ErrorNegocio("La anotación está vacía.")
         elif id:
-            self.a._hacer("UPDATE neg_notas SET texto=? WHERE id=?", texto, int(id))
+            self.a._hacer("UPDATE neg_notas SET texto=?, para=? WHERE id=?", texto, para, int(id))
         else:
-            id = self.a._hacer("INSERT INTO neg_notas(texto, creado) VALUES(?,?)", texto, time.time())
+            id = self.a._hacer("INSERT INTO neg_notas(texto, creado, para) VALUES(?,?,?)", texto, time.time(), para)
         self._cambio()
         return id
 
@@ -795,6 +847,13 @@ class Negocio:
         if que == "stock":
             p = next(p for p in self.productos() if p["id"] == pedido["producto"])
             return {"texto": f"De «{p['nombre']}» te quedan {corto(p['stock'])}." if p["stock"] is not None else f"Todavía no sé cuántas tenés. Decime, por ejemplo: «me quedan 10 {p['nombre'].lower()}»."}
+        if que == "pedidos":
+            hoy, per = date.today(), pedido["periodo"]
+            tope = {"hoy": hoy, "manana": hoy + timedelta(days=1), "semana": hoy + timedelta(days=6 - hoy.weekday())}.get(per, date.max).isoformat()
+            l = [x for x in self.notas() if not x["hecha"] and x["para"] and x["para"] <= tope]
+            if not l:
+                return {"texto": "No tenés nada para entregar" + {"hoy": " hoy", "manana": " hasta mañana", "semana": " esta semana"}.get(per, "") + "."}
+            return {"texto": "Para entregar:\n" + "\n".join(f"• {'Atrasado, era para ' if x['para'] < hoy.isoformat() else ''}{dia_dicho(x['para']) if x['para'] < hoy.isoformat() else dia_dicho(x['para']).capitalize()}: {x['texto'][:160]}" for x in l[:15]) + (f"\nY {len(l) - 15} más, en Anotaciones." if len(l) > 15 else "")}
         if que == "reponer":
             l = [p for p in self.productos() if p["stock"] is not None and p["stock"] <= (p["minimo"] or 0)]
             return {"texto": "Te falta reponer:\n" + "\n".join(f"• {p['nombre']}: quedan {corto(p['stock'])}" for p in l) if l else "Por ahora no te falta nada de lo que tiene cantidad anotada."}
@@ -884,4 +943,5 @@ class Negocio:
         if re.search(r"\d", texto) and re.search(r"^(?:le |les |me )?(?:vendi|gaste|compre|pague|cobre|fie|venta|gasto)\b|\b(?:me|nos) (?:debe|pago|pagaron)\b|^(?:le )?debo\b", llano(texto)) or re.match(r"(?:le |les )?(?:vendi|gaste|compre|pague|cobre)\b", llano(texto)):
             return {"texto": "No me quedó claro el monto. Probá así: «vendí 3 tortas a 450» o «gasté 800 en harina».", "falta": True}
         texto = re.sub(r"(?i)^(?:timai\s*,?\s*)?anot(?:á|a|ame|ar)\s*(?:que\s+)?:?\s*", "", texto) or texto
-        return {"texto": "Lo guardé en Anotaciones.", "nota": self.guardar_nota(texto[:1].upper() + texto[1:])}
+        cuando = para_cuando(texto)
+        return {"texto": f"Lo guardé en Anotaciones, para {dia_dicho(cuando)}." if cuando else "Lo guardé en Anotaciones.", "nota": self.guardar_nota(texto[:1].upper() + texto[1:])}
