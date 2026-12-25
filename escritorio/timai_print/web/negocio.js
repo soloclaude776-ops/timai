@@ -3,7 +3,7 @@
 
 const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
 // Ejemplos del cuadro de arriba: cada vez uno, para que se vea todo lo que entiende.
-const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana"];
+const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "Ana me devolvió 1 torta"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
 const CREAR = [
@@ -85,16 +85,16 @@ function selectorModo() {
 const marcoNeg = (...h) => el("form", { onsubmit: (e) => e.preventDefault() }, ...h);
 const listaDe = (l) => l.map((x) => x.nombre);
 async function formMovimiento(d, tipo, m = {}, recargar) {
-  const titulos = { venta: "Venta", gasto: "Gasto", cobro: "Me pagaron", pago: "Le pagué a alguien" }, fiable = tipo === "venta" || tipo === "gasto";
+  const titulos = { venta: "Venta", gasto: "Gasto", cobro: "Me pagaron", pago: "Le pagué a alguien", retiro: "Saqué plata", aporte: "Puse plata", devolucion: "Devolución" }, mia = tipo === "retiro" || tipo === "aporte", fiable = tipo === "venta" || tipo === "gasto";
   const r = await dialogo({ titulo: m.id ? `Cambiar: ${titulos[tipo].toLowerCase()}` : titulos[tipo], aceptar: "Guardar", campos: [
     { id: "monto", etiqueta: "¿Cuánta plata?", tipo: "numero", valor: montoCampo(m.monto), ejemplo: "1.350" },
     { id: "detalle", etiqueta: tipo === "venta" ? "¿Qué vendiste?" : tipo === "gasto" ? "¿En qué?" : "Detalle", valor: m.cantidad ? `${cuantoNeg(m.cantidad)} ${m.que}`.trim() : m.que, ejemplo: tipo === "venta" ? "3 tortas" : "Opcional", lista: tipo === "venta" ? listaDe(d.productos) : null },
-    { id: "contacto", etiqueta: tipo === "venta" || tipo === "cobro" ? "¿Quién?" : "¿A quién?", valor: m.contacto, ejemplo: fiable ? "Opcional" : "Nombre", lista: listaDe(d.contactos) },
+    !mia && { id: "contacto", etiqueta: tipo === "venta" || tipo === "cobro" || tipo === "devolucion" ? "¿Quién?" : "¿A quién?", valor: m.contacto, ejemplo: fiable || tipo === "devolucion" ? "Opcional" : "Nombre", lista: listaDe(d.contactos) },
     fiable && { id: "fiado", etiqueta: "¿Ya se pagó?", tipo: "elegir", valor: m.fiado ? "1" : "", opciones: [["", "Sí"], ["1", tipo === "venta" ? "No, me lo debe" : "No, lo debo"]] },
     { id: "fecha", etiqueta: "Fecha", tipo: "fecha", valor: m.fecha || d.hoy }].filter(Boolean) });
   if (!r) return;
   await intentar(async () => {
-    await post(`/api/negocio/${m.id ? "cambiar" : "anotar"}`, { ...(m.id ? { id: m.id } : { tipo }), monto: r.monto, detalle: r.detalle, contacto: r.contacto, fiado: r.fiado ? 1 : 0, fecha: r.fecha });
+    await post(`/api/negocio/${m.id ? "cambiar" : "anotar"}`, { ...(m.id ? { id: m.id } : { tipo }), monto: r.monto, detalle: r.detalle, contacto: r.contacto || "", fiado: r.fiado ? 1 : 0, fecha: r.fecha });
     aviso("Anotado.", "ok"); recargar();
   });
 }
@@ -196,8 +196,9 @@ function barrasNeg(d) {
   normal();
   return el("section", { className: "tarjeta" }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: "Ventas de 14 días" }), lee), barras);
 }
+const SALE = ["gasto", "pago", "retiro", "devolucion"];
 function filaMov(m, d, recargar) {
-  const sale = m.tipo === "gasto" || m.tipo === "pago", nombre = { venta: "Venta", gasto: "Gasto", cobro: "Cobro", pago: "Pago" }[m.tipo];
+  const sale = SALE.includes(m.tipo), nombre = { venta: "Venta", gasto: "Gasto", cobro: "Cobro", pago: "Pago", retiro: "Retiro", aporte: "Plata que pusiste", devolucion: "Devolución" }[m.tipo];
   const sub = [diaNeg(m.fecha, d.hoy), m.que ? nombre : "", m.contacto].filter(Boolean).join(" · ");
   const mas = botonIcono("puntos", "Opciones", () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: () => formMovimiento(d, m.tipo, m, recargar) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro esta cuenta?", `${nombre} de ${plataNeg(m.monto, d.config.moneda)}${m.que ? ` (${m.que})` : ""}. No se puede deshacer.`, "borrar", m.id, recargar) }]));
   return el("li", {}, el("div", {}, el("b", { textContent: m.que ? `${m.cantidad ? cuantoNeg(m.cantidad) + " " : ""}${m.que}` : nombre }), el("small", { className: "tenue", textContent: sub })), m.fiado ? el("em", { className: "etiqueta", textContent: "Fiado" }) : null, el("strong", { className: sale ? "" : "bien", textContent: `${sale ? "−" : "+"}${plataNeg(m.monto, d.config.moneda)}` }), mas);
@@ -236,15 +237,15 @@ const HOJAS_NEG = {
   },
   caja(d, recargar, estado) {
     const M = d.config.moneda, t = d.total_mes, mover = (n) => { const [a, m] = d.mes.split("-").map(Number), x = new Date(a, m - 1 + n, 15); estado.mes = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; recargar(); };
-    const filtro = estado.filtro || "", l = d.movimientos.filter((m) => !filtro || (filtro === "fiado" ? m.fiado : filtro === "entra" ? m.tipo === "venta" || m.tipo === "cobro" : m.tipo === "gasto" || m.tipo === "pago"));
+    const filtro = estado.filtro || "", l = d.movimientos.filter((m) => !filtro || (filtro === "fiado" ? m.fiado : (filtro === "sale") === SALE.includes(m.tipo)));
     const sig = botonIcono("adelante", "Mes siguiente", () => mover(1)); sig.disabled = d.mes >= d.hoy.slice(0, 7);
-    return [el("div", { className: "fila" }, boton("Venta", () => formMovimiento(d, "venta", {}, recargar), { ico: "mas", clase: "btn primario" }), boton("Gasto", () => formMovimiento(d, "gasto", {}, recargar), { ico: "menos" }), boton("Me pagaron", () => formMovimiento(d, "cobro", {}, recargar)), boton("Pagué una deuda", () => formMovimiento(d, "pago", {}, recargar)), el("span", { className: "espacio" }),
+    return [el("div", { className: "fila" }, boton("Venta", () => formMovimiento(d, "venta", {}, recargar), { ico: "mas", clase: "btn primario" }), boton("Gasto", () => formMovimiento(d, "gasto", {}, recargar), { ico: "menos" }), boton("Me pagaron", () => formMovimiento(d, "cobro", {}, recargar)), boton("Pagué una deuda", () => formMovimiento(d, "pago", {}, recargar)), boton("Saqué plata", () => formMovimiento(d, "retiro", {}, recargar)), el("span", { className: "espacio" }),
       boton("Bajar para Excel", () => intentar(async () => descargar(`cuentas-${d.hoy}.csv`, await api("/api/negocio/planilla"), "text/csv;charset=utf-8")), { ico: "bajar" })),
     el("div", { className: "neg-mes" }, botonIcono("volver", "Mes anterior", () => mover(-1)), el("h2", { textContent: mesNeg(d.mes) }), sig),
-    el("div", { className: "neg-cifras" }, cifra("Vendiste", plataNeg(t.ventas, M)), cifra("Gastaste", plataNeg(t.gastos, M)), cifra(t.queda < 0 ? "Vas abajo" : "Te queda", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien"), cifra("Plata que se movió", plataNeg(t.entro - t.salio, M), `Entró ${plataNeg(t.entro, M)}, salió ${plataNeg(t.salio, M)}`)),
+    el("div", { className: "neg-cifras" }, cifra("Vendiste", plataNeg(t.ventas, M)), cifra("Gastaste", plataNeg(t.gastos, M)), cifra(t.queda < 0 ? "Vas abajo" : "Te queda", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien"), cifra("Plata que se movió", plataNeg(t.entro - t.salio, M), `Entró ${plataNeg(t.entro, M)}, salió ${plataNeg(t.salio, M)}${t.retiros > 0 ? `. Para vos: ${plataNeg(t.retiros, M)}` : ""}`)),
     el("div", { className: "opciones" }, [["", "Todo"], ["entra", "Entra"], ["sale", "Sale"], ["fiado", "Fiado"]].map(([v, x]) => el("button", { type: "button", textContent: x, "aria-pressed": String(filtro === v), onclick: () => { estado.filtro = v; recargar(); } }))),
     l.length ? listaMov(l, d, recargar) : vacio("grafico", "Nada por acá", "Lo que anotes aparece en esta lista."),
-    el("p", { className: "tenue neg-pie", textContent: "Lo fiado cuenta como venta, pero recién suma en «Plata que se movió» cuando te pagan. Estas cuentas son tuyas: no reemplazan la factura ni al contador." })];
+    el("p", { className: "tenue neg-pie", textContent: "Lo fiado cuenta como venta, pero recién suma en «Plata que se movió» cuando te pagan. Lo que sacás para vos sale de la caja, pero no es un gasto del negocio. Estas cuentas son tuyas: no reemplazan la factura ni al contador." })];
   },
   personas(d, recargar) {
     const M = d.config.moneda;
