@@ -82,6 +82,8 @@ POR_DEFECTO = {
         "nombre": "",
         "rubro": "",
         "moneda": "$",
+        "avisar": "9",       # a qué hora avisar lo que hay que entregar ese día ("" = no avisar)
+        "avisado": "",       # el último día que ya se revisó, para no avisar dos veces
     },
     "navegador": {
         "activado": False,   # la primera vez se pregunta (regla 11.11.3 de la Store)

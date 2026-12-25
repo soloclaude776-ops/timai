@@ -17,7 +17,7 @@ import re
 import threading
 import time
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
@@ -464,13 +464,51 @@ def _movimiento(p, o, neg):
 class Negocio:
     def __init__(self, almacen, config, eventos=None):
         self.a, self.config, self.eventos = almacen, config, eventos
-        self._copia, self.error_copia = None, ""
+        self._copia, self.error_copia, self._parar = None, "", threading.Event()
         with almacen._lock:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
             if not any(c[1] == "para" for c in almacen._db.execute("PRAGMA table_info(neg_notas)")):   # venía de la 0.7.7 o antes
                 almacen._db.execute("ALTER TABLE neg_notas ADD COLUMN para TEXT DEFAULT ''")
+
+    # ---- el aviso de la mañana
+    def arrancar(self):
+        threading.Thread(target=self._reloj, daemon=True, name="entregas").start()
+
+    def detener(self):
+        self._parar.set()
+        self.pendiente()
+
+    def _reloj(self):
+        while not self._parar.wait(60):
+            try:
+                self.avisar_entregas()
+            except Exception:   # un error puntual no puede dejar mudo el aviso de mañana
+                log.exception("No pude revisar las entregas")
+
+    def avisar_entregas(self, ahora=None):
+        """Una vez por día, desde la hora elegida: qué hay que entregar hoy y qué quedó atrasado. Devuelve el texto, o "" si no avisó."""
+        ahora, c = ahora or datetime.now(), self.config.get("negocio")
+        hoy, hora = ahora.date().isoformat(), str(c.get("avisar", "9"))
+        if not hora.isdigit() or ahora.hour < int(hora) or c.get("avisado") == hoy:
+            return ""
+        l = [x for x in self.notas() if not x["hecha"] and x["para"] and x["para"] <= hoy]
+        if not l and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
+            return ""   # nunca anotó un pedido con fecha: ni se toca la configuración
+        self.config.actualizar({"negocio": {"avisado": hoy}})
+        if not l:
+            return ""
+        de_hoy, tarde = [x for x in l if x["para"] == hoy], [x for x in l if x["para"] < hoy]
+        corta = lambda x: x["texto"].split("\n")[0][:90]
+        partes = ["Para hoy: " + "; ".join(map(corta, de_hoy[:4])) + (f" y {len(de_hoy) - 4} más" if len(de_hoy) > 4 else "") + "."] if de_hoy else []
+        if tarde:
+            partes.append(f"Quedó atrasado: {corta(tarde[0])}." if len(tarde) == 1 else f"Hay {len(tarde)} pedidos atrasados.")
+        texto = " ".join(partes)
+        if self.eventos:
+            self.eventos.publicar("recordatorio", {"id": f"entregas-{hoy}", "texto": texto, "tipo": "recordatorio", "cuando": ahora.timestamp(), "tarde": "", "dicho": True, "solo_pc": True})
+            self.eventos.publicar("aviso", {"nivel": "alerta", "texto": "⏰ " + texto, "solo_pc": True})
+        return texto
 
     @property
     def activo(self):
@@ -779,7 +817,7 @@ class Negocio:
         dias = {f["fecha"]: f["v"] for f in self.a._leer("SELECT fecha, SUM(monto) AS v FROM neg_movimientos WHERE tipo='venta' AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
         return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "hoy": hoy.isoformat(), "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
                 "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "notas": self.notas(),
-                "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x FROM neg_movimientos LIMIT 1")),
+                "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
 
     def planilla(self):

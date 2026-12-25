@@ -170,7 +170,7 @@ function conectarWS() {
     else if (tipo === "funciones") { app.funciones = datos; Voz.config({ servidor: !!datos.voz }); }
     else if (tipo === "conectores" && datos.usables) app.conectores = datos.usables;
     else if (tipo === "tarea") { if (app.vista !== "tareas") mirarTareas(); }
-    else if (tipo === "aviso") { aviso(datos.texto, datos.nivel, true); hablarAviso(datos.texto, datos.nivel); }
+    else if (tipo === "aviso") { aviso(datos.texto, datos.nivel, true); if (!datos.solo_pc) hablarAviso(datos.texto, datos.nivel); }
     repartir(tipo, datos);
   };
   ws.onclose = () => { clearInterval(latido); if (app.cerrando) return; $("#banner-conexion").hidden = false; setTimeout(conectarWS, 2000); };

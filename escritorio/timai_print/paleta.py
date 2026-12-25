@@ -285,7 +285,11 @@ class Paleta:
     def _posponer(self, minutos):
         r = self.avisos[0] if self.avisos else None
         self._listo()
-        if r:
+        if r and r.get("solo_pc"):   # nombra clientes: no pasa por los recordatorios, que pueden llegar al celular
+            self.root.after(minutos * 60_000, lambda: self.cola.put(("recordatorio", r)))
+            if not self.avisos:
+                self._mostrar(f"Dale, te lo muestro de nuevo en {'una hora' if minutos == 60 else f'{minutos} minutos'}.", segundos=4)
+        elif r:
             s = self.nucleo.ejecutar("recordar", {"cuando": time.time() + minutos * 60, "texto": r.get("texto", ""), "tipo": r.get("tipo", "recordatorio")})
             if not self.avisos:
                 self._mostrar(s["texto"], hablar_tambien=self.por_voz, segundos=4)

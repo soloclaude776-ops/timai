@@ -59,8 +59,9 @@ async function datosNegocio() {
   const r = await dialogo({ titulo: "Tu negocio", texto: "Con esto las ideas salen a tu medida. Podés dejarlo vacío y completarlo después.", aceptar: "Guardar", cancelar: "Después", campos: [
     { id: "nombre", etiqueta: "¿Cómo se llama?", valor: c.nombre, ejemplo: "Todavía no tiene nombre" },
     { id: "rubro", etiqueta: "¿Qué hacés o vendés?", valor: c.rubro, ejemplo: "Tortas y postres por encargo" },
-    { id: "moneda", etiqueta: "Moneda", tipo: "elegir", valor: c.moneda || "$", opciones: MONEDAS_NEG, ayuda: "Tus cuentas quedan en esta PC. Si usás el chat en este modo, la IA recibe el nombre, qué hacés, los productos y los totales; la lista de clientes, no." }] });
-  if (r) await intentar(async () => { tomarFoto(await post("/api/config", { negocio: { nombre: r.nombre.slice(0, 60), rubro: r.rubro.slice(0, 160), moneda: r.moneda } })); });
+    { id: "moneda", etiqueta: "Moneda", tipo: "elegir", valor: c.moneda || "$", opciones: MONEDAS_NEG, ayuda: "Tus cuentas quedan en esta PC. Si usás el chat en este modo, la IA recibe el nombre, qué hacés, los productos y los totales; la lista de clientes, no." },
+    { id: "avisar", etiqueta: "Avisarme lo que hay que entregar", tipo: "elegir", valor: c.avisar ?? "9", opciones: [["", "No avisar"], ...["7", "8", "9", "10", "11"].map((h) => [h, `A las ${h} de la mañana`])], ayuda: "Solo los días que tengas algo anotado con fecha. Timai tiene que estar abierto." }] });
+  if (r) await intentar(async () => { tomarFoto(await post("/api/config", { negocio: { nombre: r.nombre.slice(0, 60), rubro: r.rubro.slice(0, 160), moneda: r.moneda, avisar: r.avisar } })); });
   return !!r;
 }
 

@@ -257,6 +257,8 @@ class ClienteRelay:
         if tipo == "estado":
             self._loop.call_soon_threadsafe(self._programar_estado)
             return
+        if isinstance(datos, dict) and datos.get("solo_pc"):
+            return   # lo del negocio nombra clientes: no sale de la PC
         if tipo in ("impresion_fin", "pregunta_retiro", "aviso", "firmware_nuevo", "impresion_inicio"):
             self._enviar_seguro({"tipo": "evento", "evento": tipo, "datos": datos})
             if tipo == "pregunta_retiro":

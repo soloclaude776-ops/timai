@@ -71,6 +71,7 @@ class Nucleo:
         self.plugins.descubrir()
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
         self.asistente.arrancar()
+        self.negocio.arrancar()
         self.aplicar_impresora()
         self.relay.aplicar_config()
         self.relay.vigilar_version()
@@ -163,7 +164,7 @@ class Nucleo:
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
 
     def detener(self):
-        self.negocio.pendiente()
+        self.negocio.detener()
         self.navegador.cerrar()
         self.asistente.detener()
         self.relay.detener()
