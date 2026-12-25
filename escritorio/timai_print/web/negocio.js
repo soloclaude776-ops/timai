@@ -56,14 +56,22 @@ const paraNeg = (f, hoy) => { const n = Math.round((Date.parse(f) - Date.parse(h
 const mesNeg = (m) => { const t = new Date(`${m}-15T12:00`).toLocaleDateString("es-UY", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
 const alChat = (texto) => { app.paraChat = { texto, modo: "" }; ir("#/"); };
 
+/** Solo cifras y con país, como lo pide WhatsApp. «099 123 456» se toma de Uruguay. Vacío si no es un teléfono. */
+function telefonoWa(t) {
+  let n = String(t || "").replace(/\D/g, "").replace(/^00/, "");
+  if (/^0?9\d{7}$/.test(n)) n = `598${n.replace(/^0/, "")}`;
+  return /^[1-9]\d{9,14}$/.test(n) ? n : "";
+}
 async function datosNegocio() {
   const c = app.config?.negocio || {};
   const r = await dialogo({ titulo: "Tu negocio", texto: "Con esto las ideas salen a tu medida. Podés dejarlo vacío y completarlo después.", aceptar: "Guardar", cancelar: "Después", campos: [
     { id: "nombre", etiqueta: "¿Cómo se llama?", valor: c.nombre, ejemplo: "Todavía no tiene nombre" },
     { id: "rubro", etiqueta: "¿Qué hacés o vendés?", valor: c.rubro, ejemplo: "Tortas y postres por encargo" },
-    { id: "moneda", etiqueta: "Moneda", tipo: "elegir", valor: c.moneda || "$", opciones: MONEDAS_NEG, ayuda: "Tus cuentas quedan en esta PC. Si usás el chat en este modo, la IA recibe el nombre, qué hacés, los productos y los totales; la lista de clientes, no." },
+    { id: "whatsapp", etiqueta: "WhatsApp del negocio", valor: c.whatsapp, ejemplo: "099 123 456", ayuda: "Opcional. Sale en tu página, en la lista de precios y en los presupuestos. A la IA no se lo pasamos: Timai lo pone al final." },
+    { id: "moneda", etiqueta: "Moneda", tipo: "elegir", valor: c.moneda || "$", opciones: MONEDAS_NEG, ayuda: "Tus cuentas quedan en esta PC. Si usás el chat en este modo, la IA recibe el nombre, qué hacés y los productos; los costos y los totales, solo si preguntás por tus números. La lista de clientes, nunca." },
     { id: "avisar", etiqueta: "Avisarme lo que hay que entregar", tipo: "elegir", valor: c.avisar ?? "9", opciones: [["", "No avisar"], ...["7", "8", "9", "10", "11"].map((h) => [h, `A las ${h} de la mañana`])], ayuda: "Solo los días que tengas algo anotado con fecha. Timai tiene que estar abierto." }] });
-  if (r) await intentar(async () => { tomarFoto(await post("/api/config", { negocio: { nombre: r.nombre.slice(0, 60), rubro: r.rubro.slice(0, 160), moneda: r.moneda, avisar: r.avisar } })); });
+  if (r && r.whatsapp && !telefonoWa(r.whatsapp)) { aviso("Ese WhatsApp no parece completo, así que no lo guardé. Si no es de Uruguay, ponelo con el código del país.", "alerta"); r.whatsapp = c.whatsapp || ""; }
+  if (r) await intentar(async () => { tomarFoto(await post("/api/config", { negocio: { nombre: r.nombre.slice(0, 60), rubro: r.rubro.slice(0, 160), whatsapp: r.whatsapp.slice(0, 30), moneda: r.moneda, avisar: r.avisar } })); });
   return !!r;
 }
 
@@ -148,11 +156,12 @@ function listaPrecios(d) {
   if (!hay.length) return aviso("Primero cargá tus productos con su precio, en Productos.", "alerta");
   const elegidos = new Set(hay.map((x) => x.id)), nota = el("input", { placeholder: "Ejemplo: pedidos con un día de anticipación", maxLength: 160 });
   const lista = () => { const l = hay.filter((x) => elegidos.has(x.id)); if (!l.length) aviso("Elegí por lo menos un producto.", "alerta"); return l.length ? l : null; };
-  const texto = (l) => [`*${quien}*${propio ? "\nLista de precios" : ""}`, l.map((x) => `• ${x.nombre}: ${plataNeg(x.precio, M)}`).join("\n"), nota.value.trim()].filter(Boolean).join("\n\n");
+  const pedir = d.config.whatsapp ? `Pedidos por WhatsApp: ${d.config.whatsapp}` : "";
+  const texto = (l) => [`*${quien}*${propio ? "\nLista de precios" : ""}`, l.map((x) => `• ${x.nombre}: ${plataNeg(x.precio, M)}`).join("\n"), [nota.value.trim(), pedir].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
   const imprimir = (l) => {
     const chica = l.length > 22;
     imprimirHoja(`Precios ${propio}`.trim(), `body{margin:${chica ? 30 : 56}px;font-size:${chica ? 14 : 18}px}h1{font-size:${chica ? 30 : 44}px;line-height:1.1}h1+p{color:#0f766e;font-weight:600;margin:6px 0 ${chica ? 18 : 34}px}ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:baseline;gap:10px;padding:${chica ? 4 : 11}px 0;break-inside:avoid}li i{flex:1;border-bottom:2px dotted #b9bfc4}li span{max-width:70%}li b{white-space:nowrap}.n{margin-top:${chica ? 16 : 34}px}.f{margin-top:10px}`,
-      `<h1>${escaparNeg(quien)}</h1><p>${propio ? "Lista de precios" : ""}</p><ul>${l.map((x) => `<li><span>${escaparNeg(x.nombre)}</span><i></i><b>${escaparNeg(plataNeg(x.precio, M))}</b></li>`).join("")}</ul><p class="n">${escaparNeg(nota.value.trim())}</p><p class="f"><small>Precios al ${new Date().toLocaleDateString("es-UY")}</small></p>`);
+      `<h1>${escaparNeg(quien)}</h1><p>${propio ? "Lista de precios" : ""}</p><ul>${l.map((x) => `<li><span>${escaparNeg(x.nombre)}</span><i></i><b>${escaparNeg(plataNeg(x.precio, M))}</b></li>`).join("")}</ul><p class="n">${escaparNeg(nota.value.trim())}</p><p><b>${escaparNeg(pedir)}</b></p><p class="f"><small>Precios al ${new Date().toLocaleDateString("es-UY")}</small></p>`);
   };
   const caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); }, con = (f) => () => { const l = lista(); if (l) f(l); };
   caja.append(marcoNeg(el("h2", { textContent: "Lista de precios" }),
@@ -181,7 +190,7 @@ function presupuesto(d) {
   const texto = (l) => [`*${quien}*`, `Presupuesto${cliente.value.trim() ? ` para ${cliente.value.trim()}` : ""} (${hoy})`, "", ...l.map((x) => `• ${cuantoNeg(x.n)} × ${x.que}: ${plataNeg(Math.round(x.n * x.precio), M)}`), "", `*Total: ${plataNeg(suma(), M)}*`, nota.value.trim()].join("\n").trim();
   const imprimir = (l) => {
     const e = escaparNeg;
-    imprimirHoja("Presupuesto", `table{width:100%;border-collapse:collapse;margin:28px 0 14px}th,td{padding:9px 6px;border-bottom:1px solid #ccc;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap}.t{text-align:right;font-size:20px;font-weight:700}`, `<h1>${e(quien)}</h1><p>Presupuesto${cliente.value.trim() ? ` para ${e(cliente.value.trim())}` : ""}</p><p><small>${hoy}</small></p><table><tr><th>Detalle</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr>${l.map((x) => `<tr><td>${e(x.que)}</td><td>${cuantoNeg(x.n)}</td><td>${plataNeg(x.precio, M)}</td><td>${plataNeg(Math.round(x.n * x.precio), M)}</td></tr>`).join("")}</table><p class="t">Total: ${plataNeg(suma(), M)}</p><p>${e(nota.value.trim())}</p><p><small>Este presupuesto no es una factura.</small></p>`);
+    imprimirHoja("Presupuesto", `table{width:100%;border-collapse:collapse;margin:28px 0 14px}th,td{padding:9px 6px;border-bottom:1px solid #ccc;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap}.t{text-align:right;font-size:20px;font-weight:700}`, `<h1>${e(quien)}</h1><p>Presupuesto${cliente.value.trim() ? ` para ${e(cliente.value.trim())}` : ""}</p><p><small>${hoy}</small></p><table><tr><th>Detalle</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr>${l.map((x) => `<tr><td>${e(x.que)}</td><td>${cuantoNeg(x.n)}</td><td>${plataNeg(x.precio, M)}</td><td>${plataNeg(Math.round(x.n * x.precio), M)}</td></tr>`).join("")}</table><p class="t">Total: ${plataNeg(suma(), M)}</p><p>${e(nota.value.trim())}</p>${d.config.whatsapp ? `<p>WhatsApp: ${e(d.config.whatsapp)}</p>` : ""}<p><small>Este presupuesto no es una factura.</small></p>`);
   };
   const dl = el("datalist", { id: "neg-prod" }, d.productos.map((p) => el("option", { value: p.nombre })));
   const caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); };
@@ -240,10 +249,10 @@ function filaNota(n, recargar, hoy) {
   return el("li", { className: n.hecha ? "hecha" : "" }, el("label", {}, c, el("span", { textContent: n.texto })), cuando && !n.hecha ? el("em", { className: `etiqueta${tarde ? " mal" : ""}`, textContent: cuando }) : null, mas);
 }
 function recordarle(c, d) {
-  const texto = `Hola ${c.nombre.split(" ")[0]}, ¿cómo estás? Te recuerdo que quedó pendiente ${plataNeg(c.me_debe, d.config.moneda)}. Cuando puedas, avisame. ¡Gracias!`, tel = (c.telefono || "").replace(/\D/g, "");
+  const texto = `Hola ${c.nombre.split(" ")[0]}, ¿cómo estás? Te recuerdo que quedó pendiente ${plataNeg(c.me_debe, d.config.moneda)}. Cuando puedas, avisame. ¡Gracias!`, tel = telefonoWa(c.telefono);
   const campo = el("textarea", { rows: 4, value: texto, "aria-label": "Mensaje" }), caja = el("dialog", { className: "cuadro" }), cerrar = () => { caja.close(); caja.remove(); };
   caja.append(marcoNeg(el("h2", { textContent: `Recordarle a ${c.nombre}` }), el("p", { className: "tenue", textContent: "Timai no manda nada solo: lo mandás vos." }), campo, el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Copiar", () => { copiar(campo.value); cerrar(); }, { ico: "copiar" }),
-    tel.length >= 10 ? el("a", { className: "btn primario", target: "_blank", rel: "noopener", href: "#", textContent: "Abrir WhatsApp", onclick: (e) => { e.currentTarget.href = `https://wa.me/${tel}?text=${encodeURIComponent(campo.value)}`; setTimeout(cerrar); } }) : null)));
+    tel ? el("a", { className: "btn primario", target: "_blank", rel: "noopener", href: "#", textContent: "Abrir WhatsApp", onclick: (e) => { e.currentTarget.href = `https://wa.me/${tel}?text=${encodeURIComponent(campo.value)}`; setTimeout(cerrar); } }) : null)));
   caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
   document.body.append(caja); caja.showModal();
 }

@@ -12,7 +12,7 @@ import logging
 import re
 import threading
 
-from . import buscador, creativo, diseno, mente
+from . import buscador, creativo, diseno, mente, negocio
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -198,6 +198,8 @@ class Charlas:
             extra.append(mente.IMPRESORA + self.nucleo.resumen_impresora())
         casa = self.casa(cid)
         mensajes, temporal = casa.mensajes(cid, 40), casa is self.temporal
+        numero = self._whatsapp()
+        mensajes = [{**m, "texto": negocio.sin_numero(m["texto"], numero)} for m in mensajes]
         if self.nucleo.negocio.activo:   # con los dos pedidos de antes: «haceme otra» sigue siendo una promo
             extra.append(self.nucleo.negocio.para_ia("\0".join([m["texto"][:2000] for m in mensajes if m["rol"] == "yo"][-3:] + [texto[:2000]])))
         if d.get("conector"):
@@ -214,9 +216,9 @@ class Charlas:
             yield self._fin(cid, {"texto": "Lo frené antes de empezar."})
             return
         r = yield from mente.charlar(
-            ia, mensajes, "\n\n".join(extra), [] if temporal else self.nucleo.memoria(), str(d.get("senalado") or ""),
+            ia, mensajes, "\n\n".join(extra), [] if temporal else self.nucleo.memoria(), negocio.sin_numero(str(d.get("senalado") or ""), numero),
             bool(d.get("pagina")), bool(d.get("pensar")), parar, fuentes, mente.PC, sobre_vos=self.nucleo.sobre_vos(), modo=str(d.get("modo") or ""),
-            recientes=self.almacen.artes(), mirando=str(d.get("mirando") or "")[:200_000])
+            recientes=self.almacen.artes(), mirando=negocio.sin_numero(str(d.get("mirando") or "")[:200_000], numero))
         if temporal:
             r["memoria"] = ""
         yield self._fin(cid, self._hacer(r, mensajes, texto, bool(p)))
@@ -277,7 +279,7 @@ class Charlas:
                 raise ErrorIA("No hay una IA conectada en este momento.")
             pedido = next((x["texto"] for x in reversed(mensajes[:-1]) if x["rol"] == "yo"), "")
             crudo = m["extra"].get("crudo")
-            completo = yield from mente.seguir(ia, pedido, crudo or m["texto"], parar)
+            completo = yield from mente.seguir(ia, pedido, crudo or negocio.sin_numero(m["texto"], self._whatsapp()), parar)
             cortado = ia.fin == "length" and not parar.is_set()
             if crudo:   # venía de Código: se vuelven a leer los cambios con la respuesta entera
                 salida = self._con_cambios(charla["proyecto_id"], completo, cortado, {"ia": ia.etiqueta, "restan": ia.restan})
@@ -286,6 +288,7 @@ class Charlas:
                 return
             r = mente.leer(completo, cortado)
             salida = self._hacer({**r, "ia": ia.etiqueta, "restan": ia.restan}, mensajes, pedido, True)
+            salida["texto"] = negocio.con_numero(salida["texto"], self._whatsapp())
             casa.cambiar_mensaje(m["id"], salida["texto"], self._extra(salida))
             yield {"t": "fin", "mensaje": m["id"], **salida}
         yield from self._cuidar(charla["id"], trabajo)
@@ -348,7 +351,11 @@ class Charlas:
                 "cambios": cambios, "cortado": cortado, "crudo": completo if cortado else ""}
 
     # ---------------------------------------------------------------- común
+    def _whatsapp(self):
+        return self.nucleo.config.get("negocio").get("whatsapp") or ""
+
     def _fin(self, cid, salida):
+        salida = {**salida, "texto": negocio.con_numero(salida["texto"], self._whatsapp())}
         casa = self.casa(cid)
         mid = casa.agregar_mensaje(cid, "timai", salida["texto"], self._extra(salida))
         return {"t": "fin", "mensaje": mid, "hermanos": casa.hermanos(mid), **salida}

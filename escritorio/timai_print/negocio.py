@@ -550,7 +550,7 @@ _REGLAS = ("El usuario está en el modo Empresa: habla de su negocio. Usá estos
            "Vos no podés anotar ventas, gastos ni deudas: nunca digas que lo anotaste. Si te lo pide, decile en una frase que lo escriba así: «vendí 3 tortas a 450».")
 _SEGUN = (
     (re.compile(r"\b(?:pagina|web|sitio|landing|tienda)\b"),
-     "La página es para los clientes: el nombre y qué hace, cada producto con su precio, y un botón para escribirle por WhatsApp a https://wa.me/[tu número]. Sin costos, sin comparaciones y sin explicar la idea del diseño. Después de la página, decile en una línea qué dato le falta poner."),
+     "La página es para los clientes: el nombre y qué hace, cada producto con su precio, y un botón para escribirle por WhatsApp a https://wa.me/[tu número]. El título grande es el nombre del negocio. Toda la página habla de vos: elegí, pedí, escribinos; nunca elige, pide ni escríbenos. Nada de dibujos hechos con rayas o cajas vacías: si no hay foto, usá color y letra grande. Sin costos, sin comparaciones y sin explicar la idea del diseño. Escribí ese enlace tal cual, con el hueco: el número lo completa el programa."),
     (re.compile(r"\b(?:mini|minis|mas chic[oa]s?|a cuanto (?:lo|la|los|las)? ?vend\w+|que precio)\b"),
      "Sobre el precio de algo nuevo o más chico: no escribas ningún número de costo ni de precio, tampoco la mitad (la caja, la luz y el trabajo no bajan a la mitad). Explicá qué tiene que sumar (ingredientes, envase, tiempo) y que el precio lo saca en «Crear → Poner un precio»."),
     (re.compile(r"\b(?:promos?|promociones|promocion|combos?|descuentos?|ofertas?|packs?|\dx\d|vender mas)\b"),
@@ -576,6 +576,36 @@ def _de_cuentas(texto):
         return False
     antes = " ".join(antes)
     return bool(_CUENTAS.search(ahora) or (_CUENTAS.search(antes) and not _MOSTRAR.search(antes)))
+
+
+# El WhatsApp del negocio no se le manda a la IA: ella deja un hueco y acá se completa cuando la respuesta ya está hecha.
+HUECO = "[tu número]"
+_ENLACE_WA = re.compile(r"((?:wa\.me/|whatsapp\.com/send/?\?phone=)\+?)(?:\[[^\]\n]{0,40}\]|%5B.{0,60}?%5D|(?:598)?(?:0{6,}|X{4,}|x{4,}))")
+_HUECO_WA = re.compile(r"\[(?:tu|su|el) (?:n[uú]mero|whats ?app|tel[eé]fono|celular)[^\]\n]{0,25}\]", re.I)
+
+
+def numero_wa(texto):
+    """El número como lo pide wa.me (solo cifras, con país), o «» si no es un teléfono. Sin país, se toma de Uruguay: 099 123 456."""
+    n = re.sub(r"\D", "", str(texto or ""))
+    n = n[2:] if n.startswith("00") else n
+    if re.fullmatch(r"0?9\d{7}", n):
+        n = "598" + n.lstrip("0")
+    return n if 10 <= len(n) <= 15 and n[0] != "0" else ""
+
+
+def con_numero(texto, numero):
+    n = numero_wa(numero)
+    if not n or not texto:
+        return texto
+    return _HUECO_WA.sub(lambda m: str(numero).strip(), _ENLACE_WA.sub(lambda m: m[1].rstrip("+") + n, texto))
+
+
+def sin_numero(texto, numero):
+    n = numero_wa(numero)
+    if not n or not texto:
+        return texto
+    corto = n[3:] if n.startswith("598") else n
+    return re.sub(r"\+?(?:598[\s.-]*)?0?" + r"[\s.-]*".join(corto) + r"(?!\d)", HUECO, texto)
 
 
 _FECHAS = re.compile(r"\bfechas?\b|\bdias? (?:especial|festivo|de la madre|del padre|del nino)|\btemporada\b|\bque (?:festejo|fiesta)s?\b")
@@ -697,7 +727,7 @@ class Negocio:
             datos = {t: self.a._leer(f"SELECT {', '.join(cols)} FROM {t} ORDER BY id") for t, cols in TABLAS.items()}
         cfg = self.config.get("negocio")
         tmp = destino.with_suffix(".tmp")   # si se corta la luz en el medio, la copia anterior sigue entera
-        tmp.write_text(json.dumps({"timai": "negocio", "version": 1, "negocio": {k: cfg.get(k, "") for k in ("nombre", "rubro", "moneda")}, "datos": datos}, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps({"timai": "negocio", "version": 1, "negocio": {k: cfg.get(k, "") for k in ("nombre", "rubro", "moneda", "whatsapp")}, "datos": datos}, ensure_ascii=False), encoding="utf-8")
         tmp.replace(destino)
 
     def pendiente(self):
@@ -727,7 +757,7 @@ class Negocio:
             for m in d["datos"]["neg_notas"]:
                 if m.get("para"):
                     date.fromisoformat(m["para"])
-            nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda")}
+            nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda", "whatsapp") if k != "whatsapp" or d["negocio"].get(k)}   # las copias viejas no lo traen
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
             raise mala
         with self.a._lock:
@@ -995,6 +1025,8 @@ class Negocio:
             r.append("Fechas que vienen en Uruguay, desde hoy. Usá solo estas, en este orden: " + "; ".join(f"{q} ({c})" for q, c in fechas_que_vienen()) + ".")
         if n.get("nombre"):
             r.append(f"Negocio: {n['nombre']}.")
+        if re.search(r"\b(?:pagina|web|sitio|landing|tienda)\b", llano(texto)):
+            r.append("El número ya está cargado: no digas que falta." if numero_wa(n.get("whatsapp")) else "Después de la página, decile en una línea que ponga su WhatsApp en «Mi negocio → Datos del negocio», así el botón sale con su número.")
         if n.get("rubro"):
             r.append(f"Qué hace: {n['rubro']}.")
         if ps:

@@ -93,7 +93,7 @@ function dibujarPlaca(lienzo, p) {
 }
 
 function placaRedes(d, promo) {
-  const M = d.config.moneda, conPrecio = d.productos.filter((x) => x.precio), negocio = d.config.nombre || "", TOPE = 12;
+  const M = d.config.moneda, conPrecio = d.productos.filter((x) => x.precio), negocio = [d.config.nombre, d.config.whatsapp].filter(Boolean).join(" · "), TOPE = 12;
   const p = { tipo: d.productos.length ? "producto" : "frase", titulo: "", bajada: "", precio: "", pie: negocio, lista: [], foto: null, color: 0, forma: "sello", medida: "post", ...(promo ? { tipo: "producto", ...promo } : {}) };
   const lienzo = el("canvas", { className: "placa-vista" }); lienzo.setAttribute("role", "img");
   const pintar = () => { dibujarPlaca(lienzo, p); lienzo.setAttribute("aria-label", `Vista de la placa: ${[p.titulo, p.precio].filter(Boolean).join(", ") || "vacía"}`); };

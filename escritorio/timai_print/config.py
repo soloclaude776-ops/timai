@@ -81,6 +81,7 @@ POR_DEFECTO = {
         "modo": "personal",  # "empresa": el menú simple para llevar un negocio (ver negocio.py)
         "nombre": "",
         "rubro": "",
+        "whatsapp": "",      # como lo escribió; no va a la IA (ver negocio.con_numero)
         "moneda": "$",
         "avisar": "9",       # a qué hora avisar lo que hay que entregar ese día ("" = no avisar)
         "avisado": "",       # el último día que ya se revisó, para no avisar dos veces

@@ -804,6 +804,7 @@ def desktop():
         ("Precios y promos", "Ponés cuánto te cuesta y Timai te saca el precio. Antes de lanzar una promo ves si ganás o perdés."),
         ("Para crear", "Posts, guion de un video, eslogan, logo, afiche y presupuestos, con los datos de tu negocio. Lo que te cuesta cada cosa no se le pasa a la IA cuando pedís algo para mostrar."),
         ("Lista de precios", "Sale prolija con lo que ya cargaste: la imprimís, la guardás en PDF, la copiás para WhatsApp o la hacés imagen. Se arma en tu PC."),
+        ("Tu página, con tu WhatsApp", "Pedile a Timai la página de tu negocio: sale con tus productos, tus precios y un botón que abre tu WhatsApp. El número no pasa por la IA: lo pone Timai en tu PC."),
         ("Ideas y copias, solas", "Cada día, algo chico para probar en tu negocio. Y cada día que anotás, una copia en tus Documentos por si cambiás de PC."),
     ])}
     <p class="nota-empresa">Las cuentas, los clientes y las anotaciones quedan en tu PC. Lo que entra y lo que sale lo bajás para Excel cuando quieras. El modo Empresa es para ordenarte: no hace facturas ni reemplaza a un contador.</p>
@@ -1095,7 +1096,7 @@ def privacidad():
       <li>El micrófono se usa cuando tocás hablar, en una charla hablada o si prendiste «Manos libres», y lo apagás cuando quieras.</li>
       <li>En Ajustes → Memoria podés apagar la memoria, bajar una copia de tus charlas o borrarlas todas.</li>
       <li>Las tareas programadas se guardan y corren en nuestro servidor. Para vigilar una página o leer noticias, el servidor entra a la dirección que pusiste.</li>
-      <li>En el modo Empresa, las ventas, los gastos, las deudas, los clientes y las anotaciones quedan en tu PC. Si usás el chat en ese modo, la IA recibe el nombre del negocio, qué hacés, los productos con sus precios y cuáles se vendieron más. Los costos y los totales de ventas y gastos se mandan solo cuando preguntás por tus números (desde la versión 0.8.3; antes iban siempre). La lista de clientes no se manda; si nombrás a alguien en el chat, eso sí forma parte de la charla.</li>
+      <li>En el modo Empresa, las ventas, los gastos, las deudas, los clientes y las anotaciones quedan en tu PC. Si usás el chat en ese modo, la IA recibe el nombre del negocio, qué hacés, los productos con sus precios y cuáles se vendieron más. Los costos y los totales de ventas y gastos se mandan solo cuando preguntás por tus números (desde la versión 0.8.3; antes iban siempre). El WhatsApp que cargás en los datos del negocio no se le manda a la IA: Timai lo pone en la página en tu PC, cuando la respuesta ya llegó. La lista de clientes no se manda; si nombrás a alguien en el chat, eso sí forma parte de la charla.</li>
       <li>Con el modelo propio de Timai, todo se procesa en tu PC.</li>
       <li>Se conecta a nuestro servidor solo para tu cuenta, tus tareas programadas y para hablar con tu celular y tus otros Timai.</li>
     </ul>
