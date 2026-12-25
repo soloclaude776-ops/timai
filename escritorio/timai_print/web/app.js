@@ -19,7 +19,7 @@ function enrutar() {
   $("#vista").replaceChildren(raiz);
   vistaActual = Vistas[nombre].montar(raiz, resto) || {};
   plegar();
-  document.title = `${MENU.find(([id]) => id === nombre)?.[1].replace(" nuevo", "") || (nombre === "ayuda" ? "Ayuda" : "Ajustes")} · Timai`;
+  document.title = `${[...MENU, ...MENU_EMPRESA].find(([id]) => id === nombre)?.[1].replace(" nuevo", "") || (nombre === "ayuda" ? "Ayuda" : "Ajustes")} · Timai`;
   marcarNav();
 }
 addEventListener("hashchange", enrutar);
@@ -32,7 +32,7 @@ function plegar() {
 
 function marcarNav() {
   const chat = location.hash.match(/^#\/chat\/(\w+)/)?.[1];
-  $$("#nav a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.id === app.vista && !(app.vista === "chat" && chat))));
+  $$("#nav a").forEach((a) => a.setAttribute("aria-current", String(a.dataset.id === (app.vista === "negocio" ? location.hash.replace(/^#\//, "") : app.vista) && !(app.vista === "chat" && chat))));
   $$("#recientes .reciente").forEach((r) => $("a", r).setAttribute("aria-current", String(r.dataset.id === chat)));
   $("#btn-cuenta").setAttribute("aria-current", String(app.vista === "ajustes"));
   $("#btn-ayuda").setAttribute("aria-current", String(app.vista === "ayuda"));
@@ -42,14 +42,27 @@ function marcarTareas(n) { const m = $("#nav a[data-id=tareas] .cuenta-n"); if (
 function armarMenu() {
   $("#btn-plegar").append(icono("plegar"));
   $("#btn-plegar").onclick = () => { const p = $("#app").classList.toggle("plegado"); try { localStorage.setItem("plegado", p ? "1" : "0"); } catch (e) {} };
-  const link = ([id, texto, ico]) => el("a", { className: "lado-item", href: id === "chat" ? "#/" : `#/${id}`, title: texto, data: { id } }, icono(ico), el("span", { textContent: texto }), id === "tareas" ? el("b", { className: "cuenta-n", hidden: true }) : null);
-  const buscar = el("button", { type: "button", className: "lado-item", title: "Buscar (Ctrl+K)", onclick: abrirBusqueda }, icono("lupa"), el("span", { textContent: "Buscar" }), el("kbd", { textContent: "Ctrl K" }));
-  $("#nav").append(link(MENU[0]), buscar, ...MENU.slice(1).map(link));
-  $("#nav a[data-id=chat]").onclick = (e) => { if (app.vista === "chat" && (location.hash === "#/" || !location.hash)) { e.preventDefault(); vistaActual.hilo?.red.foco(); } };
-  $("#nav a[data-id=navegador]").addEventListener("click", () => { if (navActivo()) abrirNavegador(); });
   $("#btn-ayuda").append(icono("foco"), el("span", { textContent: "Ayuda" }));
   $("#btn-manos").append(icono("mic"), el("span", { textContent: "Manos libres" }));
+  pintarNav();
   pintarPie();
+}
+// Personal muestra todo; Empresa, solo lo del negocio (ver negocio.js).
+function pintarNav() {
+  const empresa = app.modo === "empresa";
+  const link = ([id, texto, ico]) => el("a", { className: "lado-item", href: id === "chat" ? "#/" : `#/${id}`, title: texto, data: { id } }, icono(ico), el("span", { textContent: texto }), id === "tareas" ? el("b", { className: "cuenta-n", hidden: true }) : null);
+  const buscar = el("button", { type: "button", className: "lado-item", title: "Buscar (Ctrl+K)", onclick: abrirBusqueda }, icono("lupa"), el("span", { textContent: "Buscar" }), el("kbd", { textContent: "Ctrl K" }));
+  $("#nav").replaceChildren(selectorModo(), ...(empresa ? [...MENU_EMPRESA.map(link), buscar] : [link(MENU[0]), buscar, ...MENU.slice(1).map(link)]));
+  $(".lado .marca").href = empresa ? "#/negocio" : "#/";
+  $("#nav a[data-id=chat]").onclick = (e) => { if (app.vista === "chat" && (location.hash === "#/" || !location.hash)) { e.preventDefault(); vistaActual.hilo?.red.foco(); } };
+  $("#nav a[data-id=navegador]")?.addEventListener("click", () => { if (navActivo()) abrirNavegador(); });
+  marcarNav();
+}
+function ponerModo(modo) {
+  if (modo === app.modo) return;
+  app.modo = modo;
+  try { localStorage.setItem("modo", modo); } catch (e) {}
+  pintarNav(); mirarTareas();
 }
 function pintarPie() {
   const r = app.cuenta;
@@ -88,7 +101,7 @@ function abrirBusqueda() {
   const fila = (ico, texto, hash, pedazo) => el("button", { type: "button", onclick: () => { cerrar(); ir(hash); } }, icono(ico, 17), el("span", {}, texto, pedazo ? el("small", { textContent: pedazo }) : null));
   const pintar = async () => {
     const t = campo.value.trim(), n = ++turno, limpio = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const secciones = [...MENU, ...SECCIONES_AJUSTES.map(([id, x, i]) => [`ajustes/${id}`, `Ajustes: ${x}`, i]), ["imagenes", "Imágenes con IA", "imagen"], ["ayuda", "Ayuda", "foco"]].filter(([, x]) => !t || limpio(x).includes(limpio(t)));
+    const secciones = [...(app.modo === "empresa" ? MENU_EMPRESA.slice(0, -1) : []), ...MENU, ...SECCIONES_AJUSTES.map(([id, x, i]) => [`ajustes/${id}`, `Ajustes: ${x}`, i]), ["imagenes", "Imágenes con IA", "imagen"], ["ayuda", "Ayuda", "foco"]].filter(([, x]) => !t || limpio(x).includes(limpio(t)));
     const r = t ? await api(`/api/buscar?q=${encodeURIComponent(t)}`).catch(() => ({ charlas: [], proyectos: [], disenos: [] })) : { charlas: [], proyectos: [], disenos: [] };
     if (n !== turno) return;
     lista.replaceChildren(...r.charlas.map((c) => fila("chat", c.titulo, `#/chat/${c.id}`, c.pedazo)), ...r.proyectos.map((p) => fila("proyectos", p.nombre, `#/proyectos/${p.id}`)), ...r.disenos.map((x) => fila("diseno", x.nombre, `#/diseno/${x.id}`)), ...secciones.slice(0, t ? 6 : 8).map(([id, x, i]) => fila(i, x, id === "chat" ? "#/" : `#/${id}`)));
@@ -131,6 +144,7 @@ function tomarFoto(d) {
   Object.assign(app, { version: d.version, config: d.config, plugins: d.plugins, estado: d.estado, hayImpresora: d.hay_impresora, ia: d.ia, funciones: d.funciones, recordatorios: d.recordatorios, conectores: d.conectores });
   if (d.roto && !app.roto) { app.roto = true; aviso(`Un archivo de Timai estaba dañado. Empecé uno nuevo y guardé el viejo como «${d.roto}», por si hay que rescatar algo.`, "alerta"); }
   Voz.config({ ...d.config.voz, servidor: !!d.funciones?.voz });
+  ponerModo(d.config.negocio?.modo || "personal");
 }
 function pintarVersion(v) {
   const b = $("#btn-version");
@@ -269,6 +283,8 @@ async function preguntarRetiroPorVoz(p) {
 }
 
 app.porVoz = location.hash === "#voz";
+try { app.modo = localStorage.getItem("modo") === "empresa" ? "empresa" : "personal"; } catch (e) { app.modo = "personal"; }
+if (app.modo === "empresa" && !location.hash) history.replaceState(null, "", "#/negocio");
 armarMenu();
 enrutar();
 leerRecientes();

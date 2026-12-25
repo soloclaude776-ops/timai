@@ -1,0 +1,275 @@
+"use strict";
+// Modo Empresa: un menú corto para llevar un negocio. Las cuentas las guarda y las suma negocio.py, en esta PC.
+
+const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
+const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
+// Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
+const CREAR = [
+  ["Para vender", [
+    ["celular", "Un post", "Escribime 3 posts para Instagram de mi negocio, bien distintos entre sí. Con texto corto, qué mostrar en la foto y pocos hashtags."],
+    ["seguir", "Un video corto", "Haceme el guion de un video de 20 segundos para mostrar mi negocio: qué se ve, qué digo y qué dice el texto en pantalla."],
+    ["estrella", "Una promo", "Inventame 3 promos originales para mi negocio que no me hagan perder plata. Decime qué cuenta tengo que mirar antes de elegir."],
+    ["chat", "Un mensaje a clientes", "Escribime un mensaje de WhatsApp corto y amable para contarles a mis clientes que "]]],
+  ["Tu marca", [
+    ["bandera", "Un nombre", "Proponeme 10 nombres para mi negocio, de estilos distintos, con una línea de por qué. Yo hago "],
+    ["texto", "Un eslogan", "Escribime 8 eslóganes cortos para mi negocio: unos serios, otros simpáticos."],
+    ["paleta", "Un logo", "#/diseno"],
+    ["persona", "Mi historia", "Haceme preguntas de a una para contar la historia de mi negocio, y al final escribila en dos párrafos."]]],
+  ["Para mostrar", [
+    ["globo", "Una página", "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme."],
+    ["tabla", "Lista de precios", "Haceme una lista de precios linda para imprimir o mandar, con todos mis productos."],
+    ["imagen", "Un afiche", "#/diseno"],
+    ["archivo", "Un presupuesto", "presupuesto"]]],
+  ["Para pensar", [
+    ["foco", "Vender más", "Mirá mis números y mis productos y dame 5 ideas concretas para vender más este mes, de la más fácil a la más difícil."],
+    ["mas", "Algo nuevo", "Inventame 5 productos o servicios nuevos que peguen con lo que ya hago. Que uno sea bien raro."],
+    ["grafico", "Poner un precio", "Ayudame a calcular a cuánto vender un producto. Preguntame de a una cosa: materiales, tiempo, gastos y cuánto quiero ganar."],
+    ["emoji", "Un cliente difícil", "Ayudame a contestarle bien a un cliente. Me dijo: "]]],
+];
+// Una por día, sin gastar IA: [idea, pedido para hacerla con Timai]
+const IDEAS_NEG = [
+  ["Mostrá cómo se hace lo que vendés. A la gente le encanta ver el detrás de escena.", "Quiero mostrar cómo hago lo que vendo. Armame el paso a paso de un video corto."],
+  ["Preguntales a tus clientes cuál de dos cosas prefieren, y hacé la que gane.", "Armame una encuesta divertida entre dos opciones para mis clientes."],
+  ["Ponele nombre propio a lo que más vendés. Un nombre se recuerda y se pide.", "Proponeme nombres originales para mi producto más vendido."],
+  ["Armá un combo con dos cosas que casi nadie compra juntas.", "Inventame 5 combos raros pero ricos o útiles con mis productos."],
+  ["Escribile a alguien que hace tiempo no te compra, sin venderle nada.", "Escribime un mensaje simpático para un cliente que hace mucho no veo, sin que parezca una venta."],
+  ["Contá un error que cometiste y qué aprendiste. Da confianza.", "Ayudame a contar en un post un error de mi negocio y lo que aprendí."],
+  ["Hacé una versión mini de lo que vendés, para probar.", "¿Cómo sería una versión mini de mis productos y a cuánto la vendería?"],
+  ["Sumá una sorpresa chiquita en cada pedido: una nota a mano alcanza.", "Escribime 10 notitas cortas y distintas para poner en los pedidos."],
+  ["Juntate con otro negocio del barrio y recomiéndense.", "¿Con qué otros negocios me podría juntar y qué haríamos? Escribime el primer mensaje."],
+  ["Inventá un día fijo para algo: que la gente lo espere.", "Proponeme un día especial de la semana para mi negocio, con nombre y qué pasa ese día."],
+  ["Sacale una foto a tu producto en un lugar donde nadie lo espera.", "Dame 10 lugares inesperados para fotografiar mis productos y cómo sacar la foto con el celular."],
+  ["Pedile a un cliente contento que cuente qué le gustó.", "Escribime un mensaje para pedirle una opinión a un cliente, corto y sin apurarlo."],
+  ["Mirá qué fecha especial viene y prepará algo dos semanas antes.", "¿Qué fechas especiales vienen y qué puedo preparar para cada una?"],
+  ["Contestá en un post la pregunta que más te hacen.", "Ayudame a convertir las preguntas que más me hacen en posts."],
+];
+const plataNeg = (c, m = "$") => { const n = Math.abs(Math.round(c)), r = n % 100; return `${c < 0 ? "−" : ""}${m}${m === "$" ? "" : " "}${String(Math.floor(n / 100)).replace(/\B(?=(\d{3})+$)/g, ".")}${r ? "," + String(r).padStart(2, "0") : ""}`; };
+const montoCampo = (c) => (c ? plataNeg(c, "").trim() : "");
+const cuantoNeg = (n) => (n == null ? "" : String(Math.round(n * 1000) / 1000).replace(".", ","));
+const diaNeg = (f, hoy) => f === hoy ? "Hoy" : f === new Date(Date.parse(hoy) - 864e5).toISOString().slice(0, 10) ? "Ayer" : new Date(`${f}T12:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" });
+const mesNeg = (m) => { const t = new Date(`${m}-15T12:00`).toLocaleDateString("es-UY", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
+const alChat = (texto) => { app.paraChat = { texto, modo: "" }; ir("#/"); };
+
+async function datosNegocio() {
+  const c = app.config?.negocio || {};
+  const r = await dialogo({ titulo: "Tu negocio", texto: "Con esto las ideas salen a tu medida. Podés dejarlo vacío y completarlo después.", aceptar: "Guardar", cancelar: "Después", campos: [
+    { id: "nombre", etiqueta: "¿Cómo se llama?", valor: c.nombre, ejemplo: "Todavía no tiene nombre" },
+    { id: "rubro", etiqueta: "¿Qué hacés o vendés?", valor: c.rubro, ejemplo: "Tortas y postres por encargo" },
+    { id: "moneda", etiqueta: "Moneda", tipo: "elegir", valor: c.moneda || "$", opciones: MONEDAS_NEG, ayuda: "Tus cuentas quedan en esta PC. Si usás el chat en este modo, la IA recibe el nombre, qué hacés, los productos y los totales; la lista de clientes, no." }] });
+  if (r) await intentar(async () => { tomarFoto(await post("/api/config", { negocio: { nombre: r.nombre.slice(0, 60), rubro: r.rubro.slice(0, 160), moneda: r.moneda } })); });
+  return !!r;
+}
+
+// ------------------------------------------------------------------ cambiar entre Personal y Empresa
+async function cambiarModo(modo) {
+  if (modo === app.modo) return ir(modo === "empresa" ? "#/negocio" : "#/");
+  await intentar(async () => {
+    tomarFoto(await post("/api/config", { negocio: { modo } }));
+    ir(modo === "empresa" ? "#/negocio" : "#/");
+    if (modo === "empresa" && !app.config.negocio.nombre && !app.config.negocio.rubro && await datosNegocio()) vistaActual?.alEvento?.("negocio");
+  });
+}
+function selectorModo() {
+  return el("div", { className: "opciones modo", role: "group", "aria-label": "Modo" }, [["personal", "Personal", "persona"], ["empresa", "Empresa", "proyectos"]].map(([id, t, i]) =>
+    el("button", { type: "button", title: `Modo ${t}`, "aria-pressed": String(app.modo === id), onclick: () => cambiarModo(id) }, icono(i, 15), el("span", { textContent: t }))));
+}
+
+// ------------------------------------------------------------------ formularios
+const marcoNeg = (...h) => el("form", { onsubmit: (e) => e.preventDefault() }, ...h);
+const listaDe = (l) => l.map((x) => x.nombre);
+async function formMovimiento(d, tipo, m = {}, recargar) {
+  const titulos = { venta: "Venta", gasto: "Gasto", cobro: "Me pagaron", pago: "Le pagué a alguien" }, fiable = tipo === "venta" || tipo === "gasto";
+  const r = await dialogo({ titulo: m.id ? `Cambiar: ${titulos[tipo].toLowerCase()}` : titulos[tipo], aceptar: "Guardar", campos: [
+    { id: "monto", etiqueta: "¿Cuánta plata?", tipo: "numero", valor: montoCampo(m.monto), ejemplo: "1.350" },
+    { id: "detalle", etiqueta: tipo === "venta" ? "¿Qué vendiste?" : tipo === "gasto" ? "¿En qué?" : "Detalle", valor: m.que, ejemplo: "Opcional", lista: tipo === "venta" ? listaDe(d.productos) : null },
+    { id: "contacto", etiqueta: tipo === "venta" || tipo === "cobro" ? "¿Quién?" : "¿A quién?", valor: m.contacto, ejemplo: fiable ? "Opcional" : "Nombre", lista: listaDe(d.contactos) },
+    fiable && { id: "fiado", etiqueta: "¿Ya se pagó?", tipo: "elegir", valor: m.fiado ? "1" : "", opciones: [["", "Sí"], ["1", tipo === "venta" ? "No, me lo debe" : "No, lo debo"]] },
+    { id: "fecha", etiqueta: "Fecha", tipo: "fecha", valor: m.fecha || d.hoy }].filter(Boolean) });
+  if (!r) return;
+  await intentar(async () => {
+    await post(`/api/negocio/${m.id ? "cambiar" : "anotar"}`, { ...(m.id ? { id: m.id } : { tipo }), monto: r.monto, detalle: r.detalle, contacto: r.contacto, fiado: r.fiado ? 1 : 0, fecha: r.fecha });
+    aviso("Anotado.", "ok"); recargar();
+  });
+}
+async function formPersona(c, recargar) {
+  const r = await dialogo({ titulo: c.id ? c.nombre : "Persona nueva", aceptar: "Guardar", campos: [{ id: "nombre", etiqueta: "Nombre", valor: c.nombre }, { id: "telefono", etiqueta: "Teléfono", valor: c.telefono, ejemplo: "Opcional, con el código del país: +598 99 123 456" }, { id: "nota", etiqueta: "Nota", tipo: "largo", filas: 2, valor: c.nota, ejemplo: "Qué le gusta, dirección, cumpleaños…" }] });
+  if (r) await intentar(async () => { await post("/api/negocio/contacto", { ...(c.id ? { id: c.id } : {}), ...r }); recargar(); });
+}
+async function formProducto(p, recargar) {
+  const r = await dialogo({ titulo: p.id ? p.nombre : "Producto o servicio", aceptar: "Guardar", campos: [{ id: "nombre", etiqueta: "Nombre", valor: p.nombre, ejemplo: "Torta de chocolate" }, { id: "precio", etiqueta: "Precio", tipo: "numero", valor: montoCampo(p.precio) },
+    { id: "stock", etiqueta: "¿Cuántas te quedan?", tipo: "numero", valor: cuantoNeg(p.stock), ejemplo: "Vacío: no llevar la cuenta", ayuda: "Baja sola cada vez que anotás una venta." }, { id: "minimo", etiqueta: "Avisame cuando queden", tipo: "numero", valor: cuantoNeg(p.minimo), ejemplo: "Opcional" }] });
+  if (r) await intentar(async () => { await post("/api/negocio/producto", { ...(p.id ? { id: p.id } : {}), ...r }); recargar(); });
+}
+async function borrarNeg(titulo, texto, ruta, id, recargar) {
+  if (await confirmar(titulo, texto, "Borrar", true)) await intentar(async () => { await post(`/api/negocio/${ruta}`, { id }); recargar(); });
+}
+
+// ------------------------------------------------------------------ presupuesto para mandar o imprimir
+function presupuesto(d) {
+  const M = d.config.moneda, filas = el("div", { className: "neg-items" }), total = el("strong"), cliente = el("input", { placeholder: "Nombre", "aria-label": "Para quién" }), nota = el("input", { placeholder: "Ejemplo: vale por 15 días, seña del 50%", "aria-label": "Aclaración" });
+  const num = (t) => { const x = t.trim(); return /^\d{1,3}([.,]\d{3})+$/.test(x) ? +x.replace(/[.,]/g, "") : +(x.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) || 0; };
+  const leer = () => [...filas.children].map((f) => { const [q, c, p] = $$("input", f).map((x) => x.value); return { que: q.trim(), n: num(c), precio: Math.round(num(p) * 100) }; }).filter((x) => x.que && x.n > 0);
+  const suma = () => leer().reduce((s, x) => s + Math.round(x.n * x.precio), 0), pintar = () => { total.textContent = `Total: ${plataNeg(suma(), M)}`; };
+  const renglon = () => {
+    const q = el("input", { placeholder: "Qué", "aria-label": "Qué" }), c = el("input", { value: "1", inputMode: "decimal", "aria-label": "Cantidad" }), p = el("input", { placeholder: "Precio", inputMode: "decimal", "aria-label": "Precio de cada uno" });
+    q.setAttribute("list", "neg-prod");
+    q.onchange = () => { const x = d.productos.find((y) => y.nombre === q.value); if (x?.precio && !p.value) p.value = montoCampo(x.precio); pintar(); };
+    const f = el("div", { className: "neg-item", oninput: pintar }, q, c, p, botonIcono("cerrar", "Sacar", () => { f.remove(); pintar(); }));
+    filas.append(f); return q;
+  };
+  const listo = () => { const l = leer(); if (!l.length) aviso("Agregá por lo menos una cosa.", "alerta"); return l.length ? l : null; };
+  const quien = d.config.nombre || "Presupuesto", hoy = new Date().toLocaleDateString("es-UY");
+  const texto = (l) => [`*${quien}*`, `Presupuesto${cliente.value.trim() ? ` para ${cliente.value.trim()}` : ""} (${hoy})`, "", ...l.map((x) => `• ${cuantoNeg(x.n)} × ${x.que}: ${plataNeg(Math.round(x.n * x.precio), M)}`), "", `*Total: ${plataNeg(suma(), M)}*`, nota.value.trim()].join("\n").trim();
+  const imprimir = (l) => {
+    const e = (t) => el("i", { textContent: t }).innerHTML, m = el("iframe", { className: "neg-imprimir", title: "Presupuesto" });
+    m.srcdoc = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Presupuesto</title><style>body{font:15px/1.5 "Segoe UI",sans-serif;color:#1c1f22;margin:40px}h1{margin:0;font-size:26px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:28px 0 14px}th,td{padding:9px 6px;border-bottom:1px solid #ccc;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap}.t{text-align:right;font-size:20px;font-weight:700}small{color:#555}</style><h1>${e(quien)}</h1><p>Presupuesto${cliente.value.trim() ? ` para ${e(cliente.value.trim())}` : ""}</p><p><small>${hoy}</small></p><table><tr><th>Detalle</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr>${l.map((x) => `<tr><td>${e(x.que)}</td><td>${cuantoNeg(x.n)}</td><td>${plataNeg(x.precio, M)}</td><td>${plataNeg(Math.round(x.n * x.precio), M)}</td></tr>`).join("")}</table><p class="t">Total: ${plataNeg(suma(), M)}</p><p>${e(nota.value.trim())}</p><p><small>Este presupuesto no es una factura.</small></p></html>`;
+    m.onload = () => { m.contentWindow.focus(); m.contentWindow.print(); setTimeout(() => m.remove(), 60000); };
+    $$(".neg-imprimir").forEach((x) => x.remove()); document.body.append(m);
+  };
+  const dl = el("datalist", { id: "neg-prod" }, d.productos.map((p) => el("option", { value: p.nombre })));
+  const caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); };
+  const etiqueta = (t, n) => el("label", { className: "campo" }, el("span", { textContent: t }), n);
+  caja.append(marcoNeg(el("h2", { textContent: "Presupuesto" }), etiqueta("¿Para quién?", cliente), dl, filas, el("div", { className: "fila" }, boton("Otra cosa", () => renglon().focus(), { ico: "mas", clase: "btn chico" }), el("span", { className: "espacio" }), total), etiqueta("Aclaración", nota),
+    el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Imprimir o PDF", () => { const l = listo(); if (l) imprimir(l); }, { ico: "archivo" }), boton("Copiar para WhatsApp", () => { const l = listo(); if (l) copiar(texto(l)); }, { ico: "copiar", clase: "btn primario" }))));
+  caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
+  document.body.append(caja); renglon(); pintar(); caja.showModal(); cliente.focus();
+}
+
+// ------------------------------------------------------------------ pedazos de pantalla
+function cuadroAnotar(recargar) {
+  const campo = el("input", { placeholder: "Vendí 3 tortas a 450", "aria-label": "Anotar una venta, un gasto o lo que quieras", autocomplete: "off", maxLength: 2000 }), dicho = el("div", { className: "neg-dicho", "aria-live": "polite" });
+  const contestar = (texto, ...mas) => dicho.replaceChildren(el("p", { textContent: texto }), ...mas);
+  const mandar = () => {
+    const texto = campo.value.trim();
+    if (!texto) return campo.focus();
+    return intentar(async () => {
+      const r = await post("/api/negocio/escribir", { texto });
+      if (r.chat) return alChat(r.chat);
+      if (!r.falta) campo.value = "";
+      const deshacer = async () => { await intentar(async () => { await post(r.nota ? "/api/negocio/borrar-nota" : "/api/negocio/borrar", { id: r.nota || r.id }); campo.value = texto; contestar("Listo, lo saqué."); recargar(); }); };
+      contestar(r.texto, r.id || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
+      recargar(); campo.focus();
+    });
+  };
+  const mic = botonIcono("mic", "Decirlo hablando", async () => {
+    mic.classList.add("escuchando");
+    try { const t = await Voz.escuchar(); if (t) { campo.value = t; await mandar(); } } catch (e) { aviso(e.message, "error"); } finally { mic.classList.remove("escuchando"); }
+  });
+  return el("section", { className: "neg-anotar" }, el("form", { onsubmit: (e) => { e.preventDefault(); mandar(); } }, campo, mic, el("button", { className: "btn primario", textContent: "Anotar" })), dicho);
+}
+const cifra = (titulo, valor, sub, clase = "", ruta) => el(ruta ? "a" : "div", { className: "neg-cifra", ...(ruta ? { href: ruta } : {}) }, el("span", { textContent: titulo }), el("strong", { textContent: valor, className: clase }), sub ? el("small", { textContent: sub }) : null);
+// Ventas de los últimos 14 días. Una sola serie: el título dice qué es y al pasar por un día se lee el valor.
+function barrasNeg(d) {
+  const M = d.config.moneda, tope = Math.max(...d.dias.map(([, v]) => v), 1), dia = (f) => new Date(`${f}T12:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "numeric" });
+  const total = d.dias.reduce((s, [, v]) => s + v, 0), lee = el("span", { className: "tenue" }), normal = () => { lee.textContent = `${plataNeg(total, M)} en total`; };
+  const barras = el("div", { className: "neg-barras", role: "img", "aria-label": `Ventas de los últimos 14 días: ${d.dias.filter(([, v]) => v).map(([f, v]) => `${dia(f)}, ${plataNeg(v, M)}`).join("; ")}`, onmouseleave: normal },
+    d.dias.map(([f, v]) => el("div", { onmouseenter: () => { lee.textContent = `${dia(f)}: ${plataNeg(v, M)}`; } }, el("i", { className: v ? "" : "cero", style: { height: v ? `${Math.max(4, (v / tope) * 100)}%` : "2px" } }), el("small", { textContent: String(+f.slice(8)) }))));
+  normal();
+  return el("section", { className: "tarjeta" }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: "Ventas de 14 días" }), lee), barras);
+}
+function filaMov(m, d, recargar) {
+  const sale = m.tipo === "gasto" || m.tipo === "pago", nombre = { venta: "Venta", gasto: "Gasto", cobro: "Cobro", pago: "Pago" }[m.tipo];
+  const sub = [diaNeg(m.fecha, d.hoy), m.que ? nombre : "", m.contacto].filter(Boolean).join(" · ");
+  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: () => formMovimiento(d, m.tipo, m, recargar) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro esta cuenta?", `${nombre} de ${plataNeg(m.monto, d.config.moneda)}${m.que ? ` (${m.que})` : ""}. No se puede deshacer.`, "borrar", m.id, recargar) }]));
+  return el("li", {}, el("div", {}, el("b", { textContent: m.que ? `${m.cantidad ? cuantoNeg(m.cantidad) + " " : ""}${m.que}` : nombre }), el("small", { className: "tenue", textContent: sub })), m.fiado ? el("em", { className: "etiqueta", textContent: "Fiado" }) : null, el("strong", { className: sale ? "" : "bien", textContent: `${sale ? "−" : "+"}${plataNeg(m.monto, d.config.moneda)}` }), mas);
+}
+const listaMov = (l, d, recargar) => el("ul", { className: "lista neg-lista" }, l.map((m) => filaMov(m, d, recargar)));
+function filaNota(n, recargar) {
+  const c = el("input", { type: "checkbox", checked: !!n.hecha, "aria-label": "Hecha", onchange: () => intentar(async () => { await post("/api/negocio/nota", { id: n.id, hecha: c.checked }); recargar(); }) });
+  const editar = async () => { const r = await dialogo({ titulo: "Anotación", aceptar: "Guardar", campos: [{ id: "texto", etiqueta: "Texto", tipo: "largo", filas: 5, valor: n.texto }] }); if (r) await intentar(async () => { await post("/api/negocio/nota", { id: n.id, texto: r.texto }); recargar(); }); };
+  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }]));
+  return el("li", { className: n.hecha ? "hecha" : "" }, el("label", {}, c, el("span", { textContent: n.texto })), mas);
+}
+function recordarle(c, d) {
+  const texto = `Hola ${c.nombre.split(" ")[0]}, ¿cómo estás? Te recuerdo que quedó pendiente ${plataNeg(c.me_debe, d.config.moneda)}. Cuando puedas, avisame. ¡Gracias!`, tel = (c.telefono || "").replace(/\D/g, "");
+  const campo = el("textarea", { rows: 4, value: texto, "aria-label": "Mensaje" }), caja = el("dialog", { className: "cuadro" }), cerrar = () => { caja.close(); caja.remove(); };
+  caja.append(marcoNeg(el("h2", { textContent: `Recordarle a ${c.nombre}` }), el("p", { className: "tenue", textContent: "Timai no manda nada solo: lo mandás vos." }), campo, el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Copiar", () => { copiar(campo.value); cerrar(); }, { ico: "copiar" }),
+    tel.length >= 10 ? el("a", { className: "btn primario", target: "_blank", rel: "noopener", href: "#", textContent: "Abrir WhatsApp", onclick: (e) => { e.currentTarget.href = `https://wa.me/${tel}?text=${encodeURIComponent(campo.value)}`; setTimeout(cerrar); } }) : null)));
+  caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
+  document.body.append(caja); caja.showModal();
+}
+
+// ------------------------------------------------------------------ las seis pantallas
+const HOJAS_NEG = {
+  inicio(d, recargar) {
+    const M = d.config.moneda, t = d.total_mes, h = d.total_hoy, bajo = d.productos.filter((p) => p.stock != null && p.stock <= (p.minimo || 0)), notas = d.notas.filter((n) => !n.hecha).slice(0, 5);
+    const [idea, pedido] = IDEAS_NEG[Math.floor(Date.parse(d.hoy) / 864e5) % IDEAS_NEG.length];
+    const caja = el("section", { className: "tarjeta neg-idea" }, el("h2", {}, icono("foco", 19), el("span", { textContent: "Una idea para hoy" })), el("p", { textContent: idea }), boton("Hacerla con Timai", () => alChat(pedido), { ico: "chispa" }));
+    const crear = el("section", {}, el("h2", { textContent: "Crear" }), el("div", { className: "neg-crear" }, [CREAR[0][1][0], CREAR[0][1][2], CREAR[2][1][0], CREAR[2][1][3]].map((x) => botonCrear(x, d)), el("a", { className: "btn", href: "#/negocio/crear", textContent: "Ver todo" })));
+    if (!d.hay_algo) return [el("section", { className: "tarjeta neg-empezar" }, el("h2", { textContent: "Anotá como hablás" }), el("p", { className: "tenue", textContent: "Escribilo arriba o decilo con el micrófono. Timai hace las cuentas." }),
+      el("div", { className: "ideas izquierda" }, ["Vendí 3 tortas a 450", "Gasté 800 en harina", "Le vendí a Ana 2 tortas por 900, fiado", "Ana me pagó 500", "Llamar al proveedor el lunes"].map((x) => el("button", { type: "button", className: "ficha", textContent: x, onclick: () => { const c = $(".neg-anotar input"); c.value = x; c.focus(); } })))), caja, crear];
+    return [el("div", { className: "neg-cifras" }, cifra("Vendiste hoy", plataNeg(h.ventas, M), h.gastos ? `Gastaste ${plataNeg(h.gastos, M)}` : "", "", "#/negocio/caja"), cifra("Vendiste este mes", plataNeg(t.ventas, M), `Gastaste ${plataNeg(t.gastos, M)}`, "", "#/negocio/caja"),
+      cifra(t.queda < 0 ? "Vas abajo este mes" : "Te queda este mes", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien", "#/negocio/caja"), cifra("Te deben", plataNeg(d.me_deben, M), d.debo ? `Debés ${plataNeg(d.debo, M)}` : "", "", "#/negocio/personas")),
+      bajo.length ? el("a", { className: "neg-ojo", href: "#/negocio/productos" }, icono("capas", 17), el("span", { textContent: `Te falta reponer: ${bajo.slice(0, 4).map((p) => p.nombre).join(", ")}${bajo.length > 4 ? "…" : ""}` })) : null,
+      el("div", { className: "dos-columnas" }, el("div", {}, barrasNeg(d), el("section", {}, el("h2", { textContent: "Lo último" }), d.movimientos.length ? listaMov(d.movimientos.slice(0, 6), d, recargar) : el("p", { className: "tenue", textContent: "Este mes todavía no anotaste nada." }))),
+        el("div", {}, caja, notas.length ? el("section", { className: "tarjeta" }, el("h2", { textContent: "Para hacer" }), el("ul", { className: "lista neg-notas" }, notas.map((n) => filaNota(n, recargar)))) : null)), crear];
+  },
+  caja(d, recargar, estado) {
+    const M = d.config.moneda, t = d.total_mes, mover = (n) => { const [a, m] = d.mes.split("-").map(Number), x = new Date(a, m - 1 + n, 15); estado.mes = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; recargar(); };
+    const filtro = estado.filtro || "", l = d.movimientos.filter((m) => !filtro || (filtro === "fiado" ? m.fiado : filtro === "entra" ? m.tipo === "venta" || m.tipo === "cobro" : m.tipo === "gasto" || m.tipo === "pago"));
+    const sig = botonIcono("adelante", "Mes siguiente", () => mover(1)); sig.disabled = d.mes >= d.hoy.slice(0, 7);
+    return [el("div", { className: "fila" }, boton("Venta", () => formMovimiento(d, "venta", {}, recargar), { ico: "mas", clase: "btn primario" }), boton("Gasto", () => formMovimiento(d, "gasto", {}, recargar), { ico: "menos" }), boton("Me pagaron", () => formMovimiento(d, "cobro", {}, recargar)), boton("Pagué una deuda", () => formMovimiento(d, "pago", {}, recargar)), el("span", { className: "espacio" }),
+      boton("Bajar para Excel", () => intentar(async () => descargar(`cuentas-${d.hoy}.csv`, await api("/api/negocio/planilla"), "text/csv;charset=utf-8")), { ico: "bajar" })),
+    el("div", { className: "neg-mes" }, botonIcono("volver", "Mes anterior", () => mover(-1)), el("h2", { textContent: mesNeg(d.mes) }), sig),
+    el("div", { className: "neg-cifras" }, cifra("Vendiste", plataNeg(t.ventas, M)), cifra("Gastaste", plataNeg(t.gastos, M)), cifra(t.queda < 0 ? "Vas abajo" : "Te queda", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien"), cifra("Plata que se movió", plataNeg(t.entro - t.salio, M), `Entró ${plataNeg(t.entro, M)}, salió ${plataNeg(t.salio, M)}`)),
+    el("div", { className: "opciones" }, [["", "Todo"], ["entra", "Entra"], ["sale", "Sale"], ["fiado", "Fiado"]].map(([v, x]) => el("button", { type: "button", textContent: x, "aria-pressed": String(filtro === v), onclick: () => { estado.filtro = v; recargar(); } }))),
+    l.length ? listaMov(l, d, recargar) : vacio("grafico", "Nada por acá", "Lo que anotes aparece en esta lista."),
+    el("p", { className: "tenue neg-pie", textContent: "Lo fiado cuenta como venta, pero recién suma en «Plata que se movió» cuando te pagan. Estas cuentas son tuyas: no reemplazan la factura ni al contador." })];
+  },
+  personas(d, recargar) {
+    const M = d.config.moneda;
+    const ver = (c) => intentar(async () => {
+      const { movimientos } = await api(`/api/negocio/persona/${c.id}`), caja = el("dialog", { className: "cuadro ancho" }), cerrar = () => { caja.close(); caja.remove(); }, luego = () => { cerrar(); recargar(); };
+      caja.append(marcoNeg(el("h2", { textContent: c.nombre }), el("p", { className: "tenue", textContent: [c.telefono, c.nota].filter(Boolean).join(" · ") }), movimientos.length ? listaMov(movimientos, d, luego) : el("p", { className: "tenue", textContent: "Todavía no hay cuentas con esta persona." }), el("div", { className: "fila final" }, boton("Cambiar datos", () => { cerrar(); formPersona(c, recargar); }, { ico: "lapiz" }), boton("Cerrar", cerrar, { clase: "btn primario" }))));
+      caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); }); document.body.append(caja); caja.showModal();
+    });
+    const fila = (c) => {
+      const mas = botonIcono("puntos", `Opciones de ${c.nombre}`, () => menu(mas, [{ ico: "ojo", texto: "Ver sus cuentas", hacer: () => ver(c) }, { ico: "lapiz", texto: "Cambiar datos", hacer: () => formPersona(c, recargar) }, c.le_debo > 0 && { ico: "tilde", texto: "Le pagué", hacer: () => formMovimiento(d, "pago", { contacto: c.nombre, monto: c.le_debo }, recargar) },
+        { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg(`¿Borro a ${c.nombre}?`, "Sus ventas quedan en la caja, sin el nombre.", "borrar-contacto", c.id, recargar) }]));
+      const debe = c.me_debe > 0;
+      return el("li", {}, el("button", { type: "button", className: "neg-persona", onclick: () => ver(c) }, el("b", { textContent: c.nombre }), el("small", { className: "tenue", textContent: [c.telefono, c.ultima ? `Última vez: ${diaNeg(c.ultima, d.hoy).toLowerCase()}` : ""].filter(Boolean).join(" · ") || "Sin cuentas" })),
+        el("strong", { className: debe || c.le_debo > 0 ? "" : "tenue", textContent: debe ? `Te debe ${plataNeg(c.me_debe, M)}` : c.le_debo > 0 ? `Le debés ${plataNeg(c.le_debo, M)}` : c.me_debe < 0 ? `${plataNeg(-c.me_debe, M)} a favor` : "Al día" }),
+        debe ? boton("Me pagó", () => formMovimiento(d, "cobro", { contacto: c.nombre, monto: c.me_debe }, recargar), { clase: "btn chico" }) : null, debe ? boton("Recordarle", () => recordarle(c, d), { clase: "btn chico" }) : null, mas);
+    };
+    const l = [...d.contactos].sort((a, b) => (b.me_debe > 0 ? b.me_debe : 0) - (a.me_debe > 0 ? a.me_debe : 0));
+    return [el("div", { className: "fila" }, boton("Agregar", () => formPersona({}, recargar), { ico: "mas", clase: "btn primario" }), el("span", { className: "espacio" }), d.me_deben ? el("strong", { textContent: `Te deben ${plataNeg(d.me_deben, M)}` }) : null, d.debo ? el("span", { className: "tenue", textContent: `Debés ${plataNeg(d.debo, M)}` }) : null),
+      l.length ? el("ul", { className: "lista neg-lista" }, l.map(fila)) : vacio("persona", "Todavía no hay nadie", "Se agregan solos cuando anotás «le vendí a Ana 2 tortas por 900, fiado».")];
+  },
+  productos(d, recargar) {
+    const M = d.config.moneda;
+    return [el("div", { className: "fila" }, boton("Agregar", () => formProducto({}, recargar), { ico: "mas", clase: "btn primario" }), d.productos.length ? boton("Hacer la lista de precios", () => alChat(CREAR[2][1][1][2]), { ico: "chispa" }) : null),
+      d.productos.length ? el("ul", { className: "lista neg-lista" }, d.productos.map((p) => {
+        const falta = p.stock != null && p.stock <= (p.minimo || 0), mas = botonIcono("puntos", `Opciones de ${p.nombre}`, () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: () => formProducto(p, recargar) }, { ico: "chispa", texto: "Hacerle un post", hacer: () => alChat(`Escribime un post para vender «${p.nombre}», corto y con gracia. Decime también qué foto sacar.`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg(`¿Borro «${p.nombre}»?`, "Las ventas que ya anotaste quedan.", "borrar-producto", p.id, recargar) }]));
+        return el("li", {}, el("button", { type: "button", className: "neg-persona", onclick: () => formProducto(p, recargar) }, el("b", { textContent: p.nombre }), el("small", { className: falta ? "mal" : "tenue", textContent: p.stock == null ? "Sin llevar la cantidad" : `Quedan ${cuantoNeg(p.stock)}${falta ? ": hay que reponer" : ""}` })), el("strong", { textContent: p.precio ? plataNeg(p.precio, M) : "Sin precio" }), mas);
+      })) : vacio("capas", "Cargá lo que vendés", "Con el precio puesto alcanza con decir «vendí 3 tortas», y Timai saca la cuenta.")];
+  },
+  notas(d, recargar) {
+    const campo = el("textarea", { rows: 2, placeholder: "Un pedido, una idea, algo para comprar…", "aria-label": "Anotación nueva" });
+    const guardar = () => campo.value.trim() ? intentar(async () => { await post("/api/negocio/nota", { texto: campo.value }); campo.value = ""; recargar(); }) : campo.focus();
+    campo.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guardar(); } };
+    return [el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar. Cuando esté hecho, lo tildás.")];
+  },
+  crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
+};
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "presupuesto" ? presupuesto(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Elegí algo y queda escrito en el chat, para que lo cambies antes de mandarlo."] };
+
+Vistas.negocio = {
+  montar(raiz, [hoja]) {
+    if (!Object.hasOwn(HOJAS_NEG, hoja || "")) hoja = "inicio";
+    const estado = {}, titulo = el("div"), cuerpo = el("div", { className: "neg-cuerpo" });
+    let vivo = true, turno = 0, luego = null;
+    const recargar = async () => {
+      const n = ++turno, d = await intentar(() => api(`/api/negocio?mes=${estado.mes || ""}`));
+      if (!vivo || n !== turno || !d) return;
+      const [t, b] = TITULOS_NEG[hoja] || [d.config.nombre || "Mi negocio", d.config.rubro || "Tus cuentas y tus ideas, en un solo lugar."];
+      const borrador = $("textarea", cuerpo)?.value;   // si llega un cambio de otro lado, no se pierde lo que estaba escribiendo
+      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" ? [boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
+      cuerpo.replaceChildren(...HOJAS_NEG[hoja](d, recargar, estado).filter(Boolean));
+      if (borrador && $("textarea", cuerpo)) $("textarea", cuerpo).value = borrador;
+    };
+    raiz.append(titulo, hoja === "inicio" || hoja === "caja" ? cuadroAnotar(recargar) : "", cuerpo);
+    recargar();
+    return { alEvento(tipo) { if (tipo === "negocio") { clearTimeout(luego); luego = setTimeout(recargar, 120); } }, salir() { vivo = false; clearTimeout(luego); } };
+  },
+};

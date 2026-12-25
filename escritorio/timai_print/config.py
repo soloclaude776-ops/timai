@@ -77,6 +77,12 @@ POR_DEFECTO = {
         "sobre_vos": "",     # lo que el usuario cuenta de él y cómo quiere que le contesten
         "memoria": True,     # si Timai puede recordar cosas entre charlas
     },
+    "negocio": {
+        "modo": "personal",  # "empresa": el menú simple para llevar un negocio (ver negocio.py)
+        "nombre": "",
+        "rubro": "",
+        "moneda": "$",
+    },
     "navegador": {
         "activado": False,   # la primera vez se pregunta (regla 11.11.3 de la Store)
         "enlaces": False,    # abrir ahí los enlaces de las charlas

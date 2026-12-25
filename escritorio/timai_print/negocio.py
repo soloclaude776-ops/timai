@@ -1,0 +1,614 @@
+"""Modo Empresa: ventas, gastos, deudas, clientes, productos y anotaciones de un negocio chico.
+
+Todo queda en timai.db, en esta PC. La plata se guarda en centésimos (enteros), para que las cuentas den justas.
+
+- entender(texto, negocio): reconoce «vendí 3 tortas a 450» y devuelve {"que": …} o None. No usa IA.
+- Negocio: guarda, suma y contesta.
+
+Cuatro tipos de movimiento: venta, gasto, cobro (me pagan una deuda) y pago (pago una deuda mía). Lo fiado es una venta o un
+gasto con fiado=1: no movió plata todavía, y suma al saldo de esa persona hasta que haya un cobro o un pago.
+"""
+
+import csv
+import io
+import re
+import time
+import unicodedata
+from datetime import date, timedelta
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
+  nota TEXT DEFAULT '', creado REAL);
+CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
+  stock REAL, minimo REAL, creado REAL);
+CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, monto INTEGER NOT NULL,
+  que TEXT DEFAULT '', cantidad REAL, unidades REAL DEFAULT 0, contacto_id INTEGER, producto_id INTEGER, fiado INTEGER DEFAULT 0,
+  fecha TEXT NOT NULL, creado REAL);
+CREATE INDEX IF NOT EXISTS i_neg_mov ON neg_movimientos(fecha);
+CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL);
+"""
+TIPOS = ("venta", "gasto", "cobro", "pago")
+MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
+TOPE = 10 ** 13   # centésimos: cien mil millones
+
+
+class ErrorNegocio(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- textos y números
+def llano(texto):
+    """Minúsculas y sin tildes, letra por letra: cada posición es la misma que en el original."""
+    return "".join((unicodedata.normalize("NFD", c)[0].lower() or c)[0] for c in texto)
+
+
+def plata(centesimos, moneda="$"):
+    n = abs(int(centesimos))
+    entero = f"{n // 100:,}".replace(",", ".")
+    return f"{'-' if centesimos < 0 else ''}{moneda}{'' if moneda == '$' else ' '}{entero}{f',{n % 100:02d}' if n % 100 else ''}"
+
+
+def numero(texto):
+    """«1.500» y «1,500» son mil quinientos; «12,5» y «12.5», doce y medio."""
+    t = str(texto).strip()
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", t):
+        return float(re.sub(r"[.,]", "", t))
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d{1,2}", t):
+        return float(t.replace(".", "").replace(",", "."))
+    if re.fullmatch(r"\d+(?:[.,]\d{1,3})?", t):
+        return float(t.replace(",", "."))
+    raise ErrorNegocio(f"No entiendo el número «{t[:20]}».")
+
+
+def corto(n):
+    """3.0 → 3, 2.5 → 2,5"""
+    return "" if n is None else f"{n:g}".replace(".", ",") if n < 1e6 else str(int(n))
+
+
+def a_centesimos(valor):
+    """Lo que manda la ventana: un número, o el texto que escribió la persona."""
+    try:
+        n = float(valor) if isinstance(valor, (int, float)) and not isinstance(valor, bool) else numero(re.sub(r"[^\d.,]", "", str(valor or "")))
+        c = round(n * 100)
+    except (ErrorNegocio, ValueError, OverflowError):
+        raise ErrorNegocio("Poné el monto en números, por ejemplo 1.350.")
+    if not 0 < c <= TOPE:
+        raise ErrorNegocio("El monto tiene que ser mayor que cero.")
+    return c
+
+
+def una_fecha(texto):
+    try:
+        return date.fromisoformat(str(texto)).isoformat() if texto else date.today().isoformat()
+    except ValueError:
+        raise ErrorNegocio("Esa fecha no existe.")
+
+
+# ---------------------------------------------------------------- entender
+_N = r"(?:\$u?\s*)?(?P<{0}>\d{{1,3}}(?:[.,]\d{{3}})+(?:,\d{{1,2}})?|\d+(?:[.,]\d{{1,2}})?)(?![\d]|[.,]\d)(?:\s*(?P<{0}m>mil|lucas?|k)\b)?(?:\s*(?:pesos?|mangos)\b)?"
+CANT = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
+_CANT = re.compile(rf"(?P<n>\d+(?:[.,]\d{{1,3}})?|{'|'.join(CANT)})\s+(?P<que>\S.*)")
+_FIADO = re.compile(r"[,;]?\s*\b(?:(?:de |al )?fiad[oa]s?|a cuenta corriente|a cuenta|sin pagar|y (?:me |lo |la |los |las |me lo |me la |me los |me las )?(?:queda |quedo )?deb(?:e|iendo)|(?:y )?(?:todavia )?no me pago|(?:y )?(?:me )?lo[s]? paga(?: despues| luego)?)\b")
+_CUANDO = re.compile(r"(?:^|[,\s]+)(hoy|ayer|anteayer|antes de ayer)(?=$|[\s,])")
+_PRECIO = re.compile(rf"(?:^|\s)(?:(?P<prep>a|por|en|x|son|total)\s+)?{_N.format('v')}(?:\s*(?P<modo>cada un[oa]|c/u|la unidad|el kilo|la docena|en total|total|(?:por )?tod[oa]s?))?(?=$|[\s,])")
+_TIEMPO = re.compile(r"\s*(?:horas?|minutos?|dias?|semanas?|mes(?:es)?|anos?|veces|vez|kilometros|km|puntos|por ciento|%)\b")
+_DOLAR = re.compile(r"\b(?:dolares?|usd|euros?|reales)\b|u\$s|us\$|€")
+_PERIODO = r"(?P<per>hoy|ayer|(?:en )?(?:esta|la) semana|(?:en )?(?:este|el) mes|(?:en )?el mes pasado|(?:en )?(?:este|el) ano)"
+
+
+def _valor(m, g="v"):
+    return numero(m[g]) * (1000 if m[f"{g}m"] else 1)
+
+
+def _limpiar(t):
+    return re.sub(r"\s+", " ", t).strip(" ,.;:-")
+
+
+def _nombre(t):
+    t = _limpiar(re.sub(r"^(?:a |de |al |del )?(?:la |el |lo de )?", "", t, count=1, flags=re.I) if re.match(r"(?i)(?:a|de|al|del)\s", t) else t)
+    return " ".join(p[:1].upper() + p[1:] for p in t.split())[:60]
+
+
+def entender(texto, negocio, hoy=None):
+    """Devuelve lo que hay que hacer, o None si no es una cuenta clara. `falta` avisa que hay que preguntar algo."""
+    o = re.sub(r"\s+", " ", texto or "").strip()
+    pregunta = "?" in o or "¿" in o
+    o = o.strip(" ¿?¡!.")
+    o = re.sub(r"(?i)^(?:timai\s*,?\s*)?(?:anot(?:á|a|ame|alo|ar|á que|a que|ame que)\s*:?\s+)(?=(?:que\s+)?(?:hoy|ayer|le |les |vend|gast|compr|pagu|cobr|\S+ me (?:debe|pag)|me pag|(?:le )?debo|venta|gasto))(?:que\s+)?", "", o)
+    if not o or len(o) > 200:
+        return None
+    p = llano(o)
+    r = _consulta(p, o, negocio)
+    if r:
+        return r
+    if pregunta:
+        return None
+    hoy = hoy or date.today()
+    fecha = hoy
+    m = _CUANDO.search(p)
+    if m and (m.start() == 0 or m.end() == len(p) or p[:m.start()].split()[-1:] != ["de"]):
+        fecha = hoy - timedelta(days={"hoy": 0, "ayer": 1}.get(m[1], 2))
+        o, p = _sacar(o, p, m)
+    r = _producto(p, o, negocio) or _deuda(p, o, negocio) or _movimiento(p, o, negocio)
+    if r and _DOLAR.search(p) and negocio.moneda == "$":
+        return {"que": "falta", "texto": "Llevo todo en una sola moneda. Pasalo a pesos y lo anoto."}
+    if r:
+        r.setdefault("fecha", fecha.isoformat())
+    return r
+
+
+def _sacar(o, p, m):
+    """Saca del texto lo que ya se entendió, en el original y en el llano a la vez."""
+    o = o[:m.start()] + " " + o[m.end():]
+    o = re.sub(r"\s+", " ", o).strip(" ,;")
+    return o, llano(o)
+
+
+def _consulta(p, o, neg):
+    if re.fullmatch(rf"(?:decime )?cuanto (?:(?:llevo |he )?vendi(?:do|mos)?|gaste|gastamos|gane|ganamos|facture|facturamos|entro|me queda)(?: {_PERIODO})?", p):
+        m = re.search(_PERIODO + "$", p)
+        per = m["per"] if m else ""
+        return {"que": "resumen", "periodo": next((k for k, x in (("ayer", "ayer"), ("semana", "semana"), ("pasado", "pasado"), ("ano", "ano"), ("hoy", "hoy")) if x in per), "mes")}
+    if re.fullmatch(r"(?:quien(?:es)?|cuanto) (?:me|nos) (?:debe|deben)", p):
+        return {"que": "deben"}
+    if re.fullmatch(r"(?:cuanto debo|a quien(?:es)? (?:le |les )?debo)", p):
+        return {"que": "debo"}
+    if m := re.fullmatch(r"cuanto (?:me|nos) debe (.+)", p):
+        c = neg.contacto(o[m.start(1):m.end(1)])
+        return {"que": "saldo", "contacto": c["id"]} if c else None
+    if m := re.fullmatch(r"cuant[oa]s? (.+?) (?:me |nos )?(?:queda|quedan|hay|tengo)(?: en stock)?", p):
+        prod, _ = neg.producto(m[1])
+        return {"que": "stock", "producto": prod["id"]} if prod else None
+    if re.fullmatch(r"(?:que (?:me |nos )?falta(?: reponer| comprar)?|que tengo que reponer)", p) and neg.productos():
+        return {"que": "reponer"}
+    if re.fullmatch(r"(?:borra|borrar|deshace|deshacer|saca) (?:el ultimo movimiento|la ultima (?:venta|compra|cuenta)|el ultimo (?:gasto|cobro|pago))", p):
+        return {"que": "deshacer", "tipo": next((t for t in TIPOS if t in p), "gasto" if "compra" in p else "")}
+    return None
+
+
+def _producto(p, o, neg):
+    """«Me quedan 5 tortas», «la torta sale 450»: solo con productos que ya están en la lista."""
+    if m := re.fullmatch(r"(?:me |nos )?(?P<v>quedan?|hay|tengo|entraron|llegaron|hice|hicimos) (?P<n>\d+(?:[.,]\d{1,3})?|" + "|".join(CANT) + r") (?P<que>.+?)(?: en stock| mas)?", p):
+        prod, por = neg.producto(m["que"])
+        if prod and (prod["stock"] is not None or m["v"] in ("queda", "quedan")):
+            n = (CANT.get(m["n"]) or numero(m["n"])) * por
+            return {"que": "poner_stock", "producto": prod["id"], "stock": n, "sumar": m["v"] in ("entraron", "llegaron", "hice", "hicimos")}
+    if m := re.fullmatch(rf"(?:el |la |los |las )?(?P<que>.+?) (?:ahora )?(?:sale|salen|vale|valen|cuesta|cuestan) {_N.format('v')}", p):
+        prod, por = neg.producto(m["que"])
+        if prod and por == 1:
+            return {"que": "poner_precio", "producto": prod["id"], "precio": round(_valor(m) * 100)}
+    return None
+
+
+def _que_deuda(o, m):
+    return _limpiar(o[m.start("que"):m.end("que")])[:120] if m["que"] else ""
+
+
+def _deuda(p, o, neg):
+    fin = r"(?:\s+(?:de|por)\s+(?P<que>.+))?"
+    quien = r"(?P<c>[^\d$,]{2,40}?)"
+    base = None
+    if m := re.fullmatch(rf"{quien} (?:me|nos) debe {_N.format('v')}{fin}", p):
+        base = {"tipo": "venta", "fiado": 1}
+    elif m := re.fullmatch(rf"(?:le )?(?:debo|debemos) {_N.format('v')} (?:a|al) (?P<c>[^\d$,]+?)(?:\s+(?:de|por)\s+(?P<que>.+))?", p) or re.fullmatch(rf"(?:le )?(?:debo|debemos) (?:a|al) {quien} {_N.format('v')}{fin}", p):
+        base = {"tipo": "gasto", "fiado": 1}
+    elif (m := re.fullmatch(rf"{quien} (?:me|nos) (?:pago|dio|transfirio|deposito|devolvio|giro) {_N.format('v')}{fin}", p)
+          or re.fullmatch(rf"(?:me|nos) (?:pago|transfirio|deposito|devolvio|giro) {quien} {_N.format('v')}{fin}", p)
+          or re.fullmatch(rf"(?:me|nos) (?:pago|transfirio|deposito|devolvio|giro) {_N.format('v')} (?P<c>[^\d$,]+?)(?P<que>)", p)):
+        base = {"tipo": "cobro"}
+    elif m := re.fullmatch(rf"(?:le )?cobr(?:e|amos)(?:le)? {_N.format('v')} (?:a|al|de) (?P<c>[^\d$,]+?)(?P<que>)", p) or re.fullmatch(rf"(?:le )?cobr(?:e|amos) (?:a|al) {quien} {_N.format('v')}{fin}", p):
+        if neg.contacto(o[m.start("c"):m.end("c")]) or o[m.start("c")].isupper() or p.startswith("le "):
+            base = {"tipo": "cobro"}
+    elif m := re.fullmatch(rf"(?P<le>le )?pag(?:ue|amos) {_N.format('v')} (?:a|al) (?P<c>[^\d$,]+?)(?:\s+(?:de|por)\s+(?P<que>.+))?", p) or re.fullmatch(rf"(?P<le>le )?pag(?:ue|amos) (?:a|al) {quien} {_N.format('v')}{fin}", p):
+        base = {"tipo": "pago"}
+    if not base or _TIEMPO.match(p[m.end("v"):]):
+        return None
+    c = _nombre(o[m.start("c"):m.end("c")])
+    if llano(c) in ("", "el", "ella", "alguien", "nadie", "la vida", "eso", "no", "que", "todo") or re.match(r"(?:que|cuando|si|como|no|ya no) ", llano(c)):
+        return None
+    return {"que": "movimiento", **base, "monto": round(_valor(m) * 100), "contacto": c, "detalle": _que_deuda(o, m)}
+
+
+_VERBO = re.compile(r"(?P<le>les? )?(?:(?P<venta>vendi(?:mos)?|venta(?: de)?)|(?P<gasto>gast(?:e|amos)(?: en)?|compr(?:e|amos)|pag(?:ue|amos)|gasto(?: de)?))\s+(?=\S)")
+
+
+def _movimiento(p, o, neg):
+    m = _VERBO.match(p)
+    if not m:
+        if m := re.fullmatch(rf"cobr(?:e|amos) {_N.format('v')}(?: (?:de|por) (?P<que>.+))?", p):
+            return {"que": "movimiento", "tipo": "venta", "monto": round(_valor(m) * 100), "detalle": _que_deuda(o, m)}
+        return None
+    tipo, le, verbo = "venta" if m["venta"] else "gasto", bool(m["le"]), p[:m.end()]
+    o, p = o[m.end():], p[m.end():]
+    fiado = 0
+    if f := _FIADO.search(p):
+        fiado = 1
+        o, p = _sacar(o, p, f)
+    # El monto: el último número con «a», «por», «en»…; si no hay, uno que esté solo.
+    todos = list(_PRECIO.finditer(p))
+    con = [x for x in todos if x["prep"] and not _TIEMPO.match(p[x.end("v"):])]
+    if con:
+        pr = con[-1]
+    else:
+        sueltos = [x for x in todos if (x.start() == 0 and (re.match(r"\s*(?:$|,|de\b|en\b|por\b|a\b)", p[x.end():]) or p[x.start():x.end()].lstrip().startswith("$") or x["vm"])) or (x.end() == len(p) and len(todos) == 1 and x.start() > 0)]
+        sueltos = [x for x in sueltos if not _TIEMPO.match(p[x.end("v"):])]
+        pr = sueltos[-1] if sueltos else None
+    valor, por_unidad = None, False
+    if pr and pr["prep"] == "en" and "$" not in pr[0] and re.fullmatch(r"(?:19|20)\d\d", pr["v"]):   # «gasté mucho en 2025» es un año
+        pr = None
+    if pr:
+        valor, modo = _valor(pr), pr["modo"] or ""
+        por_unidad = (pr["prep"] in ("a", "x") or bool(re.match(r"cada|c/u|la unidad|el kilo|la docena", modo))) and not re.search(r"tot|tod", modo)
+        o, p = _sacar(o, p, pr)
+    # A quién: «le vendí a María 2 tortas», «vendí 2 tortas a María»
+    contacto = ""
+    antes = re.match(r"(?:a|al)\s+(?P<c>[^\d$,]+?)(?=\s+(?:\d|" + "|".join(CANT) + r")\b|\s*,|$)", p)
+    al_final = re.search(r"\s(?:a|al)\s+(?P<c>[^\d$,]{2,40})$", p)
+    for x in (antes, al_final):
+        if x and (le or neg.contacto(o[x.start("c"):x.end("c")]) or o[x.start("c")].isupper()):
+            contacto = _nombre(o[x.start("c"):x.end("c")])
+            o, p = _sacar(o, p, x)
+            break
+    o = _limpiar(re.sub(r"(?i)^(?:de|en|por)\s+(?=\S)", "", o))
+    p = llano(o)
+    n, q = 1.0, o
+    if c := _CANT.fullmatch(p):
+        n, q = float(CANT.get(c["n"]) or numero(c["n"])), o[c.start("que"):c.end("que")]
+    prod, docena = neg.producto(q) if q else (None, 1)
+    if valor is None:
+        if tipo == "venta" and prod and prod["precio"]:
+            valor, por_unidad = prod["precio"] * docena / 100, True
+        elif q and (_CANT.fullmatch(p) or prod) and len(q) < 60 and not _TIEMPO.match(p[len(p) - len(q):]) and not re.search(r"\b(?:que|porque|pero|cuando|ayudame|como)\b", p):
+            return {"que": "falta", "texto": f"¿Por cuánta plata? Decime, por ejemplo: «{verbo.strip()} {o} por 900».".replace("vendi ", "vendí ").replace("gaste ", "gasté ").replace("compre ", "compré ").replace("pague ", "pagué ")}
+        else:
+            return None
+    if len(q) > 120 or valor <= 0:
+        return None
+    return {"que": "movimiento", "tipo": tipo, "monto": round(valor * 100 * (n if por_unidad else 1)), "detalle": q, "cantidad": n if _CANT.fullmatch(p) else None,
+            "unitario": round(valor * 100) if por_unidad and n != 1 else 0, "contacto": contacto, "fiado": fiado,
+            "producto": prod["id"] if prod and tipo == "venta" else None, "unidades": n * docena if prod and tipo == "venta" and _CANT.fullmatch(p) else 0}
+
+
+# ---------------------------------------------------------------- guardar y contestar
+class Negocio:
+    def __init__(self, almacen, config, eventos=None):
+        self.a, self.config, self.eventos = almacen, config, eventos
+        with almacen._lock:
+            almacen._db.executescript(ESQUEMA)
+
+    @property
+    def activo(self):
+        return self.config.get("negocio").get("modo") == "empresa"
+
+    @property
+    def moneda(self):
+        m = self.config.get("negocio").get("moneda")
+        return m if m in MONEDAS else "$"
+
+    def plata(self, c):
+        return plata(c, self.moneda)
+
+    def _cambio(self):
+        if self.eventos:
+            self.eventos.publicar("negocio", {})
+
+    # ---- personas
+    def contactos(self):
+        return self.a._leer("""SELECT c.*,
+            COALESCE((SELECT SUM(CASE WHEN tipo='venta' AND fiado=1 THEN monto WHEN tipo='cobro' THEN -monto ELSE 0 END) FROM neg_movimientos WHERE contacto_id=c.id),0) AS me_debe,
+            COALESCE((SELECT SUM(CASE WHEN tipo='gasto' AND fiado=1 THEN monto WHEN tipo='pago' THEN -monto ELSE 0 END) FROM neg_movimientos WHERE contacto_id=c.id),0) AS le_debo,
+            (SELECT MAX(fecha) FROM neg_movimientos WHERE contacto_id=c.id) AS ultima
+            FROM neg_contactos c ORDER BY limpio(c.nombre)""")
+
+    def contacto(self, nombre):
+        """El que se llama así. «María» encuentra a «María Pérez» solo si no hay otra María."""
+        b, todos = llano(_nombre(nombre)), self.contactos()
+        if not b:
+            return None
+        if iguales := [c for c in todos if llano(c["nombre"]) == b]:
+            return iguales[0]
+        parecidos = [c for c in todos if llano(c["nombre"]).startswith(b + " ")]
+        return parecidos[0] if len(parecidos) == 1 else None
+
+    def _persona(self, nombre):
+        c = self.contacto(nombre)
+        return c["id"] if c else self.a._hacer("INSERT INTO neg_contactos(nombre, creado) VALUES(?,?)", _nombre(nombre), time.time())
+
+    def guardar_contacto(self, id=None, nombre="", telefono="", nota=""):
+        nombre = _limpiar(str(nombre))[:60]
+        if not nombre:
+            raise ErrorNegocio("Falta el nombre.")
+        if any(llano(c["nombre"]) == llano(nombre) and c["id"] != id for c in self.contactos()):
+            raise ErrorNegocio(f"Ya tenés a «{nombre}» en la lista.")
+        tel, nota = re.sub(r"[^\d+ ()-]", "", str(telefono))[:30], str(nota).strip()[:500]
+        if id:
+            self.a._hacer("UPDATE neg_contactos SET nombre=?, telefono=?, nota=? WHERE id=?", nombre, tel, nota, int(id))
+        else:
+            self.a._hacer("INSERT INTO neg_contactos(nombre, telefono, nota, creado) VALUES(?,?,?,?)", nombre, tel, nota, time.time())
+        self._cambio()
+
+    def borrar_contacto(self, id):
+        c = next((c for c in self.contactos() if c["id"] == int(id)), None)
+        if c and (c["me_debe"] or c["le_debo"]):
+            raise ErrorNegocio(f"Con {c['nombre']} hay una cuenta sin cerrar. Primero anotá el pago.")
+        self.a._hacer("UPDATE neg_movimientos SET contacto_id=NULL WHERE contacto_id=?", int(id))
+        self.a._hacer("DELETE FROM neg_contactos WHERE id=?", int(id))
+        self._cambio()
+
+    # ---- productos
+    def productos(self):
+        return self.a._leer("SELECT * FROM neg_productos ORDER BY limpio(nombre)")
+
+    @staticmethod
+    def _raiz(t):
+        """«Tortas» y «torta» son lo mismo."""
+        return " ".join(re.sub(r"(?<=[aeiou])s$|(?<=[lrnd])es$", "", w) for w in llano(t).split() if w not in ("de", "la", "el", "los", "las", "del"))
+
+    def producto(self, texto):
+        """(producto, cuántas unidades vale cada una). «Docenas de empanadas» son 12 empanadas."""
+        t, por = llano(_limpiar(texto)), 1
+        if m := re.match(r"(media )?docenas? de ", t):
+            t, por = t[m.end():], 6 if m[1] else 12
+        r = self._raiz(t)
+        return (next((p for p in self.productos() if r and self._raiz(p["nombre"]) == r), None), por)
+
+    def guardar_producto(self, id=None, nombre="", precio=0, stock=None, minimo=None):
+        nombre = _limpiar(str(nombre))[:80]
+        if not nombre:
+            raise ErrorNegocio("Falta el nombre del producto.")
+        if any(self._raiz(p["nombre"]) == self._raiz(nombre) and p["id"] != id for p in self.productos()):
+            raise ErrorNegocio(f"Ya tenés «{nombre}» en la lista.")
+
+        def cuantos(v):
+            return None if v is None or str(v).strip() == "" else numero(v)
+        fila = (nombre, a_centesimos(precio) if str(precio or "").strip() not in ("", "0") else 0, cuantos(stock), cuantos(minimo))
+        if id:
+            self.a._hacer("UPDATE neg_productos SET nombre=?, precio=?, stock=?, minimo=? WHERE id=?", *fila, int(id))
+        else:
+            self.a._hacer("INSERT INTO neg_productos(nombre, precio, stock, minimo, creado) VALUES(?,?,?,?,?)", *fila, time.time())
+        self._cambio()
+
+    def borrar_producto(self, id):
+        self.a._hacer("UPDATE neg_movimientos SET producto_id=NULL, unidades=0 WHERE producto_id=?", int(id))
+        self.a._hacer("DELETE FROM neg_productos WHERE id=?", int(id))
+        self._cambio()
+
+    def _mover_stock(self, producto, unidades):
+        if producto and unidades:
+            self.a._hacer("UPDATE neg_productos SET stock=ROUND(stock+?,3) WHERE id=? AND stock IS NOT NULL", unidades, producto)
+
+    # ---- movimientos
+    def movimientos(self, desde="", hasta="9999", contacto=None, limite=2000):
+        return self.a._leer("""SELECT m.*, c.nombre AS contacto FROM neg_movimientos m LEFT JOIN neg_contactos c ON c.id=m.contacto_id
+            WHERE m.fecha>=? AND m.fecha<=? AND (? IS NULL OR m.contacto_id=?) ORDER BY m.fecha DESC, m.id DESC LIMIT ?""", desde, hasta, contacto, contacto, limite)
+
+    def anotar(self, tipo, monto, detalle="", cantidad=None, contacto="", fiado=0, fecha="", producto=None, unidades=0):
+        """Guarda un movimiento con el monto en centésimos. Devuelve su id."""
+        if tipo not in TIPOS:
+            raise ErrorNegocio("No sé qué clase de cuenta es.")
+        if not 0 < int(monto) <= TOPE:
+            raise ErrorNegocio("El monto tiene que ser mayor que cero.")
+        contacto, fiado = str(contacto or "").strip(), int(bool(fiado) and tipo in ("venta", "gasto"))
+        if (fiado or tipo in ("cobro", "pago")) and not contacto:
+            raise ErrorNegocio("¿De quién es la cuenta? Falta el nombre.")
+        fecha = una_fecha(fecha)
+        with self.a._lock:
+            quien = self._persona(contacto) if contacto else None
+            mid = self.a._hacer("INSERT INTO neg_movimientos(tipo, monto, que, cantidad, unidades, contacto_id, producto_id, fiado, fecha, creado) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                tipo, int(monto), str(detalle or "").strip()[:120], cantidad, unidades or 0, quien, producto, fiado, fecha, time.time())
+            self._mover_stock(producto, -(unidades or 0))
+        self._cambio()
+        return mid
+
+    def anotar_ficha(self, tipo="", monto="", detalle="", contacto="", fiado=0, fecha=""):
+        """Lo que se carga en el formulario. «3 tortas» en el detalle también descuenta de lo que queda."""
+        detalle, n, prod, por = _limpiar(str(detalle or "")), None, None, 1
+        if c := _CANT.fullmatch(llano(detalle)):
+            n, detalle = float(CANT.get(c["n"]) or numero(c["n"])), detalle[c.start("que"):]
+        if tipo == "venta" and detalle:
+            prod, por = self.producto(detalle)
+        return self.anotar(tipo, a_centesimos(monto), detalle, n, contacto, fiado, fecha, prod["id"] if prod else None, (n or 1) * por if prod else 0)
+
+    def borrar(self, id):
+        m = self.a._uno("SELECT * FROM neg_movimientos WHERE id=?", int(id))
+        if not m:
+            raise ErrorNegocio("Eso ya no está.")
+        with self.a._lock:
+            self.a._hacer("DELETE FROM neg_movimientos WHERE id=?", m["id"])
+            self._mover_stock(m["producto_id"], m["unidades"])
+        self._cambio()
+        return m
+
+    def cambiar(self, id, monto, detalle="", fecha="", contacto="", fiado=0):
+        m = self.a._uno("SELECT * FROM neg_movimientos WHERE id=?", int(id))
+        if not m:
+            raise ErrorNegocio("Eso ya no está.")
+        contacto, fiado = str(contacto or "").strip(), int(bool(fiado) and m["tipo"] in ("venta", "gasto"))
+        if (fiado or m["tipo"] in ("cobro", "pago")) and not contacto:
+            raise ErrorNegocio("¿De quién es la cuenta? Falta el nombre.")
+        self.a._hacer("UPDATE neg_movimientos SET monto=?, que=?, fecha=?, contacto_id=?, fiado=? WHERE id=?", a_centesimos(monto), str(detalle or "").strip()[:120],
+                      una_fecha(fecha or m["fecha"]), self._persona(contacto) if contacto else None, fiado, m["id"])
+        self._cambio()
+
+    # ---- notas
+    def notas(self):
+        return self.a._leer("SELECT * FROM neg_notas ORDER BY hecha, id DESC LIMIT 500")
+
+    def guardar_nota(self, texto="", id=None, hecha=None):
+        texto = str(texto or "").strip()[:2000]
+        if id and hecha is not None:
+            self.a._hacer("UPDATE neg_notas SET hecha=? WHERE id=?", int(bool(hecha)), int(id))
+        elif not texto:
+            raise ErrorNegocio("La anotación está vacía.")
+        elif id:
+            self.a._hacer("UPDATE neg_notas SET texto=? WHERE id=?", texto, int(id))
+        else:
+            id = self.a._hacer("INSERT INTO neg_notas(texto, creado) VALUES(?,?)", texto, time.time())
+        self._cambio()
+        return id
+
+    def borrar_nota(self, id):
+        self.a._hacer("DELETE FROM neg_notas WHERE id=?", int(id))
+        self._cambio()
+
+    # ---- cuentas
+    def totales(self, desde, hasta):
+        f = self.a._uno("""SELECT COALESCE(SUM(CASE WHEN tipo='venta' THEN monto END),0) AS ventas, COALESCE(SUM(CASE WHEN tipo='gasto' THEN monto END),0) AS gastos,
+            COALESCE(SUM(CASE WHEN (tipo='venta' AND fiado=0) OR tipo='cobro' THEN monto END),0) AS entro,
+            COALESCE(SUM(CASE WHEN (tipo='gasto' AND fiado=0) OR tipo='pago' THEN monto END),0) AS salio, COUNT(*) AS cuantos
+            FROM neg_movimientos WHERE fecha>=? AND fecha<=?""", desde, hasta)
+        return {**f, "queda": f["ventas"] - f["gastos"]}
+
+    @staticmethod
+    def periodo(cual, hoy=None):
+        h = hoy or date.today()
+        primero = h.replace(day=1)
+        if cual == "hoy":
+            return h, h, "Hoy"
+        if cual == "ayer":
+            return h - timedelta(days=1), h - timedelta(days=1), "Ayer"
+        if cual == "semana":
+            return h - timedelta(days=h.weekday()), h, "Esta semana"
+        if cual == "pasado":
+            fin = primero - timedelta(days=1)
+            return fin.replace(day=1), fin, "El mes pasado"
+        if cual == "ano":
+            return h.replace(month=1, day=1), h, "Este año"
+        return primero, h, "Este mes"
+
+    def foto(self, mes=""):
+        """Todo lo que muestra la ventana, de una vez."""
+        hoy = date.today()
+        mes = mes if re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", mes or "") else hoy.isoformat()[:7]
+        cs = self.contactos()
+        dias = {f["fecha"]: f["v"] for f in self.a._leer("SELECT fecha, SUM(monto) AS v FROM neg_movimientos WHERE tipo='venta' AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
+        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "hoy": hoy.isoformat(), "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
+                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "notas": self.notas(),
+                "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x FROM neg_movimientos LIMIT 1")),
+                "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
+
+    def planilla(self):
+        """Todos los movimientos en CSV, como lo abre un Excel en español."""
+        def seguro(t):   # que Excel no tome un texto como fórmula
+            return "'" + t if t[:1] in "=+-@\t\r" and t else t
+        s = io.StringIO()
+        w = csv.writer(s, delimiter=";", lineterminator="\r\n")
+        w.writerow(["Fecha", "Tipo", "Detalle", "Cantidad", "Persona", "Fiado", f"Monto ({self.moneda})"])
+        for m in reversed(self.movimientos(limite=1_000_000)):
+            w.writerow([m["fecha"], m["tipo"].capitalize(), seguro(m["que"] or ""), corto(m["cantidad"]), seguro(m["contacto"] or ""), "Sí" if m["fiado"] else "", f"{m['monto'] / 100:.2f}".replace(".", ",")])
+        return "\ufeff" + s.getvalue()
+
+    def para_ia(self):
+        """Lo que se le cuenta a la IA para que las ideas sean de este negocio. Nunca van nombres ni teléfonos de clientes."""
+        n = self.config.get("negocio")
+        d, h, _ = self.periodo("mes")
+        t = self.totales(d.isoformat(), h.isoformat())
+        ps = self.productos()[:40]
+        mas = self.a._leer("SELECT que, SUM(monto) AS v FROM neg_movimientos WHERE tipo='venta' AND que<>'' AND contacto_id IS NULL AND fecha>=? GROUP BY limpio(que) ORDER BY v DESC LIMIT 5", (date.today() - timedelta(days=60)).isoformat())
+        r = ["El usuario está en el modo Empresa: habla de su negocio. Usá estos datos solo si vienen al caso, no los repitas porque sí y no inventes otros. Si falta un dato (dirección, teléfono, horario), dejá un hueco claro para completar. Vos no podés anotar ventas, gastos ni deudas: nunca digas que lo anotaste. Si te lo pide, decile en una frase que lo escriba así: «vendí 3 tortas a 450». No sabés cuánto le cuesta hacer cada producto: no hables de su margen ni asegures que algo le da ganancia; si proponés un descuento o algo gratis, decile que antes compare con el costo."]
+        if n.get("nombre"):
+            r.append(f"Negocio: {n['nombre']}.")
+        if n.get("rubro"):
+            r.append(f"Qué hace: {n['rubro']}.")
+        if ps:
+            r.append("Productos: " + "; ".join(f"{p['nombre']}{' ' + self.plata(p['precio']) if p['precio'] else ''}" for p in ps) + ".")
+        if t["cuantos"]:
+            r.append(f"Este mes: vendió {self.plata(t['ventas'])}, gastó {self.plata(t['gastos'])}.")
+        if mas:
+            r.append("Lo que más vendió en 60 días: " + ", ".join(f"{m['que']} ({self.plata(m['v'])})" for m in mas) + ".")
+        return "\n".join(r)[:4000]
+
+    # ---- hablado o escrito
+    def hacer(self, pedido):
+        """Cumple lo que devolvió entender(). Contesta un texto y, si guardó algo, el id para deshacerlo."""
+        que, S = pedido["que"], self.plata
+        if que == "falta":
+            return {"texto": pedido["texto"], "falta": True}
+        if que == "resumen":
+            d, h, titulo = self.periodo(pedido["periodo"])
+            t = self.totales(d.isoformat(), h.isoformat())
+            return {"texto": f"{titulo} vendiste {S(t['ventas'])} y gastaste {S(t['gastos'])}. " + (f"Te quedan {S(t['queda'])}." if t["queda"] >= 0 else f"Vas {S(-t['queda'])} abajo.")
+                    if t["cuantos"] else f"{titulo} todavía no hay nada anotado."}
+        if que in ("deben", "debo"):
+            k = "me_debe" if que == "deben" else "le_debo"
+            l = sorted((c for c in self.contactos() if c[k] > 0), key=lambda c: -c[k])
+            if not l:
+                return {"texto": "No te debe nadie." if que == "deben" else "No debés nada."}
+            return {"texto": ("Te deben " if que == "deben" else "Debés ") + S(sum(c[k] for c in l)) + ":\n" + "\n".join(f"• {c['nombre']}: {S(c[k])}" for c in l[:20])}
+        if que == "saldo":
+            c = next(c for c in self.contactos() if c["id"] == pedido["contacto"])
+            return {"texto": f"{c['nombre']} te debe {S(c['me_debe'])}." if c["me_debe"] > 0 else f"{c['nombre']} no te debe nada."}
+        if que == "stock":
+            p = next(p for p in self.productos() if p["id"] == pedido["producto"])
+            return {"texto": f"De «{p['nombre']}» te quedan {corto(p['stock'])}." if p["stock"] is not None else f"Todavía no sé cuántas tenés. Decime, por ejemplo: «me quedan 10 {p['nombre'].lower()}»."}
+        if que == "reponer":
+            l = [p for p in self.productos() if p["stock"] is not None and p["stock"] <= (p["minimo"] or 0)]
+            return {"texto": "Te falta reponer:\n" + "\n".join(f"• {p['nombre']}: quedan {corto(p['stock'])}" for p in l) if l else "Por ahora no te falta nada de lo que tiene cantidad anotada."}
+        if que == "poner_stock":
+            p = next(p for p in self.productos() if p["id"] == pedido["producto"])
+            n = round(pedido["stock"] + ((p["stock"] or 0) if pedido["sumar"] else 0), 3)
+            self.a._hacer("UPDATE neg_productos SET stock=? WHERE id=?", n, p["id"])
+            self._cambio()
+            return {"texto": f"Anotado: de «{p['nombre']}» quedan {corto(n)}."}
+        if que == "poner_precio":
+            self.a._hacer("UPDATE neg_productos SET precio=? WHERE id=?", pedido["precio"], pedido["producto"])
+            self._cambio()
+            p = next(p for p in self.productos() if p["id"] == pedido["producto"])
+            return {"texto": f"Listo: «{p['nombre']}» ahora vale {S(p['precio'])}."}
+        if que == "deshacer":
+            u = self.a._uno("SELECT * FROM neg_movimientos WHERE ?='' OR tipo=? ORDER BY id DESC LIMIT 1", pedido["tipo"], pedido["tipo"])
+            if not u:
+                return {"texto": "No hay nada para borrar."}
+            self.borrar(u["id"])
+            return {"texto": f"Borré {('la ' if u['tipo'] == 'venta' else 'el ') + u['tipo']} de {S(u['monto'])}{' («' + u['que'] + '»)' if u['que'] else ''}."}
+        return self._movimiento(pedido)
+
+    def _movimiento(self, x):
+        S, tipo, extra = self.plata, x["tipo"], ""
+        c = self.contacto(x["contacto"]) if x.get("contacto") else None
+        # Un pago sin deuda anotada es una venta (o un gasto) de contado: si no, la plata no contaría como ganada.
+        if tipo == "cobro" and not (c and c["me_debe"] > 0):
+            tipo, extra = "venta", " No tenía deuda anotada, así que quedó como venta."
+        if tipo == "pago" and not (c and c["le_debo"] > 0):
+            tipo = "gasto"
+        if x.get("fiado") and not x.get("contacto"):
+            return {"texto": "¿A quién se lo fiaste? Decime, por ejemplo: «le vendí 2 tortas a María por 900, fiado»." if tipo == "venta" else "¿A quién se lo debés? Decime, por ejemplo: «le debo 900 a Pedro por harina».", "falta": True}
+        fecha = x.get("fecha") or date.today().isoformat()
+        mid = self.anotar(tipo, x["monto"], x.get("detalle", ""), x.get("cantidad"), x.get("contacto", ""), x.get("fiado", 0), fecha, x.get("producto"), x.get("unidades", 0))
+        c = self.contacto(x["contacto"]) if x.get("contacto") else None
+        q, n = x.get("detalle", ""), x.get("cantidad")
+        cosa = " ".join(t for t in (corto(n) if n else "", q) if t)
+        monto = S(x["monto"])
+        if x.get("unitario"):
+            monto = f"{S(x['unitario'])} cada una, {monto} en total"
+        if tipo == "cobro":
+            t = f"Anotado: {c['nombre']} te pagó {monto}. " + (f"Todavía te debe {S(c['me_debe'])}." if c["me_debe"] > 0 else f"Le quedan {S(-c['me_debe'])} a favor." if c["me_debe"] < 0 else "Ya no te debe nada.")
+        elif tipo == "pago":
+            t = f"Anotado: le pagaste {monto} a {c['nombre']}. " + (f"Todavía le debés {S(c['le_debo'])}." if c["le_debo"] > 0 else f"Te quedan {S(-c['le_debo'])} a favor." if c["le_debo"] < 0 else "Ya no le debés nada.")
+        elif x.get("fiado"):
+            t = (f"Anotado: {c['nombre']} te debe {S(c['me_debe'])}" if tipo == "venta" else f"Anotado: le debés {S(c['le_debo'])} a {c['nombre']}") + (f" ({cosa}, {monto})." if cosa else ".")
+        else:
+            t = f"Anotado: {'vendiste' if tipo == 'venta' else 'gastaste'} {(cosa + (', ' if x.get('unitario') else ' por ')) if cosa and tipo == 'venta' else ''}{monto}{f' en {cosa}' if cosa and tipo == 'gasto' else ''}{f' ({c_n})' if (c_n := c['nombre'] if c else '') else ''}."
+        t += extra
+        if fecha != date.today().isoformat():
+            d = date.fromisoformat(fecha)
+            t += f" Con fecha {d.day}/{d.month}."
+        if x.get("producto"):
+            p = next((p for p in self.productos() if p["id"] == x["producto"]), None)
+            if p and p["stock"] is not None and p["stock"] <= (p["minimo"] or 0):
+                t += f" Ojo: te quedan {corto(p['stock'])}." if p["stock"] >= 0 else " Ojo: vendiste más de lo que tenías anotado."
+        return {"texto": t, "id": mid}
+
+    def escribir(self, texto):
+        """El cuadro de arriba del modo Empresa: una cuenta, una pregunta de cuentas o, si no, una anotación."""
+        texto = str(texto or "").strip()[:2000]
+        if not texto:
+            raise ErrorNegocio("Escribí qué querés anotar.")
+        if r := entender(texto, self):
+            return self.hacer(r)
+        if "?" in texto or "¿" in texto or re.match(r"(?:quien|cuant[oa]s?|que|como|cual|donde|por que|ayudame|haceme|escribime|dame|decime|armame) ", llano(texto)):
+            return {"chat": texto}
+        if re.match(r"(?:le |les )?(?:vendi|gaste|compre|pague|cobre)\b", llano(texto)):
+            return {"texto": "No me quedó claro el monto. Probá así: «vendí 3 tortas a 450» o «gasté 800 en harina».", "falta": True}
+        texto = re.sub(r"(?i)^(?:timai\s*,?\s*)?anot(?:á|a|ame|ar)\s*(?:que\s+)?:?\s*", "", texto) or texto
+        return {"texto": "Lo guardé en Anotaciones.", "nota": self.guardar_nota(texto[:1].upper() + texto[1:])}

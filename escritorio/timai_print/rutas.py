@@ -17,11 +17,12 @@ from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
 from . import mente
 from .mente import ErrorMente
+from .negocio import ErrorNegocio
 from .relay_cliente import ErrorRelay
 from .taller import ErrorTaller
 from .ventana import abrir_ventana
 
-ERRORES = (ErrorIA, ErrorLectura, ErrorMente, ErrorRelay, ErrorTaller)
+ERRORES = (ErrorIA, ErrorLectura, ErrorMente, ErrorNegocio, ErrorRelay, ErrorTaller)
 FICHA_VISTA = secrets.token_urlsafe(16)   # para que solo esta ventana pueda abrir las vistas previas
 # La vista previa corre aislada: no puede leer ni usar la API de Timai aunque el código del proyecto lo intente.
 AISLADA = {"Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups; form-action 'none'",
@@ -185,6 +186,36 @@ def crear_rutas(nucleo):
         a.borrar_todo()
         nucleo.eventos.publicar("charlas", {})
         return {"ok": True}
+
+    # ------------------------------------------------------------- modo Empresa (negocio.py)
+    @r.get("/api/negocio")
+    def negocio(mes: str = ""):
+        return nucleo.negocio.foto(mes)
+
+    @r.get("/api/negocio/planilla")
+    def negocio_planilla():
+        return Response(nucleo.negocio.planilla(), media_type="text/csv; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+    @r.get("/api/negocio/persona/{cid}")
+    def negocio_persona(cid: int):
+        return {"movimientos": nucleo.negocio.movimientos(contacto=cid)}
+
+    @r.post("/api/negocio/{que}")
+    async def negocio_hacer(que: str, req: Request):
+        d, n = await cuerpo(req), nucleo.negocio
+        hoja = {"escribir": lambda: n.escribir(d.get("texto")), "borrar": lambda: n.borrar(d["id"]) and {}, "cambiar": lambda: n.cambiar(**d),
+                "anotar": lambda: {"id": n.anotar_ficha(**d)},
+                "contacto": lambda: n.guardar_contacto(**d), "borrar-contacto": lambda: n.borrar_contacto(d["id"]), "producto": lambda: n.guardar_producto(**d),
+                "borrar-producto": lambda: n.borrar_producto(d["id"]), "nota": lambda: {"id": n.guardar_nota(**d)}, "borrar-nota": lambda: n.borrar_nota(d["id"])}.get(que)
+        if not hoja:
+            return JSONResponse({"error": "No existe."}, 404)
+
+        def correr():
+            try:
+                return {"ok": True, **(hoja() or {})}
+            except (TypeError, KeyError, ValueError):
+                raise ErrorNegocio("Falta algún dato.")
+        return await hacer(correr)
 
     # ------------------------------------------------------------- memoria
     @r.get("/api/memoria")

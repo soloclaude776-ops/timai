@@ -171,6 +171,9 @@ class Charlas:
         if not adjuntos and not d.get("modo") and not d.get("conector") and (corto := mente.creativo.saludo(texto)):
             yield self._fin(cid, {"texto": corto})
             return
+        if not adjuntos and not d.get("modo") and not d.get("conector") and (cuenta := self.nucleo.orden_negocio(texto)):
+            yield self._fin(cid, {"texto": cuenta["texto"]})
+            return
         directa = None if adjuntos or d.get("modo") not in (None, "", "hablada") or d.get("conector") or (charla["proyecto_id"] and ia) else self._orden_directa(texto, bool(ia))
         if directa is not None:
             salida = {"texto": directa.texto, "datos": None, "confirmar": None}
@@ -193,6 +196,8 @@ class Charlas:
         extra = [self._del_proyecto(p, texto, ia.contexto // 4)] if p else []
         if self.nucleo.hay_impresora():
             extra.append(mente.IMPRESORA + self.nucleo.resumen_impresora())
+        if self.nucleo.negocio.activo:
+            extra.append(self.nucleo.negocio.para_ia())
         casa = self.casa(cid)
         mensajes, temporal = casa.mensajes(cid, 40), casa is self.temporal
         if d.get("conector"):

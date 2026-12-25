@@ -86,10 +86,11 @@ function dialogo({ titulo, texto, campos = [], aceptar = "Aceptar", cancelar = "
     const filas = campos.map((c) => {
       const e = c.tipo === "largo" ? el("textarea", { rows: c.filas || 4, value: c.valor || "" })
         : c.tipo === "elegir" ? el("select", {}, c.opciones.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === c.valor })))
-        : el("input", { type: c.tipo === "clave" ? "password" : "text", value: c.valor || "", autocomplete: "off" });
+        : el("input", { type: { clave: "password", fecha: "date" }[c.tipo] || "text", value: c.valor || "", autocomplete: "off", inputMode: c.tipo === "numero" ? "decimal" : "" });
       e.placeholder = c.ejemplo || "";
+      if (c.lista?.length) e.setAttribute("list", `lista-${c.id}`);
       entradas[c.id] = e;
-      return el("label", { className: "campo" }, el("span", { textContent: c.etiqueta }), e, c.ayuda ? el("small", { textContent: c.ayuda }) : null);
+      return el("label", { className: "campo" }, el("span", { textContent: c.etiqueta }), e, c.lista?.length ? el("datalist", { id: `lista-${c.id}` }, c.lista.map((v) => el("option", { value: v }))) : null, c.ayuda ? el("small", { textContent: c.ayuda }) : null);
     });
     const d = el("dialog", { className: "cuadro" });
     const fin = (v) => { d.close(); d.remove(); ok(v); };
@@ -118,7 +119,7 @@ function menu(ancla, opciones) {
     const paso = { ArrowDown: 1, ArrowUp: -1 }[ev.key], f = $$("button", m);
     if (paso) { ev.preventDefault(); f[(f.indexOf(document.activeElement) + paso + f.length) % f.length].focus(); }
   };
-  document.body.append(m);
+  (ancla.closest("dialog") || document.body).append(m);   // sobre una ventana abierta, si no va adentro queda tapado
   const c = ancla.getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(c.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
   m.style.top = `${c.bottom + m.offsetHeight + 8 > innerHeight ? c.top - m.offsetHeight - 4 : c.bottom + 4}px`;

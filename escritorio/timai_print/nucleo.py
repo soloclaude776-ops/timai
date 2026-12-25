@@ -22,6 +22,7 @@ from .impresora import ftp
 from .impresora.bambu import ImpresoraBambu
 from .impresora.camara import CamaraBambu
 from .mente import ErrorMente, programada, resumen_impresora
+from .negocio import ErrorNegocio, Negocio, entender as entender_negocio
 from .plugins import GestorPlugins
 from .relay_cliente import ErrorRelay
 from .retiro import Retiro
@@ -31,7 +32,7 @@ from .vestidor import Vestidor
 log = logging.getLogger("timai.nucleo")
 
 # Abren cosas o muestran archivos de esta PC: solo se aceptan desde la PC, nunca desde el celular.
-SOLO_LOCAL = {"abrir", "abrir_archivo", "buscar_archivos", "buscar_web", "conector"}
+SOLO_LOCAL = {"abrir", "abrir_archivo", "buscar_archivos", "buscar_web", "conector", "negocio"}
 
 OCUPADA = ("RUNNING", "PAUSE", "PREPARE", "SLICING")
 
@@ -49,6 +50,7 @@ class Nucleo:
         self.acciones_plugins = {}
         self.camaras_extra = {}
         self.almacen = Almacen(CARPETA / "timai.db")
+        self.negocio = Negocio(self.almacen, config, self.eventos)
         self.taller = Taller(self.almacen)
         self.charlas = Charlas(self)
         self.retiro = Retiro(self)
@@ -191,6 +193,8 @@ class Nucleo:
         motivo = self.bloqueo()
         if motivo:
             return {"ok": False, "texto": motivo, "datos": None, "confirmar": None, "bloqueo": True}
+        if not remoto and (r := self.orden_negocio(texto)):
+            return {"texto": r["texto"], "datos": None, "confirmar": None, "accion": "negocio"}
         r = self.cerebro.interpretar(self.asistente.completar(texto), self.contexto())
         salida = {"texto": r.texto, "datos": None, "confirmar": None}
         if r.accion and r.confirmar:
@@ -203,6 +207,15 @@ class Nucleo:
         self.historial += [{"role": "user", "content": texto}, {"role": "assistant", "content": salida["texto"]}]
         self.historial = self.historial[-20:]
         return salida
+
+    def orden_negocio(self, texto):
+        """En modo Empresa, «vendí 3 tortas a 450» se anota sin pasar por la IA. None si no es una cuenta."""
+        if not self.negocio.activo or not (pedido := entender_negocio(texto, self.negocio)):
+            return None
+        try:
+            return self.negocio.hacer(pedido)
+        except ErrorNegocio as e:
+            return {"texto": str(e)}
 
     # ------------------------------------------------------------------ acciones
     def ejecutar(self, accion, args=None, remoto=False):
