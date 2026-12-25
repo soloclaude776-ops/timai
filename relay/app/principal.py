@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 

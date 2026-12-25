@@ -795,12 +795,15 @@ def desktop():
     cuerpo += f"""
   <section class="seccion">
     {funciones([
-        ("Anotás hablando", "«Vendí 3 tortas a 450», «gasté 900 en harina», «Ana me debe 890». Queda en la caja, con su fecha y su total."),
+        ("Anotás hablando", "«Vendí 3 tortas», «gasté 900 en harina», «Ana me debe 890». Si el producto tiene precio, la cuenta la saca Timai. Y si hiciste un descuento, también."),
         ("Pedidos con aviso", "«Pedido de Ana: 2 tortas para el sábado» queda agendado. A las 9, o a la hora que elijas, Timai te dice qué entregar hoy y qué quedó atrasado. Tiene que estar abierto."),
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
-        ("Productos", "Precio, costo y cuántos te quedan. Te dice cuánto te deja cada venta."),
+        ("Le preguntás y contesta", "«¿Cuánto vendí en noviembre?», «¿cuánto gasté en harina?», «¿qué es lo que más vendo?». Contesta con tus números, sin usar IA."),
+        ("Productos", "Precio, costo y cuántos te quedan. Te dice cuánto te deja cada venta. «Subí todos los precios 10%» y listo: si te arrepentís, vuelven como estaban."),
         ("Precios y promos", "Ponés cuánto te cuesta y Timai te saca el precio. Antes de lanzar una promo ves si ganás o perdés."),
         ("Para crear", "Posts, guion de un video, eslogan, logo, afiche, lista de precios y presupuestos, con los datos de tu negocio."),
+        ("Una idea por día", "Algo chico para probar hoy en tu negocio. Si te gusta, tocás un botón y Timai te ayuda a hacerla."),
+        ("Copia sola", "Cada día que anotás algo, Timai guarda una copia en tus Documentos. Si cambiás de PC, la recuperás de ahí."),
     ])}
     <p class="nota-empresa">Las cuentas, los clientes y las anotaciones quedan en tu PC. Lo que entra y lo que sale lo bajás para Excel cuando quieras. El modo Empresa es para ordenarte: no hace facturas ni reemplaza a un contador.</p>
   </section>

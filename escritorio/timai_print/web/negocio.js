@@ -2,6 +2,8 @@
 // Modo Empresa: un menú corto para llevar un negocio. Las cuentas las guarda y las suma negocio.py, en esta PC.
 
 const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
+// Ejemplos del cuadro de arriba: cada vez uno, para que se vea todo lo que entiende.
+const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
 const CREAR = [
@@ -164,7 +166,7 @@ function presupuesto(d) {
 
 // ------------------------------------------------------------------ pedazos de pantalla
 function cuadroAnotar(recargar) {
-  const campo = el("input", { placeholder: "Vendí 3 tortas a 450", "aria-label": "Anotar una venta, un gasto o lo que quieras", autocomplete: "off", maxLength: 2000 }), dicho = el("div", { className: "neg-dicho", "aria-live": "polite" });
+  const campo = el("input", { placeholder: DECIR[Math.floor(Math.random() * DECIR.length)], "aria-label": "Anotar una venta, un gasto o lo que quieras", autocomplete: "off", maxLength: 2000 }), dicho = el("div", { className: "neg-dicho", "aria-live": "polite" });
   const contestar = (texto, ...mas) => dicho.replaceChildren(el("p", { textContent: texto }), ...mas);
   const mandar = () => {
     const texto = campo.value.trim();
