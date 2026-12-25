@@ -92,9 +92,9 @@ function dibujarPlaca(lienzo, p) {
   if (b) escribirPlaca(x, b, X, y + t.alto + 28, tinta, lado);
 }
 
-function placaRedes(d) {
+function placaRedes(d, promo) {
   const M = d.config.moneda, conPrecio = d.productos.filter((x) => x.precio), negocio = d.config.nombre || "", TOPE = 12;
-  const p = { tipo: d.productos.length ? "producto" : "frase", titulo: "", bajada: "", precio: "", pie: negocio, lista: [], foto: null, color: 0, forma: "sello", medida: "post" };
+  const p = { tipo: d.productos.length ? "producto" : "frase", titulo: "", bajada: "", precio: "", pie: negocio, lista: [], foto: null, color: 0, forma: "sello", medida: "post", ...(promo ? { tipo: "producto", ...promo } : {}) };
   const lienzo = el("canvas", { className: "placa-vista" }); lienzo.setAttribute("role", "img");
   const pintar = () => { dibujarPlaca(lienzo, p); lienzo.setAttribute("aria-label", `Vista de la placa: ${[p.titulo, p.precio].filter(Boolean).join(", ") || "vacía"}`); };
   const campo = (t, k, ayuda, largo) => { const i = el(largo ? "textarea" : "input", { placeholder: ayuda, maxLength: largo ? 160 : 80, value: p[k], oninput: () => { p[k] = i.value.trim(); pintar(); } }); if (largo) i.rows = 2; return el("label", { className: "campo" }, el("span", { textContent: t }), i); };
@@ -116,9 +116,9 @@ function placaRedes(d) {
       return pintar();
     }
     const poner = (x) => { p.titulo = x?.nombre || ""; p.precio = x?.precio ? plataNeg(x.precio, M) : ""; };
-    const mas = d.productos[0]; if (!d.productos.some((x) => x.nombre === p.titulo)) poner(mas);
+    const mas = d.productos[0]; if (!promo && !d.productos.some((x) => x.nombre === p.titulo)) poner(mas);
     const campos = () => [campo("Nombre", "titulo", "Torta de chocolate"), campo("Precio o promo", "precio", "$600 o 2x1"), campo("Contá algo", "bajada", "Ejemplo: recién hecha, por encargo", true), campo("Abajo", "pie", "Tu negocio o cómo pedirte")];
-    const s = el("select", { "aria-label": "Producto", onchange: () => { poner(d.productos.find((x) => String(x.id) === s.value)); datos.replaceChildren(cual, ...campos()); pintar(); } }, d.productos.map((x) => el("option", { value: x.id, textContent: x.nombre, selected: x.nombre === p.titulo }))), cual = d.productos.length ? el("label", { className: "campo" }, el("span", { textContent: "Producto" }), s) : "";
+    const s = el("select", { "aria-label": "Producto", onchange: () => { poner(d.productos.find((x) => String(x.id) === s.value)); datos.replaceChildren(cual, ...campos()); pintar(); } }, d.productos.map((x) => el("option", { value: x.id, textContent: x.nombre, selected: x.nombre === p.titulo }))), cual = d.productos.length && !promo ? el("label", { className: "campo" }, el("span", { textContent: "Producto" }), s) : "";
     datos.replaceChildren(cual, ...campos()); pintar();
   };
   const fotoBoton = boton("Poner una foto", () => { if (p.foto) { p.foto = null; ponerFoto("Poner una foto"); pintar(); } else archivo.click(); }, { ico: "imagen", clase: "btn chico" });
@@ -131,7 +131,7 @@ function placaRedes(d) {
   const colores = el("div", { className: "placa-colores" }, COLORES_PLACA.map(([n, f, , det], i) => { const b = el("button", { type: "button", title: n, onclick: () => { p.color = i; marcarColor(); pintar(); } }); b.setAttribute("aria-label", n); b.style.background = `linear-gradient(135deg, ${f} 55%, ${det} 55%)`; return b; }));
   const marcarColor = () => [...colores.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === p.color)));
   const formas = elegir(FORMAS_PLACA, "forma"), bloque = el("div", { className: "fila" }, fotoBoton, archivo);
-  const tipos = elegir([["producto", "Producto"], ["lista", "Precios"], ["frase", "Aviso"]], "tipo", () => { bloque.hidden = p.tipo === "lista"; armar(); });
+  const tipos = elegir([["producto", "Producto"], ["lista", "Precios"], ["frase", "Aviso"]], "tipo", () => { bloque.hidden = p.tipo === "lista"; promo = null; armar(); });
   const png = () => new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No pude armar la imagen."))), "image/png"));
   const caja = el("dialog", { className: "cuadro ancho placa" }), cerrar = () => { caja.close(); caja.remove(); };
   const nombre = () => `${(p.titulo || "placa").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "placa"}.png`;

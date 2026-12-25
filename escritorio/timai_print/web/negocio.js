@@ -9,7 +9,8 @@ const CREAR = [
     ["imagen", "Imagen para redes", "placa"],
     ["celular", "Un post", "Escribime 3 posts para Instagram de mi negocio, bien distintos entre sí. Con texto corto, qué mostrar en la foto y pocos hashtags."],
     ["seguir", "Un video corto", "Haceme el guion de un video de 20 segundos para mostrar mi negocio: qué se ve, qué digo y qué dice el texto en pantalla."],
-    ["estrella", "Una promo", "Inventame 3 promos originales para mi negocio que no me hagan perder plata. Decime qué cuenta tengo que mirar antes de elegir."],
+    ["estrella", "Armar una promo", "promo"],
+    ["idea", "Ideas de promos", "Inventame 3 promos originales con mis productos. Contame qué lleva cada una y por qué va a gustar."],
     ["chat", "Un mensaje a clientes", "Escribime un mensaje de WhatsApp corto y amable para contarles a mis clientes que "]]],
   ["Tu marca", [
     ["bandera", "Un nombre", "Proponeme 10 nombres para mi negocio, de estilos distintos, con una línea de por qué. Yo hago "],
@@ -274,7 +275,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "presupuesto" ? presupuesto(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "presupuesto" ? presupuesto(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Elegí algo y queda escrito en el chat, para que lo cambies antes de mandarlo."] };
 
 Vistas.negocio = {
