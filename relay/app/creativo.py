@@ -119,7 +119,7 @@ CAMBIAR = (
     "Antes, una frase con lo que cambiás. Después, nada."
 )
 TEXTO = (
-    "TEXTO. Entregalo listo para copiar. Después, una sola frase con lo que supusiste, si supusiste algo.\n"
+    "TEXTO. Entregalo listo para copiar. Si tuviste que suponer algo importante, decilo después en una frase común, sin corchetes; si no, no agregues nada.\n"
     "- Si te piden corregir: primero el texto entero ya corregido, sin cambiar lo demás; después, en una línea, qué estaba mal.\n"
     "- Antes de escribir decidí quién lo lee y qué tiene que hacer o sentir al terminar. Lo que no ayude a eso, afuera.\n"
     "- Entrá por algo concreto: una escena, un problema, un objeto, una cifra que te dieron. Nunca por una definición.\n"

@@ -196,10 +196,10 @@ class Charlas:
         extra = [self._del_proyecto(p, texto, ia.contexto // 4)] if p else []
         if self.nucleo.hay_impresora():
             extra.append(mente.IMPRESORA + self.nucleo.resumen_impresora())
-        if self.nucleo.negocio.activo:
-            extra.append(self.nucleo.negocio.para_ia())
         casa = self.casa(cid)
         mensajes, temporal = casa.mensajes(cid, 40), casa is self.temporal
+        if self.nucleo.negocio.activo:   # con los dos pedidos de antes: «haceme otra» sigue siendo una promo
+            extra.append(self.nucleo.negocio.para_ia("\n".join([m["texto"][:2000] for m in mensajes if m["rol"] == "yo"][-3:] + [texto[:2000]])))
         if d.get("conector"):
             fuentes, aviso, permiso = yield from self._con_conector(ia, str(d["conector"]), texto, mensajes, parar)
             if permiso:

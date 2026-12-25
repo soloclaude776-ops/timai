@@ -362,3 +362,5 @@ section[id] { scroll-margin-top: 84px; }
 @media (max-width: 760px) { .galeria.pantallas { grid-template-columns: minmax(0, 1fr); } }
 /* guías */
 .codigo { overflow-x: auto; margin: 14px 0; padding: 18px 20px; border-radius: 16px; background: var(--superficie); border: 1px solid var(--borde); color: var(--crema); font: 15px/1.6 Consolas, ui-monospace, monospace; }
+.nota-empresa { color: #c9ccce; max-width: 720px; margin: 0 0 24px; }
+.funciones + .nota-empresa { margin: 24px 0 0; color: var(--tenue); }

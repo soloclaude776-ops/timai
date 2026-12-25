@@ -461,6 +461,44 @@ def _movimiento(p, o, neg):
 
 
 # ---------------------------------------------------------------- guardar y contestar
+# ---------------------------------------------------------------- lo que se le explica a la IA
+_REGLAS = ("El usuario está en el modo Empresa: habla de su negocio. Usá estos datos solo si vienen al caso y no los repitas porque sí. No inventes nada del negocio: ni envíos, ni medios de pago, ni premios, ni años de trabajo. "
+           "Si falta un dato (dirección, teléfono, horario), dejá un hueco entre corchetes. No le pongas precio ni costo a algo que no está en la lista, tampoco a una versión más chica, ni digas que cuesta la mitad: si te lo pregunta, decile que lo saca en «Crear → Poner un precio». "
+           "Si pregunta por un solo producto que abajo dice «le cuesta», podés hacer esa cuenta. De los que no lo dicen, no hables de margen ni asegures ganancia. "
+           "Vos no podés anotar ventas, gastos ni deudas: nunca digas que lo anotaste. Si te lo pide, decile en una frase que lo escriba así: «vendí 3 tortas a 450».")
+_SEGUN = (
+    (re.compile(r"\b(?:mini|minis|mas chic[oa]s?|a cuanto (?:lo|la|los|las)? ?vend\w+|que precio)\b"),
+     "Sobre el precio de algo nuevo o más chico: no escribas ningún número de costo ni de precio, tampoco la mitad (la caja, la luz y el trabajo no bajan a la mitad). Explicá qué tiene que sumar (ingredientes, envase, tiempo) y que el precio lo saca en «Crear → Poner un precio»."),
+    (re.compile(r"\b(?:promos?|promociones|promocion|combos?|descuentos?|ofertas?|packs?|\dx\d|vender mas)\b"),
+     "Promos, combos y descuentos: contá la idea, qué lleva y por qué va a gustar, usando los productos de la lista, pero sin precios, sin porcentajes, sin «más por menos» y sin decir cuánto gana, porque ahí te equivocás. "
+     "Solo si propusiste una promo o un combo, cerrá la respuesta entera, una sola vez y no en cada idea, con esta línea: «Para ponerle precio y ver cuánto te queda: Crear → Armar una promo»."),
+    (re.compile(r"\b(?:me dijo|me dice|me escribio|me puso|se quejo|queja|reclamo|enojad[oa]|contestarle|responderle)\b"),
+     "Para contestarle a un cliente: el que decide es el usuario, no vos. No prometas devolver plata, reponer, descontar ni un plazo que no te haya dicho. Escribí dos respuestas cortas, en primera persona y sin tono de empresa grande: "
+     "una por si le devuelve la plata y otra por si le ofrece otra solución."),
+    (re.compile(r"\b(?:posts?|posteos?|video|reel|historias?|eslogan(?:es)?|instagram|tiktok|redes|afiche|publicar)\b"),
+     "Para mostrar el negocio: que cada texto diga algo que solo pueda decir este negocio, con una situación concreta (para quién es, en qué momento, qué se nota al probarlo o usarlo), dicha como invitación o pregunta. No cuentes como cierto un cliente, un pedido o una opinión que no te dieron. Prohibido: «hecho con amor», «el sabor que conquista», «calidad artesanal», «ideal para», "
+     "«perfecto para», «sorprendé», «momentos especiales», «no te lo pierdas». Palabras de Uruguay: manteca, no mantequilla; porciones, no rebanadas. En los videos, poné precio solo si te lo piden."),
+)
+_FECHAS = re.compile(r"\bfechas?\b|\bdias? (?:especial|festivo|de la madre|del padre|del nino)|\btemporada\b|\bque (?:festejo|fiesta)s?\b")
+
+
+def fechas_que_vienen(hoy=None, cuantas=6):
+    """Las próximas fechas para vender, en Uruguay: [(cuál, cuándo)]. Lo que cambia de día cada año se calcula acá, no lo adivina la IA."""
+    hoy, l = hoy or date.today(), []
+    for a in (hoy.year, hoy.year + 1):
+        b, c = a // 100, a % 100   # domingo de Pascua (Meeus)
+        h = (19 * (a % 19) + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+        k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+        x = h + k - 7 * ((a % 19 + 11 * h + 22 * k) // 451) + 114
+        pascua, mayo = date(a, x // 31, x % 31 + 1), date(a, 5, 1)
+        madre = mayo + timedelta(days=(6 - mayo.weekday()) % 7 + 7)
+        l += [("Año Nuevo", date(a, 1, 1)), ("Reyes", date(a, 1, 6)), ("Día de los Enamorados", date(a, 2, 14)), ("Carnaval", pascua - timedelta(days=48)), ("Día de la Mujer", date(a, 3, 8)),
+              ("Pascua y Semana de Turismo", pascua), ("Día de la Madre", madre), ("Día del Abuelo", date(a, 6, 19)), ("Día del Padre, en julio, a confirmar el domingo", date(a, 7, 20)),
+              ("Día del Niño, en agosto, a confirmar el domingo", date(a, 8, 20)), ("Noche de la Nostalgia", date(a, 8, 24)), ("Primavera", date(a, 9, 21)), ("Halloween", date(a, 10, 31)), ("Navidad", date(a, 12, 25))]
+    l = sorted((x for x in l if x[1] >= hoy), key=lambda x: x[1])[:cuantas]
+    return [(q, f"{_MESES[d.month - 1]} de {d.year}" if "a confirmar" in q else f"{d.day} de {_MESES[d.month - 1]} de {d.year}") for q, d in l]
+
+
 class Negocio:
     def __init__(self, almacen, config, eventos=None):
         self.a, self.config, self.eventos = almacen, config, eventos
@@ -831,14 +869,17 @@ class Negocio:
             w.writerow([m["fecha"], m["tipo"].capitalize(), seguro(m["que"] or ""), corto(m["cantidad"]), seguro(m["contacto"] or ""), "Sí" if m["fiado"] else "", f"{m['monto'] / 100:.2f}".replace(".", ",")])
         return "\ufeff" + s.getvalue()
 
-    def para_ia(self):
-        """Lo que se le cuenta a la IA para que las ideas sean de este negocio. Nunca van nombres ni teléfonos de clientes."""
+    def para_ia(self, texto=""):
+        """Lo que se le cuenta a la IA para que las ideas sean de este negocio. Nunca van nombres ni teléfonos de clientes.
+        «texto» es lo último que pidió: según eso van unas reglas u otras, porque todas juntas se mezclaban."""
         n = self.config.get("negocio")
         d, h, _ = self.periodo("mes")
         t = self.totales(d.isoformat(), h.isoformat())
         ps = self.productos()[:40]
         mas = self.a._leer("SELECT que, SUM(monto) AS v FROM neg_movimientos WHERE tipo='venta' AND que<>'' AND contacto_id IS NULL AND fecha>=? GROUP BY limpio(que) ORDER BY v DESC LIMIT 5", (date.today() - timedelta(days=60)).isoformat())
-        r = ["El usuario está en el modo Empresa: habla de su negocio. Usá estos datos solo si vienen al caso, no los repitas porque sí y no inventes otros. Si falta un dato (dirección, teléfono, horario), dejá un hueco claro para completar. Vos no podés anotar ventas, gastos ni deudas: nunca digas que lo anotaste. Si te lo pide, decile en una frase que lo escriba así: «vendí 3 tortas a 450». Promos, combos y descuentos: contá la idea, qué lleva y por qué va a gustar, usando los productos de la lista, pero sin precios, sin porcentajes y sin decir cuánto gana, porque ahí te equivocás. Terminá con una línea: «Para ponerle precio y ver cuánto te queda: Crear → Armar una promo». Si pregunta por un solo producto que abajo dice «le cuesta», podés hacer esa cuenta. De los que no lo dicen, no hables de margen ni asegures ganancia."]
+        r = [_REGLAS] + [regla for patron, regla in _SEGUN if patron.search(llano(texto))]
+        if _FECHAS.search(llano(texto)):
+            r.append("Fechas que vienen en Uruguay, desde hoy. Usá solo estas, en este orden: " + "; ".join(f"{q} ({c})" for q, c in fechas_que_vienen()) + ".")
         if n.get("nombre"):
             r.append(f"Negocio: {n['nombre']}.")
         if n.get("rubro"):

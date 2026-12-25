@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.187-4-210-106.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "14"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "15"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -219,7 +219,7 @@ def inicio():
         ("/module", "img/module.webp", "Timai Module: núcleo verde chiquito con contactos dorados, delante de Timai Tech y Timai Glasses", "Timai Module",
          "Todo el cerebro de Timai en una pieza. Tech y Glasses son las carcasas: lo pasás de una a otra.", "En desarrollo"),
         ("/desktop", "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en un monitor", "Timai Desktop",
-         "El asistente que vive arriba de tu pantalla. Pasale el mouse y hablale.", "Beta"),
+         "El asistente que vive arriba de tu pantalla. Le hablás, crea con vos y te lleva las cuentas del negocio.", "Beta"),
         ("/print", "img/print.webp", "Timai Print: impresora 3D imprimiendo de noche en un taller", "Timai Print",
          "Tu impresora 3D, a un mensaje: cámara, avisos y control desde donde estés.", "Beta"),
         ("/cam", "img/cam-estante.webp", "Timai Cam: cámara verde chiquita en una biblioteca del living", "Timai Cam",
@@ -788,10 +788,27 @@ def desktop():
         ("img/app-editor.webp", "El editor de diseño con un afiche, sus colores y sus capas", "Y cambiás todo a mano"),
         ("img/app-codigo.webp", "La página de un café probándose dentro de Código", "Código: lo probás al lado"),
     ], "Miralo por dentro", " pantallas")
+    cuerpo += galeria([
+        ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
+        ("img/app-crear.webp", "La parte Crear del modo Empresa: posts, promos, eslogan, lista de precios, presupuesto y más", "Crear: ideas y textos para tu negocio"),
+    ], "Modo Empresa: para llevar tu negocio", " pantallas").replace("</h2>", "</h2>\n    <p class=\"nota-empresa\">Un menú más simple, pensado para el que vende. Escribís como hablás y Timai lo anota y hace las cuentas.</p>", 1)
     cuerpo += f"""
+  <section class="seccion">
+    {funciones([
+        ("Anotás hablando", "«Vendí 3 tortas a 450», «gasté 900 en harina», «Ana me debe 890». Queda en la caja, con su fecha y su total."),
+        ("Pedidos con aviso", "«Pedido de Ana: 2 tortas para el sábado» queda agendado. A las 9, o a la hora que elijas, Timai te dice qué entregar hoy y qué quedó atrasado. Tiene que estar abierto."),
+        ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
+        ("Productos", "Precio, costo y cuántos te quedan. Te dice cuánto te deja cada venta."),
+        ("Precios y promos", "Ponés cuánto te cuesta y Timai te saca el precio. Antes de lanzar una promo ves si ganás o perdés."),
+        ("Para crear", "Posts, guion de un video, eslogan, logo, afiche, lista de precios y presupuestos, con los datos de tu negocio."),
+    ])}
+    <p class="nota-empresa">Las cuentas, los clientes y las anotaciones quedan en tu PC. Lo que entra y lo que sale lo bajás para Excel cuando quieras. El modo Empresa es para ordenarte: no hace facturas ni reemplaza a un contador.</p>
+  </section>
+
   <section class="seccion">
     <h2 class="titulo">Lo que hace</h2>
     {funciones([
+        ("Modo Empresa", "Ventas, gastos, deudas, productos y pedidos, escribiendo como hablás. Y todo lo que necesitás para mostrar lo que hacés."),
         ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio."),
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
@@ -840,6 +857,7 @@ def desktop():
     "Si conectás una IA con tu propia clave, recibe lo que le escribís y los archivos o fotos que le sumás, directo desde tu PC.",
     "El navegador viene apagado. Tu historial queda en tu PC y Timai lee una página solo si se lo pedís.",
     "Las tareas programadas sí se guardan en nuestro servidor, porque corren ahí. Las borrás cuando quieras.",
+    "En el modo Empresa, tus cuentas, clientes y anotaciones quedan en tu PC.",
     "Con el modelo propio, todo se procesa en tu PC.",
 ])}
 
@@ -848,11 +866,12 @@ def desktop():
     {preguntas([
         ("¿Está disponible?", "Sí, en beta y gratis. Está en Microsoft Store para Windows 10 y 11: buscá «Timai Desktop» o tocá el botón de arriba. Después entrás con tu cuenta de Timai."),
         ("¿Por qué Windows me avisa cuando bajo el instalador?", "Porque el instalador de la web todavía no tiene firma digital. La versión de Microsoft Store está revisada por Microsoft y no muestra ese aviso: es la que te conviene. Si Windows no abre el instalador, no apagues ninguna protección."),
+        ("Instalé Timai desde la Store y no veo el modo Empresa. ¿Por qué?", "Porque a la Store las novedades llegan más tarde: Microsoft revisa cada versión antes de publicarla. Cuando esté, Windows la actualiza."),
         ("¿Funciona sin internet?", "Las órdenes fijas, tus proyectos y Diseño sí. La cuenta, las tareas y la IA necesitan internet, salvo que uses un modelo en tu PC."),
         ("¿Me cambia algo en la PC?", "No. Se instala en tu usuario, sin permisos de administrador, y se desinstala desde la configuración de Windows."),
     ])}
   </section>"""
-    pagina("desktop", "Timai Desktop: agente de IA para Windows, hecho en Uruguay", "Agente de IA en español rioplatense para tu PC: chat, programación, diseño, tareas, recordatorios y voz. Hecho en Uruguay. Gratis durante la beta.", cuerpo, "desktop", "img/desktop.webp", extra_head=datos_para_buscadores(ORGANIZACION, APLICACION))
+    pagina("desktop", "Timai Desktop: agente de IA para Windows, hecho en Uruguay", "Agente de IA en español rioplatense para tu PC: chat, programación, diseño, tareas, voz y un modo Empresa para llevar tu negocio. Hecho en Uruguay. Gratis durante la beta.", cuerpo, "desktop", "img/desktop.webp", extra_head=datos_para_buscadores(ORGANIZACION, APLICACION))
 
 
 # ---------------------------------------------------------------- Timai Print
@@ -1072,6 +1091,7 @@ def privacidad():
       <li>El micrófono se usa cuando tocás hablar, en una charla hablada o si prendiste «Manos libres», y lo apagás cuando quieras.</li>
       <li>En Ajustes → Memoria podés apagar la memoria, bajar una copia de tus charlas o borrarlas todas.</li>
       <li>Las tareas programadas se guardan y corren en nuestro servidor. Para vigilar una página o leer noticias, el servidor entra a la dirección que pusiste.</li>
+      <li>En el modo Empresa, las ventas, los gastos, las deudas, los clientes y las anotaciones quedan en tu PC. Si usás el chat en ese modo, la IA recibe el nombre del negocio, qué hacés, los productos con sus precios y costos y los totales de ventas y gastos. La lista de clientes no se manda; si nombrás a alguien en el chat, eso sí forma parte de la charla.</li>
       <li>Con el modelo propio de Timai, todo se procesa en tu PC.</li>
       <li>Se conecta a nuestro servidor solo para tu cuenta, tus tareas programadas y para hablar con tu celular y tus otros Timai.</li>
     </ul>
