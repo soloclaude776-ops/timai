@@ -163,6 +163,7 @@ class Nucleo:
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
 
     def detener(self):
+        self.negocio.pendiente()
         self.navegador.cerrar()
         self.asistente.detener()
         self.relay.detener()

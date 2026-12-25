@@ -104,6 +104,28 @@ async function borrarNeg(titulo, texto, ruta, id, recargar) {
   if (await confirmar(titulo, texto, "Borrar", true)) await intentar(async () => { await post(`/api/negocio/${ruta}`, { id }); recargar(); });
 }
 
+// ------------------------------------------------------------------ copias de seguridad
+async function copiasNeg(recargar) {
+  const r = await intentar(() => api("/api/negocio/copias"));
+  if (!r) return;
+  const caja = el("dialog", { className: "cuadro" }), cerrar = () => { caja.close(); caja.remove(); }, elegir = el("input", { type: "file", accept: ".json,application/json", hidden: true });
+  const cuando = (f) => new Date(`${f}T12:00`).toLocaleDateString("es-UY", { day: "numeric", month: "long" });
+  const estado = el("p", { textContent: r.error || (r.copias.length ? `La última es del ${cuando(r.copias[0])}.` : "Todavía no hay ninguna.") });
+  elegir.onchange = () => intentar(async () => {
+    const f = elegir.files[0]; elegir.value = "";
+    if (!f) return;
+    if (f.size > 60e6) throw new Error("Ese archivo es demasiado grande para ser una copia del negocio.");
+    if (!await confirmar("¿Recupero esta copia?", `Lo que tenés ahora en el negocio se cambia por lo de «${f.name}». Antes guardo lo actual en la misma carpeta, por si te arrepentís.`, "Recuperar")) return;
+    await post("/api/negocio/recuperar", { texto: await f.text() });
+    tomarFoto(await api("/api/estado")); aviso("Listo, recuperé la copia.", "ok"); cerrar(); recargar();
+  });
+  caja.append(marcoNeg(el("h2", { textContent: "Copias de seguridad" }), el("p", { className: "tenue", textContent: "Timai guarda una copia por día, sola, cuando anotás algo. Quedan las últimas 30." }), estado, el("p", { className: "ruta tenue", textContent: r.carpeta }),
+    el("p", { className: "tenue", textContent: "Están en esta misma PC: si se rompe, se pierden. Cada tanto llevate la última a un pendrive o a tu nube. Adentro están los nombres y teléfonos de tus clientes." }), elegir,
+    el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Recuperar una…", () => elegir.click(), { ico: "deshacer" }), boton("Guardar ahora", () => intentar(async () => { const x = await post("/api/negocio/copiar"); if (x.error) throw new Error(x.error); estado.textContent = "Listo: la copia de hoy quedó guardada."; }), { ico: "bajar", clase: "btn primario" }))));
+  caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
+  document.body.append(caja); caja.showModal();
+}
+
 // ------------------------------------------------------------------ presupuesto para mandar o imprimir
 function presupuesto(d) {
   const M = d.config.moneda, filas = el("div", { className: "neg-items" }), total = el("strong"), cliente = el("input", { placeholder: "Nombre", "aria-label": "Para quién" }), nota = el("input", { placeholder: "Ejemplo: vale por 15 días, seña del 50%", "aria-label": "Aclaración" });
@@ -264,7 +286,7 @@ Vistas.negocio = {
       if (!vivo || n !== turno || !d) return;
       const [t, b] = TITULOS_NEG[hoja] || [d.config.nombre || "Mi negocio", d.config.rubro || "Tus cuentas y tus ideas, en un solo lugar."];
       const borrador = $("textarea", cuerpo)?.value;   // si llega un cambio de otro lado, no se pierde lo que estaba escribiendo
-      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" ? [boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
+      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" ? [boton("Copias", () => copiasNeg(recargar), { ico: "archivo", titulo: "Copias de seguridad" }), boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
       cuerpo.replaceChildren(...HOJAS_NEG[hoja](d, recargar, estado).filter(Boolean));
       if (borrador && $("textarea", cuerpo)) $("textarea", cuerpo).value = borrador;
     };

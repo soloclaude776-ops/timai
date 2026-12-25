@@ -11,7 +11,10 @@ gasto con fiado=1: no movió plata todavía, y suma al saldo de esa persona hast
 
 import csv
 import io
+import json
+import logging
 import re
+import threading
 import time
 import unicodedata
 from datetime import date, timedelta
@@ -27,8 +30,18 @@ CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE INDEX IF NOT EXISTS i_neg_mov ON neg_movimientos(fecha);
 CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL);
 """
+log = logging.getLogger("timai.negocio")
 TIPOS = ("venta", "gasto", "cobro", "pago")
 MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
+# Lo que va en una copia de seguridad: tabla → columnas y de qué clase es cada una.
+TABLAS = {
+    "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float},
+    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float},
+    "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float},
+    "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float},
+}
+COPIA = re.compile(r"Negocio \d{4}-\d\d-\d\d\.json")
+GUARDAR_COPIAS = 30
 TOPE = 10 ** 13   # centésimos: cien mil millones
 
 
@@ -273,6 +286,7 @@ def _movimiento(p, o, neg):
 class Negocio:
     def __init__(self, almacen, config, eventos=None):
         self.a, self.config, self.eventos = almacen, config, eventos
+        self._copia, self.error_copia = None, ""
         with almacen._lock:
             almacen._db.executescript(ESQUEMA)
 
@@ -291,6 +305,86 @@ class Negocio:
     def _cambio(self):
         if self.eventos:
             self.eventos.publicar("negocio", {})
+            if not self._copia:   # una sola copia por tanda de cambios
+                self._copia = threading.Timer(60, self.copiar)
+                self._copia.daemon = True
+                self._copia.start()
+
+    # ---- copias de seguridad
+    @staticmethod
+    def carpeta():
+        from . import taller
+        return taller.carpeta_base() / "Copias"
+
+    def copiar(self):
+        """Una copia por día en Documentos\\Timai\\Copias, con lo último. Quedan las 30 más nuevas. Devuelve la ruta, o "" si no se pudo."""
+        t, self._copia = self._copia, None
+        if t:
+            t.cancel()
+        try:
+            c = self.carpeta()
+            c.mkdir(parents=True, exist_ok=True)
+            destino = c / f"Negocio {date.today().isoformat()}.json"
+            self._escribir_copia(destino)
+            for vieja in sorted(p for p in c.iterdir() if COPIA.fullmatch(p.name))[:-GUARDAR_COPIAS]:
+                vieja.unlink()
+            self.error_copia = ""
+            return str(destino)
+        except OSError as e:
+            log.warning("No pude guardar la copia del negocio: %s", e)
+            self.error_copia = f"Windows no me dejó guardar la copia: {e.strerror or e}"
+            return ""
+
+    def _escribir_copia(self, destino):
+        with self.a._lock:
+            datos = {t: self.a._leer(f"SELECT {', '.join(cols)} FROM {t} ORDER BY id") for t, cols in TABLAS.items()}
+        cfg = self.config.get("negocio")
+        tmp = destino.with_suffix(".tmp")   # si se corta la luz en el medio, la copia anterior sigue entera
+        tmp.write_text(json.dumps({"timai": "negocio", "version": 1, "negocio": {k: cfg.get(k, "") for k in ("nombre", "rubro", "moneda")}, "datos": datos}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(destino)
+
+    def pendiente(self):
+        """Al cerrar Timai: si quedó algo sin copiar, se copia ahora."""
+        if self._copia:
+            self.copiar()
+
+    def copias(self):
+        try:
+            l = sorted((p for p in self.carpeta().iterdir() if COPIA.fullmatch(p.name)), reverse=True)
+        except OSError:
+            l = []
+        return {"carpeta": str(self.carpeta()), "copias": [p.stem[8:] for p in l], "error": self.error_copia}
+
+    def recuperar(self, texto):
+        """Cambia todo lo del negocio por lo de la copia. Antes guarda lo que había, al lado de las copias. O entra entera o no cambia nada."""
+        mala = ErrorNegocio("Ese archivo no es una copia del negocio de Timai, o está dañado. No cambié nada.")
+        try:
+            d = json.loads(texto)
+            if d["timai"] != "negocio" or d["version"] != 1:
+                raise mala
+            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in d["datos"][t]] for t, cols in TABLAS.items()}
+            for m in d["datos"]["neg_movimientos"]:
+                if m["tipo"] not in TIPOS or not 0 < int(m["monto"]) <= TOPE:
+                    raise mala
+                date.fromisoformat(m["fecha"])
+            nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda")}
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+            raise mala
+        with self.a._lock:
+            if any(self.a._uno(f"SELECT 1 AS x FROM {t} LIMIT 1") for t in TABLAS):
+                c = self.carpeta()
+                c.mkdir(parents=True, exist_ok=True)
+                self._escribir_copia(c / f"Antes de recuperar {time.strftime('%Y-%m-%d %H%M%S')}.json")
+            try:
+                with self.a._db:
+                    for t, cols in TABLAS.items():
+                        self.a._db.execute(f"DELETE FROM {t}")
+                        self.a._db.executemany(f"INSERT INTO {t}({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", filas[t])
+            except (self.a._db.Error, OverflowError):
+                raise mala
+        self.config.actualizar({"negocio": nuevo})
+        self._cambio()
+        return sum(len(f) for f in filas.values())
 
     # ---- personas
     def contactos(self):

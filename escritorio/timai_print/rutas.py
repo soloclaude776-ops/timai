@@ -196,6 +196,10 @@ def crear_rutas(nucleo):
     def negocio_planilla():
         return Response(nucleo.negocio.planilla(), media_type="text/csv; charset=utf-8", headers={"Cache-Control": "no-store"})
 
+    @r.get("/api/negocio/copias")
+    def negocio_copias():
+        return nucleo.negocio.copias()
+
     @r.get("/api/negocio/persona/{cid}")
     def negocio_persona(cid: int):
         return {"movimientos": nucleo.negocio.movimientos(contacto=cid)}
@@ -206,6 +210,7 @@ def crear_rutas(nucleo):
         hoja = {"escribir": lambda: n.escribir(d.get("texto")), "borrar": lambda: n.borrar(d["id"]) and {}, "cambiar": lambda: n.cambiar(**d),
                 "anotar": lambda: {"id": n.anotar_ficha(**d)},
                 "contacto": lambda: n.guardar_contacto(**d), "borrar-contacto": lambda: n.borrar_contacto(d["id"]), "producto": lambda: n.guardar_producto(**d),
+                "copiar": lambda: {"ruta": n.copiar(), "error": n.error_copia}, "recuperar": lambda: {"cuantos": n.recuperar(str(d.get("texto") or ""))},
                 "borrar-producto": lambda: n.borrar_producto(d["id"]), "nota": lambda: {"id": n.guardar_nota(**d)}, "borrar-nota": lambda: n.borrar_nota(d["id"])}.get(que)
         if not hoja:
             return JSONResponse({"error": "No existe."}, 404)
