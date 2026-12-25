@@ -633,32 +633,44 @@ class Negocio:
 
     def anotar_ficha(self, tipo="", monto="", detalle="", contacto="", fiado=0, fecha=""):
         """Lo que se carga en el formulario. «3 tortas» en el detalle también descuenta de lo que queda."""
+        detalle, n, prod, unidades = self._de_ficha(tipo, detalle)
+        return self.anotar(tipo, a_centesimos(monto), detalle, n, contacto, fiado, fecha, prod, unidades)
+
+    def _de_ficha(self, tipo, detalle):
+        """«3 tortas» → ("tortas", 3, el producto, las unidades que se descuentan)."""
         detalle, n, prod, por = _limpiar(str(detalle or "")), None, None, 1
         if c := _CANT.fullmatch(llano(detalle)):
             n, detalle = float(CANT.get(c["n"]) or numero(c["n"])), detalle[c.start("que"):]
         if tipo == "venta" and detalle:
             prod, por = self.producto(detalle)
-        return self.anotar(tipo, a_centesimos(monto), detalle, n, contacto, fiado, fecha, prod["id"] if prod else None, (n or 1) * por if prod else 0)
+        return detalle, n, prod["id"] if prod else None, (n or 1) * por if prod else 0
 
     def borrar(self, id):
-        m = self.a._uno("SELECT * FROM neg_movimientos WHERE id=?", int(id))
-        if not m:
-            raise ErrorNegocio("Eso ya no está.")
-        with self.a._lock:
+        with self.a._lock:   # leer adentro: con dos toques seguidos, la cantidad volvía dos veces
+            m = self.a._uno("SELECT * FROM neg_movimientos WHERE id=?", int(id))
+            if not m:
+                raise ErrorNegocio("Eso ya no está.")
             self.a._hacer("DELETE FROM neg_movimientos WHERE id=?", m["id"])
             self._mover_stock(m["producto_id"], m["unidades"])
         self._cambio()
         return m
 
     def cambiar(self, id, monto, detalle="", fecha="", contacto="", fiado=0):
-        m = self.a._uno("SELECT * FROM neg_movimientos WHERE id=?", int(id))
-        if not m:
-            raise ErrorNegocio("Eso ya no está.")
-        contacto, fiado = str(contacto or "").strip(), int(bool(fiado) and m["tipo"] in ("venta", "gasto"))
-        if (fiado or m["tipo"] in ("cobro", "pago")) and not contacto:
-            raise ErrorNegocio("¿De quién es la cuenta? Falta el nombre.")
-        self.a._hacer("UPDATE neg_movimientos SET monto=?, que=?, fecha=?, contacto_id=?, fiado=? WHERE id=?", a_centesimos(monto), str(detalle or "").strip()[:120],
-                      una_fecha(fecha or m["fecha"]), self._persona(contacto) if contacto else None, fiado, m["id"])
+        with self.a._lock:
+            m = self.a._uno("SELECT * FROM neg_movimientos WHERE id=?", int(id))
+            if not m:
+                raise ErrorNegocio("Eso ya no está.")
+            contacto, fiado = str(contacto or "").strip(), int(bool(fiado) and m["tipo"] in ("venta", "gasto"))
+            if (fiado or m["tipo"] in ("cobro", "pago")) and not contacto:
+                raise ErrorNegocio("¿De quién es la cuenta? Falta el nombre.")
+            monto, fecha, detalle = a_centesimos(monto), una_fecha(fecha or m["fecha"]), _limpiar(str(detalle or ""))
+            que, n, prod, unidades = m["que"], m["cantidad"], m["producto_id"], m["unidades"]
+            if detalle != _limpiar(f"{corto(n)} {que}" if n else que):   # cambió lo que se vendió: vuelve lo de antes y se descuenta lo nuevo
+                que, n, prod, unidades = self._de_ficha(m["tipo"], detalle)
+                self._mover_stock(m["producto_id"], m["unidades"])
+                self._mover_stock(prod, -unidades)
+            self.a._hacer("UPDATE neg_movimientos SET monto=?, que=?, cantidad=?, producto_id=?, unidades=?, fecha=?, contacto_id=?, fiado=? WHERE id=?", monto, que[:120], n, prod, unidades,
+                          fecha, self._persona(contacto) if contacto else None, fiado, m["id"])
         self._cambio()
 
     # ---- notas

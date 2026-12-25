@@ -83,7 +83,7 @@ async function formMovimiento(d, tipo, m = {}, recargar) {
   const titulos = { venta: "Venta", gasto: "Gasto", cobro: "Me pagaron", pago: "Le pagué a alguien" }, fiable = tipo === "venta" || tipo === "gasto";
   const r = await dialogo({ titulo: m.id ? `Cambiar: ${titulos[tipo].toLowerCase()}` : titulos[tipo], aceptar: "Guardar", campos: [
     { id: "monto", etiqueta: "¿Cuánta plata?", tipo: "numero", valor: montoCampo(m.monto), ejemplo: "1.350" },
-    { id: "detalle", etiqueta: tipo === "venta" ? "¿Qué vendiste?" : tipo === "gasto" ? "¿En qué?" : "Detalle", valor: m.que, ejemplo: "Opcional", lista: tipo === "venta" ? listaDe(d.productos) : null },
+    { id: "detalle", etiqueta: tipo === "venta" ? "¿Qué vendiste?" : tipo === "gasto" ? "¿En qué?" : "Detalle", valor: m.cantidad ? `${cuantoNeg(m.cantidad)} ${m.que}`.trim() : m.que, ejemplo: tipo === "venta" ? "3 tortas" : "Opcional", lista: tipo === "venta" ? listaDe(d.productos) : null },
     { id: "contacto", etiqueta: tipo === "venta" || tipo === "cobro" ? "¿Quién?" : "¿A quién?", valor: m.contacto, ejemplo: fiable ? "Opcional" : "Nombre", lista: listaDe(d.contactos) },
     fiable && { id: "fiado", etiqueta: "¿Ya se pagó?", tipo: "elegir", valor: m.fiado ? "1" : "", opciones: [["", "Sí"], ["1", tipo === "venta" ? "No, me lo debe" : "No, lo debo"]] },
     { id: "fecha", etiqueta: "Fecha", tipo: "fecha", valor: m.fecha || d.hoy }].filter(Boolean) });
