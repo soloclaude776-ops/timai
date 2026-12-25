@@ -14,15 +14,15 @@ function paraVer(codigo, lengua, vigilar = true) {
 const esPagina = (codigo) => codigo.length > 400 || /<(!doctype|html|body|style|script|svg)\b/i.test(codigo);
 
 // Las páginas se guardan con marcas cortas (data-foto, data-icono). Para mostrarlas o bajarlas se les ponen las fotos, los íconos y las letras.
-const VESTIDAS = new Map();
+const VESTIDAS = new Map(), TRATADAS = new Set();
 function vestida(codigo) {
-  if (!/\bdata-(foto|icono)="|--titulo\s*:/.test(codigo)) return Promise.resolve(codigo);
+  if (!/\bdata-(foto|icono)="|--titulo\s*:/.test(codigo)) return Promise.resolve(remendar(codigo));
   if (!VESTIDAS.has(codigo)) {
     if (VESTIDAS.size > 30) VESTIDAS.delete(VESTIDAS.keys().next().value);
-    const p = post("/api/vestir", { codigo }).then((r) => r.codigo).catch(() => { VESTIDAS.delete(codigo); return codigo; });
+    const p = post("/api/vestir", { codigo }).then((r) => remendar(r.codigo)).catch(() => { VESTIDAS.delete(codigo); return remendar(codigo); });
     VESTIDAS.set(codigo, p);
   }
-  return Promise.race([VESTIDAS.get(codigo), new Promise((ok) => setTimeout(() => ok(codigo), 12000))]);
+  return Promise.race([VESTIDAS.get(codigo), new Promise((ok) => setTimeout(() => ok(remendar(codigo)), 12000))]);
 }
 const PAGINA = /```(html|svg)[^\n]*\n([\s\S]*?)(\n```|$)/gi;
 function ultimaPagina(texto) {
@@ -199,7 +199,21 @@ class PanelVista {
     const { fallas, faltan } = REVISADAS[codigo], v = this.o.versiones?.() || [];
     if (v.length && v.at(-1).codigo !== codigo) return;
     const ver = (ico, texto, ...b) => { this.nota.replaceChildren(icono(ico, 16), el("span", { textContent: texto }), ...b, botonIcono("cerrar", "Cerrar", () => { this.nota.hidden = true; REVISADAS[codigo] = { fallas: [], faltan: [] }; })); this.nota.hidden = false; };
-    if (faltan.length) ver("lapiz", `Faltan tus datos: ${faltan.slice(0, 3).join(", ")}${faltan.length > 3 ? "…" : ""}`, boton("Completar", () => this.completar(faltan), { clase: "btn chico" }));
+    // Salió rota: la arregla sola, la prueba y recién ahí la cambia. Hasta tres vueltas: un error suele tapar a otro.
+    if (fallas.some((x) => NO_ANDA.test(x)) && !TRATADAS.has(codigo)) {
+      TRATADAS.add(codigo);
+      ver("ojo", "Salió con un error. Lo estoy arreglando…");
+      let c = codigo, mal = fallas;
+      for (let i = 0; i < 3 && mal.length; i++) {
+        const r = await post("/api/reparar", { codigo: c, fallas: mal.filter((x) => NO_ANDA.test(x)).join("\n") }).catch(() => null);
+        if (!r?.codigo) break;
+        c = r.codigo; mal = (await revisarPagina(await vestida(c))).fallas.filter((x) => NO_ANDA.test(x));
+      }
+      if (turno !== this.turno || this.nodo.hidden || this.codigo !== codigo) return;
+      if (!mal.length && c !== codigo) { this.nota.hidden = true; TRATADAS.add(c); return this.o.alCambiar(c, "Arreglo automático: había salido con un error."); }
+    }
+    if (faltan.length && !fallas.some((x) => NO_ANDA.test(x))) ver("lapiz", `Faltan tus datos: ${faltan.slice(0, 3).join(", ")}${faltan.length > 3 ? "…" : ""}`, boton("Completar", () => this.completar(faltan), { clase: "btn chico" }));
+    else if (fallas.some((x) => NO_ANDA.test(x))) ver("ojo", "Me salió con un error y no anda bien.", boton("Arreglar", () => { this.nota.hidden = true; this.o.alPedir(pedirArreglo(fallas)); }, { clase: "btn chico primario" }));
     else if (fallas.length && this.error.hidden) ver("ojo", `Vi ${fallas.length === 1 ? "un detalle" : `${fallas.length} detalles`} para mejorar.`, boton("Ver", () => dialogo({ titulo: "Lo que vi", cancelar: "", aceptar: "Cerrar", cuerpo: el("ul", { className: "detalles" }, fallas.map((f) => el("li", { textContent: f }))) }), { clase: "btn chico" }), boton("Arreglar", () => { this.nota.hidden = true; this.o.alPedir(pedirArreglo(fallas)); }, { clase: "btn chico" }));
   }
   async completar(faltan) {

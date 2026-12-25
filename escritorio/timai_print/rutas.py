@@ -15,6 +15,7 @@ from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, pi
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
+from . import mente
 from .mente import ErrorMente
 from .relay_cliente import ErrorRelay
 from .taller import ErrorTaller
@@ -136,6 +137,16 @@ def crear_rutas(nucleo):
         """Le pone fotos, íconos y letras de verdad a una página, para mostrarla o bajarla (ver vestidor.py)."""
         codigo = str((await cuerpo(req)).get("codigo") or "")[:2_000_000]
         return await hacer(lambda: {"codigo": nucleo.vestidor.vestir(codigo)})
+
+    @r.post("/api/reparar")
+    async def reparar(req: Request):
+        """Arregla una página que salió con un error (la app lo pide sola, una vez por página)."""
+        d = await cuerpo(req)
+
+        def hacerlo():
+            ia = nucleo.proveedor()
+            return {"codigo": mente.reparar(ia, str(d.get("codigo") or "")[:60_000], d.get("fallas") or "") if ia else ""}
+        return await hacer(hacerlo)
 
     @r.get("/api/looks")
     def looks():

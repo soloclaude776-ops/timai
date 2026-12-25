@@ -284,7 +284,7 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
     if senalado:
         partes.append("El usuario señaló con el mouse este elemento de la página y habla de él:\n" + senalado[:700])
     if arte:
-        partes.append(creativo.parrafo(arte))
+        partes.append(creativo.parrafo(arte, tarea))
     if hablada:
         partes.append("Están charlando en voz alta: el usuario habla y tu respuesta se escucha. Contestá como en una charla, en una a tres frases cortas y sin "
                       "listas, tablas ni títulos. Lo que dijo lo escribió un reconocedor de voz: si una palabra no encaja, pensá cuál suena parecido. "
@@ -296,7 +296,7 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
     emojis = creativo.quiere_emojis(mensajes) or "emoji" in sobre_vos.lower()
     completo = yield from transmitir(ia, viaja, None if ia.contexto > 30000 else largo, pensar, parar, tarea=tarea, emojis=emojis)
     cortado = ia.fin == "length" and not frenado(parar)
-    if pagina and paginas.CAMBIOS.search(completo):
+    if pagina and paginas.CAMBIOS.search(completo := paginas.con_marco(completo)):
         completo = yield from _aplicar_cambios(ia, completo, pagina, pedido, parar)
         if cortado:   # la página ya quedó entera con lo que llegó: no hay un bloque abierto que seguir
             completo, cortado = completo + "\n\nMe quedé sin lugar antes de terminar. Pedime que siga con lo que falta.", False
@@ -361,16 +361,37 @@ def _aplicar_cambios(ia, completo, pagina, pedido, parar):
     nuevo, bien, mal = paginas.aplicar(completo, pagina, pistas)
     if not bien and not frenado(parar):   # copió mal el texto actual: un intento más, con la página delante
         yield {"t": "estado", "texto": "Acomodando el cambio…"}
-        nuevo, bien, mal = paginas.aplicar(ia.completar([
+        nuevo, bien, mal = paginas.aplicar(paginas.con_marco(ia.completar([
             {"role": "system", "content": "Cambiás una página web. Respondé SOLO un bloque ```cambios con pedazos «<<<<», texto actual "
              "copiado letra por letra, «====», texto nuevo, «>>>>», cada marca en su renglón. Pedazos cortos."},
             {"role": "user", "content": f"Pedido: {pedido[:1500]}\n\n" + ("\n\n".join(
                 f"Quisiste cambiar esto, que no está así en la página:\n{v}\n\npor esto:\n{n}\n\nLo que hay de verdad ahí:\n{p or '(nada parecido)'}" for v, n, p in pistas[:4])
                 or f"Página actual:\n{paginas.a_medida(pagina[1], pedido, tope=max(4000, ia.contexto - 6000))[0]}")}],
-            max_tokens=3000, parar=parar, tarea="cambiar"), pagina)
+            max_tokens=3000, parar=parar, tarea="cambiar")), pagina)
     if not bien:
         return "No pude hacer ese cambio en la página. Señalá la parte con el botón **Señalar**, o pedímelo de otra forma."
     return nuevo + ("\n\nUna parte del cambio no la pude ubicar; si falta algo, pedímelo de nuevo." if mal else "")
+
+
+REPARAR = ("Arreglás una página web o un juego hecho en un solo archivo que NO ANDA. Primero el error que te cuentan: mirá el renglón que está después de «acá:», fijate qué nombre de ese "
+           "renglón está mal escrito, vacío o todavía sin crear, y corregilo ahí o donde nace; ese es el primer pedazo. Después recorré el resto del código como si lo "
+           "estuvieras jugando (arrancar, tocar, perder, empezar otra vez) y arreglá cualquier otra cosa que lo rompa o no deje ver nada. No cambies el diseño, los "
+           "textos ni las reglas. Respondé SOLO un bloque ```cambios con uno o más pedazos así, cada marca en su renglón:\n<<<<\ntexto actual, copiado letra por "
+           "letra (de 1 a 8 renglones que aparezcan una sola vez)\n====\ntexto nuevo\n>>>>")
+
+
+def reparar(ia, codigo, fallas):
+    """La página arreglada, o «» si no se pudo. La app la prueba antes de mostrarla (web/panel.js)."""
+    fallas = str(fallas)[:1200]
+    muestra, _ = paginas.a_medida(codigo, fallas, tope=max(4000, min(15000, ia.contexto - 3500)))
+    pide = [{"role": "system", "content": REPARAR}, {"role": "user", "content": f"Qué pasa al abrirla:\n{fallas}\n\nEl archivo:\n{muestra}\n\nAcordate, lo que pasa es esto:\n{fallas}"}]
+    for _ in range(2):   # a veces contesta vacío
+        nuevo, bien, _mal = paginas.aplicar(paginas.con_marco(ia.completar(pide, max_tokens=3600, tarea="reparar")), ("html", codigo))
+        if bien or paginas.ultima(nuevo):
+            break
+    hecha = paginas.ultima(nuevo)
+    sirve = hecha and hecha[1] != codigo and len(hecha[1]) > len(codigo) * 0.6 and (bien or "<" in hecha[1][:200])
+    return hecha[1] if sirve else ""
 
 
 def leer(completo, cortado=False, frenado_=False):

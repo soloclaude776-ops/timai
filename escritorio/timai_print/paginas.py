@@ -27,6 +27,16 @@ def ultima(texto):
     return (m[-1].group(1).lower(), m[-1].group(2)) if m else None
 
 
+def con_marco(texto):
+    """A veces la IA manda los pedazos <<<< ==== >>>> sin abrir el bloque ```cambios (o en uno sin nombre): se lo pone."""
+    if CAMBIOS.search(texto) or not _PARCHE.search(texto):
+        return texto
+    todos = list(_PARCHE.finditer(texto))
+    antes, medio, despues = texto[:todos[0].start()], texto[todos[0].start():todos[-1].end()], texto[todos[-1].end():]
+    antes, despues = re.sub(r"```[^\n`]*\n\s*\Z", "", antes), re.sub(r"\A\s*\n```", "", despues)
+    return f"{antes.rstrip()}\n\n```cambios\n{medio}\n```\n{despues.lstrip()}".strip()
+
+
 def nombre(codigo):
     codigo = codigo[:5000]
     m = re.search(r"<title[^>]*>(.*?)</title>", codigo, re.S | re.I) or re.search(r"<h1[^>]*>(.*?)</h1>", codigo, re.S | re.I)
@@ -200,6 +210,9 @@ def aplicar(texto, pagina, pistas=None):
     bien, mal, bloques = 0, 0, CAMBIOS.findall(texto)
     for bloque in bloques:
         for viejo, nuevo in _PARCHE.findall(bloque):
+            if re.search(r"^\s*(?:<{4,}|={4,}|>{4,})\s*$", viejo + "\n" + nuevo, re.M):   # mezcló dos pedazos: las marcas quedarían escritas en la página
+                mal += 1
+                continue
             try:
                 codigo, bien = cambiar(codigo, viejo, nuevo), bien + 1
             except NoUbicado as e:

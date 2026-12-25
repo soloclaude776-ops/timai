@@ -51,7 +51,7 @@ BASE = (
 
 # ---------------------------------------------------------------- una receta por tarea (viaja solo la que hace falta)
 ENTREGA = ("Entregá UN bloque ```html completo, con <title>, CSS y JS adentro, sin internet ni librerías (localStorage, solo dentro de "
-           "try/catch): Timai lo muestra funcionando mientras lo escribís. Íconos: <i data-icono=\"ice cream\"></i>, vacío y con el nombre en inglés; Timai pone el dibujo. Fotos, solo si suman y hasta 4: <img data-foto=\"ice cream cone\" alt=\"…\"> con 2 a 4 palabras en inglés, sin src, con tamaño, object-fit:cover y un color de fondo en el CSS. ")
+           "try/catch): Timai lo muestra funcionando mientras lo escribís. Íconos: <i data-icono=\"NOMBRE\"></i>, vacío y con el nombre en inglés de lo que muestra; Timai pone el dibujo. Fotos, solo en páginas, si suman y hasta 4: <img data-foto=\"QUÉ SE VE\" alt=\"…\"> con 2 a 4 palabras en inglés sobre ESTE tema, sin src, con tamaño, object-fit:cover y un color de fondo en el CSS. ")
 PAGINA = (
     "PÁGINA WEB. " + ENTREGA + "Antes, la idea en una frase; después, hasta dos.\n"
     "- En <head>, un comentario de un renglón con tu plan: idea, escena, partes y gesto. Cumplilo.\n"
@@ -68,17 +68,22 @@ PAGINA = (
 )
 JUEGO = (
     "JUEGO. " + ENTREGA + "Antes, la idea en una frase; después, cómo se juega en otra.\n"
-    "- Una regla que se entiende jugando y UNA vuelta rara que lo aleja del clásico: algo se invierte, se comparte, se gasta o se "
-    "arriesga.\n"
+    "- Si es un juego conocido, se juega como todos lo conocen, completo y parejo: que se pueda ganar puntos desde la primera partida. Lo propio está en el "
+    "tema, los personajes y los detalles, y no cambia los controles ni cómo se gana.\n"
+    "- Se ve siempre todo lo que importa (la pelota, el arco, el jugador, los rivales), cada cosa con un color bien distinto del fondo, y grande.\n"
     "- Arranca con un toque. Al perder: puntos, récord y «Otra vez» al instante.\n"
     "- Anda con teclado Y con el dedo: pointer events, touch-action:none.\n"
+    "- Sin fotos: todo se dibuja en el canvas, y desde el primer instante se ve el escenario completo, también antes de tocar.\n"
     "- Un canvas que se adapta al ancho, requestAnimationFrame con delta (máximo 32 ms), un objeto con todo el estado, y "
     "actualizar() separado de dibujar().\n"
     "- Cada acierto se siente: partículas, un temblor corto, un número que salta, un sonido con AudioContext después del primer "
     "toque. Botón para silenciar.\n"
     "- Empieza fácil y sube de a poco. Siempre se ve por qué perdiste.\n"
     "- Personajes de formas simples con carácter (ojos, estirarse, inclinarse), no emojis.\n"
-    "- Antes de cerrar repasá: perder, reiniciar, bordes, toques muy rápidos, cambio de tamaño.\n"
+    "- Que ande a la primera. En canvas «var(--color)» no funciona: leé los colores una vez con getComputedStyle(document.documentElement)"
+    ".getPropertyValue('--acento').trim(). Encerrá cada translate entre ctx.save() y ctx.restore(). Una función que usás como valor tiene que tener return. "
+    "Nunca alert, confirm ni prompt: los carteles, en la pantalla. Una sola función empezar() para la primera vez y para «Otra vez».\n"
+    "- Antes de cerrar repasá renglón por renglón: arrancar, perder, reiniciar, bordes, toques muy rápidos, cambio de tamaño.\n"
     "Hasta 200 renglones."
 )
 HERRAMIENTA = (
@@ -98,6 +103,7 @@ DIBUJO = (
     "DIBUJO O LOGO. Entregá UN bloque ```svg con viewBox, <title> y formas simples; nada de texto suelto ni fotos. Antes, la idea "
     "en una frase.\n"
     "- Una sola imagen que una dos cosas del tema (una taza que es una luna, una llave que es un río).\n"
+    "- Antes de escribirlo ubicá cada parte con sus coordenadas: qué va arriba, qué toca a qué, y todo adentro del viewBox y centrado.\n"
     "- Se reconoce a 32 px y en un solo color. De 2 a 4 colores, trazos parejos, nada finito.\n"
     "- Si es un logo con nombre, dibujá las letras como formas o usá <text> con una letra común."
 )
@@ -190,9 +196,9 @@ def visuales(*cuales):
 # ---------------------------------------------------------------- qué está pidiendo
 # tarea: (tope de tokens de la respuesta, temperatura, razonamiento, razonamiento con «Pensar más», ¿primero el modelo chico?)
 PARAMETROS = {
-    "pagina": (5200, 1.0, "low", "medium", False), "juego": (5600, 0.9, "low", "medium", False),
-    "herramienta": (4600, 0.8, "low", "medium", False), "dibujo": (2600, 1.0, "low", "medium", False),
-    "cambiar": (3600, 0.4, "low", "medium", False), "texto": (1700, 1.0, "low", "medium", False),
+    "pagina": (5600, 0.9, "medium", "high", False), "juego": (6000, 0.7, "medium", "high", False),
+    "herramienta": (5200, 0.7, "medium", "high", False), "dibujo": (3400, 0.8, "medium", "high", False),
+    "cambiar": (3600, 0.4, "low", "medium", False), "reparar": (3600, 0.2, "medium", "high", False), "texto": (1700, 1.0, "low", "medium", False),
     "estudiar": (2400, 0.5, "medium", "high", False), "datos": (1800, 0.4, "low", "medium", False),
     "codigo": (2600, 0.3, "medium", "high", False), "charla": (1800, 0.7, "low", "high", False),
     "saludo": (500, 0.8, "low", "low", True), "proyecto": (5000, 0.3, "medium", "high", False),
@@ -333,7 +339,7 @@ def instrucciones(pedido, con_pagina=False, pc="", modo="", amplio=False, nuevo=
         partes += [r for t, r in (("cambiar", CAMBIAR), ("ver", VER), ("datos", visuales())) if t != tarea and r not in RECETAS[tarea]]
     partes.append(ETIQUETAS.replace("{pc}", pc and pc + " "))
     if arte and DIRECCIONES and tarea in VISTOSAS:
-        partes.append(parrafo(elegir(pedido, tarea)))
+        partes.append(parrafo(elegir(pedido, tarea), tarea))
     return "\n\n".join(x for x in partes if x), PARAMETROS[tarea][0]
 
 
@@ -429,8 +435,13 @@ def looks():
     return [{"id": d["id"], "nombre": d["nombre"], "v": variables(d)} for d in DIRECCIONES]
 
 
-def parrafo(d):
+def parrafo(d, tarea="pagina"):
     """La dirección de arte como la lee la IA (unos 250 tokens). Va al final de las instrucciones, porque cambia en cada pedido."""
+    if tarea == "juego":   # en un juego, el «gesto» de la dirección de arte (un vúmetro, un menú viejo) enreda las reglas: solo colores y letras
+        return ("COLORES Y LETRAS DEL JUEGO (si la persona pidió otros, ganan los suyos). Copiá esto en el CSS:\n:root{"
+                + ";".join(f"{k}:{v}" for k, v in variables(d).items()) + "}\n"
+                "Botones y carteles, con var(). Adentro del canvas, el escenario en --panel o --fondo y lo que se mueve en --tinta y --acento; podés sumar los colores "
+                "reales de las cosas (pasto verde, pelota blanca, frutas de distintos colores) siempre que se distingan del fondo.")
     return (
         f"DIRECCIÓN DE ARTE: «{d['nombre']}». Seguila de verdad y adaptala al tema: que se note la idea, no el disfraz. Si la persona pidió "
         "colores, letra o estilo, eso gana.\n"

@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.5.9"
+VERSION = "0.6.0"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -1146,6 +1146,17 @@ async def vestir(req: Request):
     codigo = str((await _json(req, 600_000)).get("codigo") or "")
     async with _vistiendo:
         return {"codigo": await run_in_threadpool(_vestidor.vestir, codigo)}
+
+
+@app.post("/api/reparar")
+async def reparar(req: Request):
+    """Arregla una página que salió con un error. La app lo pide sola; no le gasta mensajes a la persona, por eso tiene su propio tope."""
+    u = await run_in_threadpool(_dueno, req)
+    acceso.freno(("reparar", u["id"]), 20, 86400, "Hoy ya arreglé muchas páginas solo. Pedime el arreglo en la charla.")
+    d = await _json(req, 200_000)
+    motor = charlas.IaServidor(u)
+    motor.completar = lambda mensajes, max_tokens=1200, parar=None, tarea="": ia.completar(mensajes, max_tokens, None, tarea)
+    return {"codigo": await run_in_threadpool(mente.reparar, motor, str(d.get("codigo") or "")[:60_000], d.get("fallas") or "")}
 
 
 @app.exception_handler(lectura.ErrorLectura)

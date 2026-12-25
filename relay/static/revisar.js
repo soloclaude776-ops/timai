@@ -12,9 +12,9 @@ function medirAdentro() {
     if (/^(click|submit|change|input|pointer(down|up)|mouse(down|up)|touch(start|end))$/.test(tipo)) oyen.add(this);
     return oir.call(this, tipo, ...r);
   };
-  oir.call(window, "error", (e) => { if (e.message) errores.push(e.message); }, true);
+  oir.call(window, "error", (e) => { if (e.message) { errores.push(e.message); lugar ||= [e.lineno, e.colno]; } }, true);
   oir.call(window, "unhandledrejection", (e) => errores.push(String(e.reason)));
-  let ANCHO = 390;
+  let ANCHO = 390, lugar = null;
   const todos = (q) => [...document.querySelectorAll(q)];
   const seVe = (n) => { const r = n.getBoundingClientRect(), s = getComputedStyle(n); return r.width > 1 && r.height > 1 && s.visibility === "visible" && s.display !== "none"; };
   const texto = (n) => (n.innerText || n.getAttribute("aria-label") || n.textContent || "").replace(/\s+/g, " ").trim();
@@ -102,7 +102,26 @@ function medirAdentro() {
     });
     const relleno = cuerpo.match(RELLENO_), faltan = [...new Set(cuerpo.match(/\[[^\[\]\n]{2,40}\]/g) || [])].filter((x) => /[a-záéíóúñ]{2}/i.test(x)).slice(0, 8);
     if (relleno) f.push(`Quedó texto de relleno («${relleno[0]}»): poné algo real del tema.`);
-    parent.postMessage({ timai: "control", fallas: f, faltan }, "*");
+    // Y ahora la usa un segundo, como quien prueba: hay errores que saltan recién al tocar o al jugar.
+    const habia = errores.length;
+    bien(() => {
+      const tocar = (n) => { const r = n.getBoundingClientRect(), d = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, isPrimary: true, pressure: 0.5 }; for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) n.dispatchEvent(new (t[0] === "p" ? PointerEvent : MouseEvent)(t, d)); };
+      todos("canvas,button").filter((n) => seVe(n) && !n.disabled).slice(0, 4).forEach(tocar);
+      for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", " "]) for (const t of ["keydown", "keyup"]) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(t, { key: k, code: k === " " ? "Space" : k, bubbles: true, cancelable: true }));
+    });
+    setTimeout(() => {
+      if (errores.length > habia && !habia) f.unshift(`Da este error: ${errores[habia].slice(0, 160)}`);
+      bien(() => {
+        const liso = todos("canvas").find((c) => {
+          const r = c.getBoundingClientRect(), x = seVe(c) && r.width > 150 && r.height > 150 && c.getContext("2d");
+          if (!x) return false;
+          const p = new Uint32Array(x.getImageData(0, 0, c.width, c.height).data.buffer);
+          return p.every((v) => v === p[0]) && (p[0] >>> 24 > 250 || r.width * r.height > innerWidth * innerHeight * 0.3);
+        });
+        if (liso) f.push("El dibujo del juego sale vacío o todo de un solo color: no se ve nada, ni al abrirlo ni después de tocar.");
+      });
+      parent.postMessage({ timai: "control", fallas: f, faltan, lugar }, "*");
+    }, 900);
   };
   oir.call(window, "load", () => setTimeout(medir, 1100));
 }
@@ -115,7 +134,11 @@ function revisarPagina(codigo, espera = 5000) {
     Object.assign(f, { tabIndex: -1, inert: true, title: "" });
     f.style.cssText = "position:fixed;left:0;top:0;width:390px;height:844px;border:0;opacity:0;pointer-events:none;z-index:-1";
     const fin = (r) => { removeEventListener("message", oir); clearTimeout(reloj); f.remove(); listo(r); };
-    const oir = (e) => { if (e.source === f.contentWindow && e.data?.timai === "control") fin({ fallas: e.data.fallas, faltan: e.data.faltan }); };
+    const oir = (e) => { if (e.source === f.contentWindow && e.data?.timai === "control") fin({ fallas: e.data.fallas.map(donde(e.data.lugar)), faltan: e.data.faltan }); };
+    const donde = (l) => (x) => {   // el pedazo de código donde saltó: la IA lo encuentra mucho mejor
+      const r = /^Da este error/.test(x) && l?.[0] > 0 && f.srcdoc.split("\n")[l[0] - 1], a = Math.max(0, (l?.[1] || 1) - 80);
+      return r && r.trim() ? `${x} — acá: ${r.slice(a, a + 160).trim()}` : x;
+    };
     const reloj = setTimeout(() => fin({ fallas: ["La página se tranca: algo se repite sin parar."], faltan: [] }), espera);
     addEventListener("message", oir);
     const medir = medirAdentro.toString().replace("RELLENO_", RELLENO.toString());
@@ -124,8 +147,56 @@ function revisarPagina(codigo, espera = 5000) {
   });
 }
 
+/** ¿Es de las que no dejan usarla? Esas la app las arregla sola. */
+const NO_ANDA = /^(Da este error|La página sale vacía|La página se tranca|El dibujo del juego)/;
+
 /** Lo que se manda a la IA si la persona toca «Arreglar N detalles». */
 const pedirArreglo = (fallas) => `Revisé la página en un celular y hay que corregir esto:\n${fallas.slice(0, 4).map((x, i) => `${i + 1}. ${x}`).join("\n")}\nTocá solo eso, sin cambiar el diseño ni los textos.`;
+
+/** Corre dentro de la página: en un <canvas>, «var(--acento)» no es un color y todo sale negro. Lo cambia por el color de verdad. */
+function colorEnLienzo() {
+  const P = CanvasRenderingContext2D.prototype;
+  for (const k of ["fillStyle", "strokeStyle", "shadowColor"]) {
+    const d = Object.getOwnPropertyDescriptor(P, k);
+    Object.defineProperty(P, k, { ...d, set(v) {
+      const e = this.canvas.isConnected ? this.canvas : document.documentElement;
+      d.set.call(this, typeof v === "string" && v.includes("var(") ? v.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/g, (_, n, otro) => getComputedStyle(e).getPropertyValue(n).trim() || otro || "") : v);
+    } });
+  }
+}
+
+/** Acá la página corre encerrada y no puede guardar nada: en vez de dar error, guarda en la memoria. Bajada, usa lo de siempre. */
+function guardarEnMemoria() {
+  for (const n of ["localStorage", "sessionStorage"]) try { window[n].length; } catch (e) {
+    const m = new Map(), s = { getItem: (k) => (m.has(String(k)) ? m.get(String(k)) : null), setItem: (k, v) => void m.set(String(k), String(v)), removeItem: (k) => void m.delete(String(k)), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null };
+    Object.defineProperty(s, "length", { get: () => m.size });
+    Object.defineProperty(window, n, { configurable: true, value: s });
+  }
+}
+
+/** Encerrada, los carteles del navegador no salen: «¿Otra vez?» daba siempre que no y el juego quedaba trabado. Los avisos se muestran adentro y las preguntas siguen. */
+function cartelesAdentro() {
+  if (origin !== "null") return;
+  window.alert = (t) => {
+    const d = document.createElement("div");
+    d.textContent = String(t ?? ""); d.setAttribute("role", "status");
+    d.style.cssText = "position:fixed;left:50%;top:24px;transform:translateX(-50%);max-width:80vw;padding:12px 18px;border-radius:12px;background:#111;color:#fff;font:600 17px system-ui;z-index:99999;text-align:center";
+    document.body.append(d); setTimeout(() => d.remove(), 2600);
+  };
+  window.confirm = (t) => { alert(t); return true; };
+  window.prompt = (t, v) => v ?? "";
+}
+
+/** Errores que la IA repite y se arreglan sin preguntarle. */
+function remendar(codigo) {
+  let c = codigo.replace(/\(\s*\(\)\s*=>\s*(['"])use strict\1\s*;/g, "(()=>{$1use strict$1;");
+  const pone = [[/(?:fill|stroke|shadow)(?:Style|Color)[^;\n]*var\(\s*--/, colorEnLienzo], [/\b(?:local|session)Storage\b/, guardarEnMemoria], [/\b(?:alert|confirm|prompt)\(/, cartelesAdentro]]
+    .filter(([usa, f]) => usa.test(c) && !c.includes(`function ${f.name}`)).map(([, f]) => `<script>(${f})()</` + "script>").join("");
+  if (pone) {
+    c = /<head[^>]*>/i.test(c) ? c.replace(/<head[^>]*>/i, (m) => m + pone) : pone + c;
+  }
+  return c;
+}
 
 /** Lo que se puede arreglar solo: idioma, tamaño de celular, título de la pestaña y respetar a quien pide menos movimiento. */
 function arreglarGratis(codigo) {
