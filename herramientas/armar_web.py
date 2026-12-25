@@ -791,6 +791,7 @@ def desktop():
     cuerpo += galeria([
         ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
         ("img/app-crear.webp", "La parte Crear del modo Empresa: posts, promos, eslogan, lista de precios, presupuesto y más", "Crear: ideas y textos para tu negocio"),
+        ("img/app-mipagina.webp", "Tres estilos de página para un negocio inventado, con botones para elegir cantidades y pedir por WhatsApp", "Tu página: el cliente arma el pedido y te llega por WhatsApp"),
     ], "Modo Empresa: para llevar tu negocio", " pantallas").replace("</h2>", "</h2>\n    <p class=\"nota-empresa\">Un menú más simple, pensado para el que vende. Escribís como hablás y Timai lo anota y hace las cuentas.</p>", 1)
     cuerpo += f"""
   <section class="seccion">
@@ -804,7 +805,7 @@ def desktop():
         ("Precios y promos", "Ponés cuánto te cuesta y Timai te saca el precio. Antes de lanzar una promo ves si ganás o perdés."),
         ("Para crear", "Posts, guion de un video, eslogan, logo, afiche y presupuestos, con los datos de tu negocio. Lo que te cuesta cada cosa no se le pasa a la IA cuando pedís algo para mostrar."),
         ("Lista de precios", "Sale prolija con lo que ya cargaste: la imprimís, la guardás en PDF, la copiás para WhatsApp o la hacés imagen. Se arma en tu PC."),
-        ("Tu página, con tu WhatsApp", "Pedile a Timai la página de tu negocio: sale con tus productos, tus precios y un botón que abre tu WhatsApp. El número no pasa por la IA: lo pone Timai en tu PC."),
+        ("Tu página, con pedidos", "Elegís estilo y colores, ponés una foto y queda lista con tus productos. Tu cliente marca cuánto quiere y el pedido te llega escrito por WhatsApp, con el total. Se arma en tu PC, sin IA."),
         ("Ideas y copias, solas", "Cada día, algo chico para probar en tu negocio. Y cada día que anotás, una copia en tus Documentos por si cambiás de PC."),
     ])}
     <p class="nota-empresa">Las cuentas, los clientes y las anotaciones quedan en tu PC. Lo que entra y lo que sale lo bajás para Excel cuando quieras. El modo Empresa es para ordenarte: no hace facturas ni reemplaza a un contador.</p>

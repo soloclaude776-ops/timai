@@ -6,6 +6,7 @@ const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caj
 const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "Ana me devolvió 1 torta"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
+const PEDIDO_PAGINA = "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme.";
 const CREAR = [
   ["Para vender", [
     ["imagen", "Imagen para redes", "placa"],
@@ -20,7 +21,7 @@ const CREAR = [
     ["paleta", "Un logo", "#/diseno"],
     ["persona", "Mi historia", "Haceme preguntas de a una para contar la historia de mi negocio, y al final escribila en dos párrafos."]]],
   ["Para mostrar", [
-    ["globo", "Una página", "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme."],
+    ["globo", "Una página", "pagina"],
     ["tabla", "Lista de precios", "lista"],
     ["imagen", "Un afiche", "#/diseno"],
     ["archivo", "Un presupuesto", "presupuesto"]]],
@@ -319,8 +320,8 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
-const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Elegí algo y queda escrito en el chat, para que lo cambies antes de mandarlo."] };
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
 
 Vistas.negocio = {
   montar(raiz, [hoja]) {
