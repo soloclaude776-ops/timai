@@ -15,7 +15,7 @@ const AYUDA = [
   { ico: "reloj", titulo: "Que trabaje solo", nota: "Las tareas corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", lista: [
     ["El clima cada mañana", { ir: "#/tareas" }], ["Avisarte si se cae tu página", { ir: "#/tareas" }], ["Las noticias del día", { ir: "#/tareas" }]] },
   { ico: "monitor", titulo: "Tu PC", nota: "Abre y busca. Nunca borra ni mueve archivos tuyos.", pc: true, lista: [
-    ["Abrí la calculadora"], ["Abrí la carpeta descargas"], ["Buscá el archivo presupuesto"], ["¿Va a llover mañana en Colonia?"], ["¿Cuánto es 15% de 2400?"], ["¿Qué hora es en Madrid?"], ["Buscá en YouTube tango para principiantes"]] },
+    ["Abrí la calculadora"], ["Abrí la carpeta descargas"], ["Buscá el archivo presupuesto"], ["¿Va a llover mañana en Colonia?"], ["¿Cuánto es 15% de 2400?"], ["¿Qué hora es en Madrid?"], ["Poné Jaime Roos en Spotify"], ["Buscá zapatillas en Mercado Libre"]] },
   { ico: "globo", titulo: "Internet", nota: "Busca y te cuenta de dónde lo sacó.", lista: [
     ["¿Qué pasó hoy en Uruguay?", { modo: "internet" }], ["¿Cuándo juega Nacional?"], ["¿A cuánto está el dólar?"], ["Averiguame qué hace falta para sacar la cédula", { modo: "internet" }]] },
   { ico: "senalar", titulo: "Navegar por vos", nota: "Lo hace a la vista. Antes de mandar o aceptar algo, te pregunta. Con bancos y pagos no toca nada.", pc: true, lista: [

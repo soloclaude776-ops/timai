@@ -37,8 +37,28 @@ SITIOS = {
     "instagram": "https://www.instagram.com", "facebook": "https://www.facebook.com", "tiktok": "https://www.tiktok.com",
     "netflix": "https://www.netflix.com", "whatsapp": "https://web.whatsapp.com", "makerworld": "https://makerworld.com",
     "wikipedia": "https://es.wikipedia.org", "github": "https://github.com", "timaitec": "https://timaitec.com",
-    "timai tec": "https://timaitec.com", "mercado libre": "https://www.mercadolibre.com.uy",
+    "timai tec": "https://timaitec.com", "mercado libre": "https://www.mercadolibre.com.uy", "spotify": "https://open.spotify.com",
+    "youtube music": "https://music.youtube.com", "maps": "https://www.google.com/maps", "google maps": "https://www.google.com/maps",
+    "pinterest": "https://www.pinterest.com", "discord": "https://discord.com/app", "duolingo": "https://www.duolingo.com", "canva": "https://www.canva.com",
+    "drive": "https://drive.google.com", "google drive": "https://drive.google.com", "twitch": "https://www.twitch.tv", "x": "https://x.com",
+    "linkedin": "https://www.linkedin.com", "chatgpt": "https://chatgpt.com", "pedidos ya": "https://www.pedidosya.com.uy", "pedidosya": "https://www.pedidosya.com.uy",
 }
+
+# Dónde se puede buscar algo directo: (cómo se dice, dirección). Se abre la página o la app, sin cuenta ni permisos.
+BUSCA_EN = {
+    "youtube": ("YouTube", "https://www.youtube.com/results?search_query={}"), "google": ("Google", "https://www.google.com/search?q={}"),
+    "spotify": ("Spotify", "https://open.spotify.com/search/{}"), "youtube music": ("YouTube Music", "https://music.youtube.com/search?q={}"),
+    "netflix": ("Netflix", "https://www.netflix.com/search?q={}"), "mercado libre": ("Mercado Libre", "https://listado.mercadolibre.com.uy/{}"),
+    "maps": ("Google Maps", "https://www.google.com/maps/search/{}"), "wikipedia": ("Wikipedia", "https://es.wikipedia.org/w/index.php?search={}"),
+    "tiktok": ("TikTok", "https://www.tiktok.com/search?q={}"), "pinterest": ("Pinterest", "https://www.pinterest.com/search/pins/?q={}"),
+}
+_EN = r"(youtube music|youtube|spotify|netflix|mercado ?libre|google maps|maps|wikipedia|tiktok|pinterest|google|internet|la web)"
+
+
+def _sitio(s):
+    s = {"mercadolibre": "mercado libre", "google maps": "maps"}.get(s, s)
+    return s if s in BUSCA_EN else "google"
+
 
 # Nombres comunes → cómo figura el programa en el menú Inicio (español o inglés).
 APODOS = {
@@ -90,14 +110,15 @@ def entender(texto, ahora=None):
     if r:
         return r
 
-    m = re.search(r"\b(?:busca\w*|googlea\w*)\s+(?:en\s+)?(youtube|google|internet|la web)\s+(.+)", t)
+    m = re.search(rf"\b(?:busca\w*|googlea\w*)\s+(?:en\s+)?{_EN}\s+(.+)", t)
     if m:
-        return "buscar_web", {"texto": _limpiar(texto[m.start(2):]),
-                              "sitio": "youtube" if m.group(1) == "youtube" else "google"}
-    m = re.search(r"\bbusca\w*\s+(.+?)\s+en\s+(youtube|google|internet|la web)\W*$", t)
+        return "buscar_web", {"texto": _limpiar(texto[m.start(2):]), "sitio": _sitio(m.group(1))}
+    m = re.search(rf"\bbusca\w*\s+(.+?)\s+en\s+{_EN}\W*$", t)
     if m:
-        return "buscar_web", {"texto": _limpiar(texto[m.start(1):m.end(1)]),
-                              "sitio": "youtube" if m.group(2) == "youtube" else "google"}
+        return "buscar_web", {"texto": _limpiar(texto[m.start(1):m.end(1)]), "sitio": _sitio(m.group(2))}
+    m = re.match(r"\W*(?:pone(?:me|le)?|pon|reproduci(?:me)?|quiero (?:escuchar|oir)|hace(?:me)? sonar)\s+(?:musica de |la cancion |el tema |algo de |a )?(.+?)\s+en\s+(spotify|youtube music|youtube)\W*$", t)
+    if m:
+        return "buscar_web", {"texto": _limpiar(texto[m.start(1):m.end(1)]), "sitio": m.group(2)}
     m = re.search(r"\bgooglea\w*\s+(.+)", t)
     if m:
         return "buscar_web", {"texto": _limpiar(texto[m.start(1):]), "sitio": "google"}
@@ -258,10 +279,9 @@ class Asistente:
     def buscar_web(self, texto="", sitio="google"):
         if not texto:
             raise ErrorAsistente("Decime qué querés buscar.")
-        q = urllib.parse.quote_plus(texto)
-        self._lanzar(f"https://www.youtube.com/results?search_query={q}" if sitio == "youtube"
-                     else f"https://www.google.com/search?q={q}")
-        return f"Busco «{texto}» en {'YouTube' if sitio == 'youtube' else 'Google'}."
+        nombre, url = BUSCA_EN.get(sitio) or BUSCA_EN["google"]
+        self._lanzar(url.format(urllib.parse.quote(texto, safe="")))
+        return f"Busco «{texto}» en {nombre}."
 
     # ---- archivos
     def buscar_archivos(self, texto=""):

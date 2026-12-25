@@ -61,13 +61,20 @@
   {"id": "beehiiv", "nombre": "beehiiv", "que": "Tu boletín por correo.", "lee": "publicaciones y suscriptores", "escribe": "", "ejemplos": ["¿Cuántos suscriptores sumé este mes?"], "web": "https://www.beehiiv.com", "url": "https://mcp.beehiiv.com/mcp", "emisor": "https://mcp.beehiiv.com", "pedir": "read", "anula": false},
   {"id": "huggingface", "nombre": "Hugging Face", "que": "Modelos de IA, datos y demos.", "lee": "modelos, datos y tus espacios", "escribe": "", "ejemplos": ["Buscá un modelo chico para español"], "web": "https://huggingface.co", "url": "https://huggingface.co/mcp", "emisor": "https://huggingface.co", "pedir": "", "anula": true},
   {"id": "gitlab", "nombre": "GitLab", "que": "Tu código y tus pendientes.", "lee": "proyectos, pendientes y cambios", "escribe": "pendientes", "ejemplos": ["¿Qué pendientes tengo abiertos?"], "web": "https://gitlab.com", "url": "https://gitlab.com/api/v4/mcp", "emisor": "https://gitlab.com", "pedir": "mcp", "anula": true},
-  {"id": "postman", "nombre": "Postman", "que": "Tus pruebas de API.", "lee": "colecciones y espacios", "escribe": "colecciones", "ejemplos": ["¿Qué colecciones tengo?"], "web": "https://www.postman.com", "url": "https://mcp.postman.com/minimal", "emisor": "https://mcp.postman.com", "pedir": "", "anula": true}
+  {"id": "postman", "nombre": "Postman", "que": "Tus pruebas de API.", "lee": "colecciones y espacios", "escribe": "colecciones", "ejemplos": ["¿Qué colecciones tengo?"], "web": "https://www.postman.com", "url": "https://mcp.postman.com/minimal", "emisor": "https://mcp.postman.com", "pedir": "", "anula": true},
+  {"id": "strava", "nombre": "Strava", "que": "Tus salidas a correr, en bici o a caminar.", "lee": "tus actividades y tu perfil", "escribe": "", "ejemplos": ["¿Cuánto corrí esta semana?", "Compará mis últimas dos salidas"], "web": "https://www.strava.com", "url": "https://mcp.strava.com/mcp", "emisor": "https://www.strava.com", "pedir": "read activity:read", "anula": true},
+  {"id": "udemy", "nombre": "Udemy", "que": "Buscá cursos y seguí los tuyos.", "lee": "cursos y tu avance", "escribe": "", "ejemplos": ["Buscame un curso de Python en español"], "web": "https://www.udemy.com", "url": "https://api.udemy.com/mcp", "emisor": "https://api.udemy.com", "pedir": "course:read mcp:read offline", "anula": false},
+  {"id": "mercadopago", "nombre": "Mercado Pago", "que": "La ayuda oficial para cobrar en tu página.", "lee": "la guía y tus integraciones", "escribe": "", "ejemplos": ["¿Cómo pongo un botón de pago en mi página?"], "web": "https://www.mercadopago.com.uy", "url": "https://mcp.mercadopago.com/mcp", "emisor": "https://mcp.mercadopago.com/mcp", "pedir": "read offline_access", "anula": false}
  ],
  "pronto": [
   {"id": "drive", "nombre": "Google Drive", "que": "Guardar en tu Drive lo que hacés en Timai."},
   {"id": "calendar", "nombre": "Google Calendar", "que": "Tus eventos."},
   {"id": "gmail", "nombre": "Gmail", "que": "Tus correos."},
   {"id": "canva", "nombre": "Canva", "que": "Tus diseños."},
-  {"id": "asana", "nombre": "Asana", "que": "Las tareas de tu equipo."}
+  {"id": "asana", "nombre": "Asana", "que": "Las tareas de tu equipo."},
+  {"id": "spotify", "nombre": "Spotify", "que": "Tus listas. Mientras tanto: «poné Jaime Roos en Spotify»."},
+  {"id": "discord", "nombre": "Discord", "que": "Tus servidores y mensajes."},
+  {"id": "slack", "nombre": "Slack", "que": "Los mensajes de tu equipo."},
+  {"id": "figma", "nombre": "Figma", "que": "Tus diseños."}
  ]
 }
