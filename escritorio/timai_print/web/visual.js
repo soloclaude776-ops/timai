@@ -100,8 +100,20 @@ const Visual = (() => {
   }
 
   // ---------------------------------------------------------------- estudiar
+  // La correcta viene aparte, escrita («bien»), y acá se mezcla con las otras: con un número la IA a veces marcaba la que no era.
+  const AL_FINAL = /^(tod[ao]s|ningun[ao]|amb[ao]s)\b/i;
+  function opciones(q) {
+    const viejas = lista(q.opciones, 6).map((o) => txt(o, 160)), limpia = (t) => t.trim().toLowerCase();
+    const bien = q.bien != null ? txt(q.bien, 160) : typeof q.ok === "string" && !/^\d$/.test(q.ok) ? viejas.find((o) => limpia(o) === limpia(q.ok)) || "" : null;
+    if (bien === null) return { o: viejas, ok: Number(q.ok) || 0 };
+    if (!bien.trim()) return { o: [], ok: 0 };
+    const mal = (q.mal != null ? (Array.isArray(q.mal) ? lista(q.mal, 5) : [q.mal]).map((o) => txt(o, 160)) : viejas).filter((o, i, t) => o.trim() && limpia(o) !== limpia(bien) && t.findIndex((x) => limpia(x) === limpia(o)) === i);
+    const peso = (t) => { let h = 7; for (const c of txt(q.p, 300) + t) h = (h * 31 + c.charCodeAt(0)) % 9973; return h + (AL_FINAL.test(t) ? 1e5 : 0); };   // siempre el mismo orden para la misma pregunta
+    const o = [bien, ...mal].sort((a, b) => peso(a) - peso(b));
+    return { o, ok: o.indexOf(bien) };
+  }
   function quiz(d) {
-    const P = lista(d.preguntas, 20).map((q) => ({ p: txt(q.p, 300), o: lista(q.opciones, 6).map((o) => txt(o, 160)), ok: Number(q.ok) || 0, porque: txt(q.porque, 300) })).filter((q) => q.p && q.o.length > 1 && q.ok < q.o.length);
+    const P = lista(d.preguntas, 20).map((q) => ({ p: txt(q.p, 300), ...opciones(q), porque: txt(q.porque, 300) })).filter((q) => q.p && q.o.length > 1 && q.ok < q.o.length);
     if (!P.length) throw new Error("sin preguntas");
     const cuerpo = el("div", { className: "quiz" }), barra = el("div", { className: "quiz-avance" }, P.map(() => el("i")));
     let i = 0, bien = 0;
@@ -178,6 +190,7 @@ const Visual = (() => {
       for (const t of trozos) try { const d = JSON.parse(t.trim().replace(/,\s*([}\]])/g, "$1")); r.push(TIPOS[d.tipo](d)); } catch (e) { return null; }
       return r.length ? el("div", { className: "visuales" }, r) : null;
     },
+    es: (codigo) => /^\s*\[?\s*\{\s*"tipo"\s*:\s*"(?:grafico|quiz|tarjetas|pasos|linea|comparar|mapa)"/.test(codigo),   // a veces la IA le pone «json» en vez de «visual»
     haciendo: () => el("div", { className: "visual haciendo", role: "status" }, el("i"), el("i"), el("i"), el("small", { textContent: "Dibujando…" })),
   };
 })();

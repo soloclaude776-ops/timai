@@ -119,6 +119,7 @@ TEXTO = (
     "- Una idea por párrafo. Frases cortas mezcladas con alguna larga. Verbos antes que adjetivos, ejemplos antes que conceptos.\n"
     "- Que suene a una persona de acá, de vos, salvo que pidan otra cosa. Suena a máquina: «en el mundo actual», «no solo… sino "
     "también», «sumergite», «un sinfín de», los adjetivos de a tres y cerrar repitiendo lo dicho.\n"
+    "- Lo que no te dijeron (nombres, motivos, fechas, cuántos días) va entre [corchetes] para completar: no inventes excusas ni plazos.\n"
     "- Largo según el lugar: WhatsApp, 40 a 80 palabras; posteo, 60 a 120; mail, asunto y hasta 150. Si piden un largo, ese.\n"
     "- Un cuento: alguien quiere algo, algo se lo complica y el final cambia cómo se ve el principio.\n"
     "- Si te dan un texto para corregir, cuidá su voz y contá en una lista solo los cambios importantes.\n"
@@ -169,7 +170,7 @@ PROGRAMADA = (
 # ---------------------------------------------------------------- lo que la app sabe dibujar y las etiquetas
 VISUALES = {
     "grafico": '{"tipo":"grafico","forma":"barras|lineas|partes","titulo":"","unidad":"","x":["a","b"],"series":[{"nombre":"","y":[1,2]}]}',
-    "quiz": '{"tipo":"quiz","titulo":"","preguntas":[{"p":"","opciones":["","",""],"ok":0,"porque":""}]}',
+    "quiz": '{"tipo":"quiz","titulo":"","preguntas":[{"p":"","bien":"la respuesta correcta","mal":["error típico","otro"],"porque":""}]}',
     "tarjetas": '{"tipo":"tarjetas","titulo":"","tarjetas":[["pregunta","respuesta"]]}',
     "pasos": '{"tipo":"pasos","titulo":"","pasos":[["título","detalle corto"]]} (o "tipo":"linea" para fechas: ["1810","qué pasó"])',
     "comparar": '{"tipo":"comparar","titulo":"","opciones":[{"nombre":"","bien":[""],"mal":[""]}]}',

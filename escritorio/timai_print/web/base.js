@@ -252,7 +252,7 @@ function markdown(texto, op = {}) {
 }
 function bloque(codigo, lengua, cerrado, op) {
   const l = lengua.toLowerCase();
-  if (l === "visual") return cerrado ? Visual.pintar(codigo) || bloqueCodigo(codigo, "json", true) : op.vivo ? Visual.haciendo() : bloqueCodigo(codigo, "json", true);
+  if (l === "visual" || ((!l || l === "json") && Visual.es(codigo))) return cerrado ? Visual.pintar(codigo) || bloqueCodigo(codigo, "json", true) : op.vivo ? Visual.haciendo() : bloqueCodigo(codigo, "json", true);
   if (l === "cambios" && op.vivo) return el("div", { className: "ficha-haciendo", role: "status" }, icono("lapiz", 18), el("div", {}, el("b", { textContent: "Cambiando la página" }), el("small", { textContent: "Solo toco lo que pediste…" })), el("i", {}));
   if (op.fichas && (l === "html" || l === "svg") && esPagina(codigo)) return op.vivo && !cerrado ? fichaHaciendo(codigo, l) : fichaPagina(codigo, l, { alVer: op.alVer, corre: op.corre });
   return bloqueCodigo(codigo, lengua, cerrado, op.alVer);
