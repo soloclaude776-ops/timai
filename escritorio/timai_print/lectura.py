@@ -5,8 +5,10 @@ Python; para PDF se usa pypdf. Todo tiene tope de tamaño, de páginas y de tiem
 """
 
 import io
+import math
 import re
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timedelta
@@ -168,3 +170,95 @@ def _odf(z):
             yield "\n# " + "".join(n.itertext())
         elif n.tag.endswith("}p"):
             yield "".join(n.itertext())
+
+
+# ---- un texto largo no entra entero en la IA: se busca en todo y va lo que tiene que ver con la pregunta
+_VACIAS = set("""algo alguna alguno ante antes aqui archivo archivos bien busca buscame cada como con conta contame cosa cosas cual cuales cuando cuanta cuantas
+    cuanto cuantos dame dar dato datos deci decime del desde dice dicen documento donde dos ella ellos entre era eran eres esa ese eso esta estan este esto estos
+    excel explica explicame fijate fue hace hacer hacia hasta hay hoja info informacion las leer leo les lista los mas me menciona mostrame muy nada nos nota
+    otra otro para parte partes pasame pdf pero planilla poner por porque pregunta puede puedo que quien quiero saber segun ser sera sin sobre son sos sus tema temas tenes tenia tenes
+    texto tiene tienen toda todas todo todos trata una uno unos usa vos word""".split())
+_EN_ORDEN = re.compile(r"traduc|traduz|correg|corrij|reescrib|pas[aá]\w* (a|en|al) |transcrib|ortograf|m[aá]s (formal|corto|largo|claro)", re.I)
+
+# la gente pregunta con unas palabras y los documentos contestan con otras
+_PARECIDAS = [x.split() for x in ("edad años menor mayor", "plata dinero precio costo cuesta importe monto valor tarifa pago pagar usd pesos", "devolver devuelven devolucion reembolso reintegro",
+              "arrepiento arrepentir cancelar cancelacion desistir rescindir rescision baja", "echar echan despido despedir cese", "dueño propietario titular", "alquiler arrendamiento renta",
+              "inquilino arrendatario locatario", "multa penalidad sancion recargo", "vence vencimiento plazo caduca expira", "empieza comienza inicio inicia", "termina fin finaliza finalizacion",
+              "trabajo empleo tarea funciones", "sueldo salario remuneracion haberes", "vacaciones licencia", "jefe director responsable encargado gerente", "telefono contacto correo mail email celular",
+              "direccion domicilio ubicacion ubicado", "prohibido prohibe permitido permite", "borrar borro eliminar eliminamos elimina", "firma firmante suscribe", "ganador gano primer premio",
+              "conclusion conclusiones resultado resultados", "hora horario horarios", "enfermo enfermedad licencia medico", "roto rompe falla averia defecto", "nota calificacion puntaje evaluacion")]
+
+
+def _claves(texto):
+    t = "".join(c for c in unicodedata.normalize("NFD", str(texto).lower()) if unicodedata.category(c) != "Mn")
+    salida = []
+    for p in re.findall(r"[a-z]{3,}|\d+", t):
+        if p not in _VACIAS:
+            salida.append(p if p.isdigit() else p[:6].rstrip("s") if len(p) > 4 else p)
+    return salida
+
+
+def _trozos(texto, largo):
+    """Pedazos de más o menos `largo` letras, sin cortar renglones salvo que sean enormes."""
+    salida, actual = [], ""
+    for renglon in texto.split("\n"):
+        while len(renglon) > largo * 1.5:
+            corte = max(renglon.rfind(". ", 0, largo) + 1, renglon.rfind(" ", 0, largo) if ". " not in renglon[:largo] else 0) or largo
+            if actual:
+                salida.append(actual)
+                actual = ""
+            salida.append(renglon[:corte])
+            renglon = renglon[corte:].lstrip()
+        if actual and len(actual) + len(renglon) > largo:
+            salida.append(actual)
+            actual = ""
+        actual += ("\n" if actual else "") + renglon
+    return [t for t in (*salida, actual) if t.strip()]
+
+
+def _puntos(trozos, pregunta):
+    quiere = set(_claves(pregunta))
+    if not quiere:
+        return []
+    cuentas = [_claves(t) for t in trozos]
+    en = {q: sum(q in c for c in cuentas) for q in quiere}
+    pesan = {q: math.log(1 + len(trozos) / n) for q, n in en.items() if n}
+    for grupo in ({k for p in g for k in _claves(p)} for g in _PARECIDAS):
+        if grupo & quiere:
+            for q in grupo - quiere:
+                if n := sum(q in c for c in cuentas):
+                    pesan[q] = max(pesan.get(q, 0), 0.6 * math.log(1 + len(trozos) / n))
+    puntos = [sum(p * (1 + math.log(c.count(q))) for q, p in pesan.items() if q in c) for c in cuentas]
+    # si la palabra está en un título, la respuesta suele venir en el pedazo de abajo
+    return [p + 0.35 * (puntos[i - 1] if i else 0) for i, p in enumerate(puntos)] if any(puntos) else []
+
+
+def menciona(texto, pregunta):
+    """¿La pregunta usa palabras de este texto?"""
+    hay = set(_claves(texto))
+    return any(len(q) > 3 and q in hay for q in _claves(pregunta))
+
+
+def a_medida(texto, pregunta, tope):
+    """Lo que entra de `texto` en `tope` letras. Devuelve (lo que va, qué parte es, cómo se eligió): "todo", "principio" (hay que leerlo en
+    orden), "partes" (tienen que ver con la pregunta) o "muestra" (pedazos de todo el archivo)."""
+    if len(texto) <= tope:
+        return texto, 1.0, "todo"
+    if _EN_ORDEN.search(pregunta) or tope < 900:
+        return texto[:tope], tope / len(texto), "principio"
+    trozos = _trozos(texto, max(300, min(700, tope // 6)))
+    puntos, van, libre = _puntos(trozos, pregunta), {0}, tope - len(trozos[0]) - 8
+    como = "partes" if puntos else "muestra"
+    pasos = max(2, tope // (len(texto) // len(trozos) + 8))   # del principio al fin, salteando parejo; el final suele traer las conclusiones
+    orden = [len(trozos) - 1, *(round(k * (len(trozos) - 1) / (pasos - 1)) for k in range(pasos - 1))]
+    if puntos:   # primero lo que nombra la pregunta; lo que sobra, para ubicarse, por si lo dijo con otras palabras
+        orden = [*sorted((i for i, p in enumerate(puntos) if p > 0), key=lambda i: (-puntos[i], i)), *orden]
+    for i in orden:
+        if i not in van and len(trozos[i]) + 8 <= libre:
+            van.add(i)
+            libre -= len(trozos[i]) + 8
+    salida, antes = "", -1
+    for i in sorted(van):
+        salida += ("" if not salida else "\n" if i == antes + 1 else "\n(…)\n") + trozos[i]
+        antes = i
+    return salida[:tope], min(0.99, len(salida) / len(texto)), como

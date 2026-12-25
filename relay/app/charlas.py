@@ -130,7 +130,7 @@ def _fuentes(u, d, mensajes):
     modo, zona, clave = _texto(d.get("modo"), 20), _texto(d.get("zona"), 60), (u["id"], time.strftime("%Y-%m-%d"))
     antes = [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"]
     pedido = buscador.completo(mensajes[-1]["texto"], antes, modo)
-    if modo != "internet" and not buscador.hace_falta(pedido):
+    if modo != "internet" and (not buscador.hace_falta(pedido) or mente.del_archivo(mensajes)):
         return [], ""
     for k in [k for k in _buscaron if k[1] != clave[1]]:
         _buscaron.pop(k, None)

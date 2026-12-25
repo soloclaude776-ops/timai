@@ -201,7 +201,8 @@ class Charlas:
                 yield self._fin(cid, permiso)
                 return
         else:
-            fuentes, aviso = yield from buscador.para(texto, str(d.get("modo") or ""), [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"])
+            en_archivo = not d.get("modo") and mente.del_archivo(mensajes)   # la respuesta está en lo que mandó, no en internet
+            fuentes, aviso = ([], "") if en_archivo else (yield from buscador.para(texto, str(d.get("modo") or ""), [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"]))
         if aviso:
             extra.append(aviso)
         if parar.is_set():

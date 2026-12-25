@@ -13,12 +13,13 @@ import re
 import threading
 from datetime import datetime
 
-from . import creativo, paginas
+from . import creativo, lectura, paginas
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 ETIQUETA = re.compile(r"\[(accion|memoria|ideas):([^\]\n]{0,400})\]")   # con tope: un texto raro no puede dejarla pensando
 CAMBIA = re.compile(r"cambi|agreg|pon[eé]|sac[aá]|arregl|mejor|color|bot[óo]n|p[áa]gina|juego|m[áa]s |que (haga|tenga|sea|se|diga)|hacel[oa]", re.I)
+HABLA_DEL_ARCHIVO = re.compile(r"archivo|adjunt|documento|\bpdf\b|planilla|excel|\bword\b|\b(el|ese|este|del) (texto|informe|contrato|libro|cap[ií]tulo)|\bah[ií] dice|te (mand|pas)[eé]", re.I)
 CORTA = "Sos Timai, el asistente de Timai Tec. Hablás en español rioplatense, claro y corto. Si no sabés algo, decilo."
 
 # ---- lo que puede hacer en la PC y en la impresora, con una etiqueta [accion:…]
@@ -185,16 +186,61 @@ def frenado(parar):
 
 
 # ---------------------------------------------------------------- lo que viaja a la IA
-def historial(mensajes, ia, tope, para_pagina=0, mirando="", senalado=""):
+def _con_archivos(mensajes):
+    """Cuántos mensajes atrás está el último con archivos de texto, si la charla sigue siendo sobre ellos. None si no."""
+    pedido = mensajes[-1].get("texto") or "" if mensajes else ""
+    for i, m in enumerate(reversed(mensajes[-14:])):
+        textos = [a["texto"] for a in (m.get("extra") or {}).get("adjuntos") or [] if a.get("texto")]
+        if m["rol"] == "yo" and textos:
+            sigue = i <= 2 or HABLA_DEL_ARCHIVO.search(pedido) or any(lectura.menciona(t, pedido) for t in textos)
+            return i if sigue else None
+    return None
+
+
+def del_archivo(mensajes):
+    """¿Lo que pregunta se contesta con el archivo que mandó? Entonces no hay que ir a buscarlo a internet."""
+    pedido, i = mensajes[-1].get("texto") or "" if mensajes else "", _con_archivos(mensajes)
+    if i is None or re.search(r"internet|\bgoogle|\bweb\b|\bhoy\b|actual", pedido, re.I):
+        return False
+    return not i or bool(HABLA_DEL_ARCHIVO.search(pedido)) or any(
+        lectura.menciona(a["texto"], pedido) for a in mensajes[-1 - i]["extra"]["adjuntos"] if a.get("texto"))
+
+
+def _archivos(adjuntos, pregunta, tope, leido):
+    """Los archivos de texto de un mensaje, acomodados para que entren todos en `tope` letras."""
+    textos, quedan, salida = [a for a in adjuntos if a.get("texto")], tope, {}
+    for n, a in enumerate(sorted(textos, key=lambda a: len(a["texto"]))):
+        va, parte, como = lectura.a_medida(a["texto"], pregunta, max(300, quedan // (len(textos) - n)))
+        quedan -= len(va)
+        aviso = "" if como == "todo" else " Es largo: acá va solo el principio." if como == "principio" else (
+            " Es largo: el programa buscó en todo el archivo y acá van las partes que tienen que ver con la pregunta, en orden; (…) marca lo salteado. Si la respuesta "
+            "no está en estas partes, decí que no la encontraste y pedile una palabra que aparezca cerca; no digas que el archivo no lo dice." if como == "partes" else
+            " Es largo: acá van pedazos de todo el archivo, del principio al fin; (…) marca lo salteado.")
+        salida[id(a)] = f"\n\n[Archivo adjunto «{a['nombre']}».{aviso}]\n{va}"
+        if como != "todo" and leido is not None:
+            leido.setdefault("como", como)
+            leido["parte"] = min(parte, leido.get("parte", 1))
+    return "".join(salida[id(a)] for a in textos)
+
+
+def historial(mensajes, ia, tope, para_pagina=0, mirando="", senalado="", leido=None):
     """Los últimos mensajes que entren en `tope` letras; el último siempre va. De las páginas viaja una sola: la última o la que se está
-    `mirando`, y si es larga, las partes que tienen que ver con el pedido."""
+    `mirando`, y si es larga, las partes que tienen que ver con el pedido. Los archivos que mandó siguen a mano mientras se hable de ellos:
+    van las partes que tienen que ver con la pregunta de ahora. En `leido` (un diccionario) queda cuánto se leyó, si no entró todo."""
     pedido = next((m.get("texto") or "" for m in reversed(mensajes) if m["rol"] == "yo"), "")
-    salida, usado = [], 0
+    salida, usado, con, archivos, lleno = [], 0, _con_archivos(mensajes), "", False
+    if con is not None:
+        previo = mensajes[-1 - con]
+        pregunta = pedido if len(pedido) < 1500 else pedido[:500] + "\n" + pedido[-800:]
+        if con and len(lectura._claves(pedido)) < 2:   # «¿y la segunda?»: sola no dice de qué habla
+            pregunta += "\n" + next((m.get("texto") or "" for m in reversed(mensajes[:-1]) if m["rol"] == "yo"), "")[:400]
+        archivos = _archivos(previo["extra"]["adjuntos"], pregunta, max(1200, int(tope * (0.8 if not con else 0.6)) if not para_pagina else tope // 3), leido)
+        tope = max(1000, tope - len(archivos))
     for i, m in enumerate(reversed(mensajes)):
         texto, extra, imagenes = m.get("texto") or "", m.get("extra") or {}, []
         for a in extra.get("adjuntos") or []:
             if a.get("texto"):
-                texto += f"\n\n[Archivo adjunto «{a['nombre']}»]\n{a['texto']}"
+                texto += "" if i == con else f"\n[Archivo adjunto «{a['nombre']}», de antes: ahora no lo estás viendo]"
             elif a.get("imagen"):
                 if ia.imagenes and i < 4:
                     imagenes.append(a["imagen"])
@@ -212,11 +258,23 @@ def historial(mensajes, ia, tope, para_pagina=0, mirando="", senalado=""):
                 texto += f"\n```{lengua}\n{paginas.a_medida(pagina, pedido, senalado, int(renglon.group(1)) if renglon else 0, para_pagina)[0]}\n```"
                 usado, para_pagina = usado - min(len(pagina), para_pagina), 0
                 tope = max(1500, tope - len(pagina) // 3)
-        if i and usado + len(texto) > tope:
-            break
-        if not i and len(texto) > tope:
-            texto = texto[:tope] + "\n(…el resto no entró…)"
+        if i and (lleno or usado + len(texto) > tope):
+            lleno = True   # no entra más charla; si falta el archivo del que hablan, se sigue hasta él
+            if con is None or i > con:
+                break
+            if i != con:
+                continue
+            texto = texto[:300]
+        elif not i and len(texto) > tope:   # pegó un texto largo: la pregunta suele estar en la primera línea o en la última
+            punta, cola = texto[:300], texto[-500:]
+            medio, parte, como = lectura.a_medida(texto[300:-500], punta + "\n" + cola, max(400, tope - 900))
+            if leido is not None:
+                leido.setdefault("como", como)
+                leido["parte"] = min(parte, leido.get("parte", 1))
+            texto = f"{punta}{medio}\n(…es largo: hay partes salteadas…)\n{cola}"
         usado += len(texto)
+        if i == con:
+            texto += archivos
         salida.append({"role": "user" if m["rol"] == "yo" else "assistant", "content": texto if not imagenes else [
             {"type": "text", "text": texto or "Mirá esta imagen."}] + [{"type": "image_url", "image_url": {"url": u}} for u in imagenes]})
     salida.reverse()
@@ -291,8 +349,9 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
                       "Si pide algo para ver, hacelo igual y contalo en una frase.")
     sistema = "\n\n".join(partes)
     libre = max(1500, ia.contexto - len(sistema) - 400)
-    tope = int(ia.contexto * 0.5) if ia.contexto > 30000 else min(libre, 6000)
-    viaja = [{"role": "system", "content": sistema}, *historial(mensajes, ia, tope, max(0, libre - 1500) if con_pagina else 0, mirando, senalado)]
+    tope = int(ia.contexto * 0.5) if ia.contexto > 30000 else min(libre, 9000 if _con_archivos(mensajes) is not None and not con_pagina else 6000)
+    leido = {}
+    viaja = [{"role": "system", "content": sistema}, *historial(mensajes, ia, tope, max(0, libre - 1500) if con_pagina else 0, mirando, senalado, leido)]
     emojis = creativo.quiere_emojis(mensajes) or "emoji" in sobre_vos.lower()
     completo = yield from transmitir(ia, viaja, None if ia.contexto > 30000 else largo, pensar, parar, tarea=tarea, emojis=emojis)
     cortado = ia.fin == "length" and not frenado(parar)
@@ -300,9 +359,12 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
         completo = yield from _aplicar_cambios(ia, completo, pagina, pedido, parar)
         if cortado:   # la página ya quedó entera con lo que llegó: no hay un bloque abierto que seguir
             completo, cortado = completo + "\n\nMe quedé sin lugar antes de terminar. Pedime que siga con lo que falta.", False
-    adjunto = sum(len(a.get("texto") or "") for a in (mensajes[-1].get("extra") or {}).get("adjuntos") or [])
-    if adjunto and adjunto + len(pedido) > tope:
-        completo = completo.rstrip() + f"\n\n*El archivo es largo: esta vez leí el primer {max(1, round(100 * tope / (adjunto + len(pedido))))}%. Para el resto, mandame esa parte.*"
+    if leido and (_con_archivos(mensajes) == 0 or leido["como"] == "principio"):   # una vez alcanza: no repetirlo en cada respuesta
+        parte = max(1, round(100 * leido["parte"]))
+        completo = completo.rstrip() + "\n\n*Es largo: " + {
+            "principio": f"esta vez leí el primer {parte}%. Para el resto, mandame esa parte.",
+            "partes": "busqué en todo y leí las partes que tienen que ver con lo que preguntaste.",
+            "muestra": f"leí pedazos de principio a fin, un {parte}% en total. Si buscás algo puntual, preguntámelo y lo busco en todo."}[leido["como"]] + "*"
     if tarea == "charla" and "```" not in completo:
         completo = dias_bien(completo, ahora)
     r = leer(completo if emojis else limpiar(completo), cortado, frenado(parar))
