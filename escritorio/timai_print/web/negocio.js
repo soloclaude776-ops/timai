@@ -168,8 +168,8 @@ function cuadroAnotar(recargar) {
       const r = await post("/api/negocio/escribir", { texto });
       if (r.chat) return alChat(r.chat);
       if (!r.falta) campo.value = "";
-      const deshacer = async () => { await intentar(async () => { await post(r.nota ? "/api/negocio/borrar-nota" : "/api/negocio/borrar", { id: r.nota || r.id }); campo.value = texto; contestar("Listo, lo saqué."); recargar(); }); };
-      contestar(r.texto, r.id || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
+      const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = texto; contestar("Listo, lo saqué."); recargar(); }); };
+      contestar(r.texto, r.id || r.ids || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
       recargar(); campo.focus();
     });
   };

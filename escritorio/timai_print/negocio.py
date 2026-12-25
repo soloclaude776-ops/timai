@@ -103,6 +103,8 @@ CANT = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 
 _CANT = re.compile(rf"(?P<n>\d+(?:[.,]\d{{1,3}})?|{'|'.join(CANT)})\s+(?P<que>\S.*)")
 _FIADO = re.compile(r"[,;]?\s*\b(?:(?:de |al )?fiad[oa]s?|a cuenta corriente|a cuenta|sin pagar|y (?:me |lo |la |los |las |me lo |me la |me los |me las )?(?:queda |quedo )?deb(?:e|iendo)|(?:y )?(?:todavia )?no me pago|(?:y )?(?:me )?lo[s]? paga(?: despues| luego)?)\b")
 _CUANDO = re.compile(r"(?:^|[,\s]+)(hoy|ayer|anteayer|antes de ayer)(?=$|[\s,])")
+_SEMANA = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"]
+_DIA = re.compile(r"(?:^|(?<=\s))el (?:(?P<dia>lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: pasado)?|(?P<n>\d{1,2}))(?=$|,|\s+(?:le |les |me |nos )?(?:vendi|gaste|compre|pague|cobre|\w+ me pago))")
 _PRECIO = re.compile(rf"(?:^|\s)(?:(?P<prep>a|por|en|x|son|total)\s+)?{_N.format('v')}(?:\s*(?P<modo>cada un[oa]|c/u|la unidad|el kilo|la docena|en total|total|(?:por )?tod[oa]s?))?(?=$|[\s,])")
 _TIEMPO = re.compile(r"\s*(?:horas?|minutos?|dias?|semanas?|mes(?:es)?|anos?|veces|vez|kilometros|km|puntos|por ciento|%)\b")
 _DOLAR = re.compile(r"\b(?:dolares?|usd|euros?|reales)\b|u\$s|us\$|€")
@@ -128,8 +130,13 @@ def entender(texto, negocio, hoy=None):
     pregunta = "?" in o or "¿" in o
     o = o.strip(" ¿?¡!.")
     o = re.sub(r"(?i)^(?:timai\s*,?\s*)?(?:anot(?:á|a|ame|alo|ar|á que|a que|ame que)\s*:?\s+)(?=(?:que\s+)?(?:hoy|ayer|le |les |vend|gast|compr|pagu|cobr|\S+ me (?:debe|pag)|me pag|(?:le )?debo|venta|gasto))(?:que\s+)?", "", o)
-    if not o or len(o) > 200:
+    if not o or len(o) > 300:
         return None
+    o = _a_cifras(o)
+    for a, b in _IGUALES:
+        o = a.sub(b, o)
+    if re.match(rf"(?:\d+(?:[.,]\d+)?|{'|'.join(CANT)}) [^\d$]+? a \$?\d[\d.,]*(?: (?:cada un[oa]|c/u|pesos))?$", llano(o)):   # «3 tortas a 450», sin verbo, es una venta
+        o = "vendí " + o
     p = llano(o)
     r = _consulta(p, o, negocio)
     if r:
@@ -142,12 +149,125 @@ def entender(texto, negocio, hoy=None):
     if m and (m.start() == 0 or m.end() == len(p) or p[:m.start()].split()[-1:] != ["de"]):
         fecha = hoy - timedelta(days={"hoy": 0, "ayer": 1}.get(m[1], 2))
         o, p = _sacar(o, p, m)
-    r = _producto(p, o, negocio) or _deuda(p, o, negocio) or _movimiento(p, o, negocio)
+    elif (m := _DIA.search(p)) and re.search(r"\b(?:vendi|gaste|compre|pague|cobre|pago|vendimos|gastamos|compramos|pagamos)\b", p):
+        if m["dia"]:   # el último que pasó
+            fecha = hoy - timedelta(days=(hoy.weekday() - _SEMANA.index(m["dia"][:3])) % 7 or 7)
+        elif 1 <= int(m["n"]) <= 31:
+            while fecha.day != int(m["n"]):
+                fecha -= timedelta(days=1)
+        o, p = _sacar(o, p, m)
+    r = _una(o, negocio) if not _SEPARA.search(p) else _varios(o, negocio)
     if r and _DOLAR.search(p) and negocio.moneda == "$":
         return {"que": "falta", "texto": "Llevo todo en una sola moneda. Pasalo a pesos y lo anoto."}
-    if r:
-        r.setdefault("fecha", fecha.isoformat())
+    for x in r["lista"] if r and r["que"] == "varios" else [r] if r else []:
+        x.setdefault("fecha", fecha.isoformat())
     return r
+
+
+# ---- números en palabras: así los escribe a veces el micrófono
+_SUELTOS = {**CANT, "un": 1, "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiun": 21, "veintiuno": 21, "veintiuna": 21, "veintidos": 22,
+            "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintisiete": 27, "veintiocho": 28, "veintinueve": 29}
+_DECENAS = {"treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90}
+_CIENTOS = {"cien": 100, "ciento": 100, **{p + "cient" + g: n for p, n in (("dos", 200), ("tres", 300), ("cuatro", 400), ("sete", 700), ("ocho", 800), ("nove", 900)) for g in ("os", "as")},
+            "quinientos": 500, "quinientas": 500, "seiscientos": 600, "seiscientas": 600}
+_TODAS = {**_SUELTOS, **_DECENAS, **_CIENTOS}
+_CHICOS = "un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve"
+_PIEZA = "(?:(?:" + "|".join(_DECENAS) + rf")\s+y\s+(?:{_CHICOS})\b|(?:" + "|".join(sorted([*_TODAS, "mil"], key=len, reverse=True)) + r")\b)"   # la «y» solo une «treinta y cinco»: «por cien y dos remeras» son dos cosas
+_PALABRAS = re.compile(rf"(?<!\w){_PIEZA}(?:\s+{_PIEZA})*")
+
+
+def _a_cifras(o):
+    """«Cuatrocientos cincuenta» → 450. Los chiquitos («tres tortas») quedan como están. Si las palabras no arman un número, no toca nada."""
+    def cambiar(m):
+        ws, total, parte, antes = m[0].split(), 0, 0, 10 ** 6
+        if len(ws) == 1 and ws[0] in CANT:
+            return None
+        for w in ws:
+            if w == "y":
+                if antes not in _DECENAS.values():
+                    return None
+            elif w == "mil":
+                if total:
+                    return None
+                total, parte, antes = (parte or 1) * 1000, 0, 10 ** 6
+            else:
+                n = _TODAS[w]
+                if (100 if antes >= 1000 else 30 if antes >= 100 else 10) and not (antes >= 1000 or (antes >= 100 and n < 100) or (antes in _DECENAS.values() and n < 10)):
+                    return None
+                parte, antes = parte + n, n
+        return str(total + parte)
+    p, fin, salida = llano(o), 0, []
+    for m in _PALABRAS.finditer(p):
+        if re.search(r"\d\s*$", p[:m.start()]) or (c := cambiar(m)) is None:   # «2 mil» ya se entiende
+            continue
+        salida += [o[fin:m.start()], c]
+        fin = m.end()
+    return "".join(salida) + o[fin:]
+
+
+# Otras formas de decir lo mismo.
+_IGUALES = [(re.compile(a, re.I), b) for a, b in (
+    (r"^me (?=gast[eé]\b)", ""), (r"^ventas?\s*:\s*", "vendí "), (r"^gastos?\s*:\s*", "gasté en "), (r"^(?:me|nos) pagaron (?=[$\d])", "cobré "),
+    (r"^(?:le |les )?fi[eé] (?=(?:\$?\d|un|a ))(.+)$", r"le vendí \1 fiado"), (r"\b(me|nos) (?:qued[oó] (?:debiendo|a deber)|est[aá] debiendo)\b", r"\1 debe"),
+    (r"\bya (?=(?:me|nos) pag[oó]\b)", ""), (r"(\b(?:me|nos) pag[oó]) l[oa]s (?=\$?\d)", r"\1 "),
+    (r"^(\S+(?: \S+)?) se llev[oó] (.+)$", r"le vendí a \1 \2"))]
+_SEPARA = re.compile(r"\s*[;,]\s+(?:y\s+)?|\s+[ye]\s+(?:tambien\s+)?|\.\s+")
+_PEGADO = re.compile(r"\b(?:a|por|en|x)\s+\$?\s*\d|\b(?:vendi|gaste|compre|pague|cobre|vendimos|gastamos|compramos|pagamos)\b")
+DE_A_UNA = {"que": "falta", "texto": "Ahí hay varias cuentas juntas y no quiero anotarlas mal. Decímelas de a una."}
+
+
+def _una(o, neg):
+    p = llano(o)
+    r = _producto(p, o, neg) or _deuda(p, o, neg) or _movimiento(p, o, neg)
+    if r and r["que"] == "movimiento":
+        d = llano(r["detalle"])
+        if _PEGADO.search(d) or (r.get("unitario") and re.search(r"\by \d", d)) or " y a " in llano(r["contacto"] if r.get("contacto") else ""):
+            return DE_A_UNA
+    return r
+
+
+def _varios(o, neg):
+    """«Vendí 3 tortas a 450 y 2 budines a 250» son dos cuentas; «harina y huevos por 800», una sola."""
+    p, partes, ini = llano(o), [], 0
+    for m in _SEPARA.finditer(p):
+        partes.append((o[ini:m.start()], o[m.start():m.end()]))
+        ini = m.end()
+    partes.append((o[ini:], ""))
+    lista, junto, verbo, grupo, grupos = [], "", "", 0, []
+    for i, (parte, sep) in enumerate(partes):
+        v = _VERBO.match(llano(parte)) if not junto else None
+        if not junto and not v and re.search(r"\b(?:(?:me|nos) (?:debe|pago)|debo)\b", llano(parte)):   # «…, Juan me debe 300» no cuelga del «vendí» de antes
+            verbo, grupo = "", grupo + 1
+        if v:
+            verbo, grupo = parte[:v.end()], grupo + 1
+        junto += parte if junto or v or not verbo else verbo + parte
+        sigue = llano(partes[i + 1][0]) if i + 1 < len(partes) else None
+        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue)):
+            junto += sep
+            continue
+        r = _una(junto, neg)
+        if r and r["que"] == "movimiento":
+            lista.append(r)
+            grupos.append(grupo)
+            junto = ""
+        elif sigue is None:
+            break
+        else:
+            junto += sep
+    if junto or len(lista) < 2 or len({bool(x.get("de_lista")) for x in lista}) > 1:   # no son varias, o no quedó claro dónde se cortan
+        entera = _una(o, neg)
+        if entera and entera["que"] == "movimiento" and re.search(r"\by \d", llano(entera["detalle"])) and entera.get("cantidad"):   # «3 tortas y 2 budines por 1600»
+            entera.update(detalle=f"{corto(entera['cantidad'])} {entera['detalle']}", cantidad=None, producto=None, unidades=0)
+        return entera if entera or len(lista) < 1 else DE_A_UNA
+    # Lo que se dijo una vez vale para todo lo que cuelga del mismo verbo: «le vendí a Ana esto y esto otro, fiado».
+    for g in set(grupos):
+        del_grupo = [x for x, y in zip(lista, grupos) if y == g and x["tipo"] in ("venta", "gasto")]
+        quien = {x["contacto"] for x in del_grupo if x.get("contacto")}
+        if len(quien) > 1:
+            return DE_A_UNA
+        for x in del_grupo:
+            x["contacto"], x["fiado"] = next(iter(quien), ""), max(y.get("fiado", 0) for y in del_grupo)
+    return {"que": "varios", "lista": lista}
 
 
 def _sacar(o, p, m):
@@ -201,6 +321,8 @@ def _deuda(p, o, neg):
     fin = r"(?:\s+(?:de|por)\s+(?P<que>.+))?"
     quien = r"(?P<c>[^\d$,]{2,40}?)"
     base = None
+    if (m := re.fullmatch(r"(?P<c>[^\d$,]{2,40}?) (?:me|nos) pago(?: todo| lo que (?:me )?debia)?", p)) and (c := neg.contacto(o[m.start("c"):m.end("c")])) and c["me_debe"] > 0:
+        return {"que": "movimiento", "tipo": "cobro", "monto": c["me_debe"], "contacto": c["nombre"], "detalle": ""}
     if m := re.fullmatch(rf"{quien} (?:me|nos) debe {_N.format('v')}{fin}", p):
         base = {"tipo": "venta", "fiado": 1}
     elif m := re.fullmatch(rf"(?:le )?(?:debo|debemos) {_N.format('v')} (?:a|al) (?P<c>[^\d$,]+?)(?:\s+(?:de|por)\s+(?P<que>.+))?", p) or re.fullmatch(rf"(?:le )?(?:debo|debemos) (?:a|al) {quien} {_N.format('v')}{fin}", p):
@@ -231,7 +353,7 @@ def _movimiento(p, o, neg):
         if m := re.fullmatch(rf"cobr(?:e|amos) {_N.format('v')}(?: (?:de|por) (?P<que>.+))?", p):
             return {"que": "movimiento", "tipo": "venta", "monto": round(_valor(m) * 100), "detalle": _que_deuda(o, m)}
         return None
-    tipo, le, verbo = "venta" if m["venta"] else "gasto", bool(m["le"]), p[:m.end()]
+    tipo, le = "venta" if m["venta"] else "gasto", bool(m["le"])
     o, p = o[m.end():], p[m.end():]
     fiado = 0
     if f := _FIADO.search(p):
@@ -258,27 +380,28 @@ def _movimiento(p, o, neg):
     antes = re.match(r"(?:a|al)\s+(?P<c>[^\d$,]+?)(?=\s+(?:\d|" + "|".join(CANT) + r")\b|\s*,|$)", p)
     al_final = re.search(r"\s(?:a|al)\s+(?P<c>[^\d$,]{2,40})$", p)
     for x in (antes, al_final):
-        if x and (le or neg.contacto(o[x.start("c"):x.end("c")]) or o[x.start("c")].isupper()):
+        if x and not re.search(r"\b(?:envio|entrega|entregad[oa]s?|viaje|flete|mandad[oa]s?)$", p[:x.start()]) and (le or neg.contacto(o[x.start("c"):x.end("c")]) or o[x.start("c")].isupper()):
             contacto = _nombre(o[x.start("c"):x.end("c")])
             o, p = _sacar(o, p, x)
             break
-    o = _limpiar(re.sub(r"(?i)^(?:de|en|por)\s+(?=\S)", "", o))
+    o = _limpiar(re.sub(r"(?i)^(?:de|en|por)\s+(?=\S)|\s+(?:de|en|por)$", "", o))
     p = llano(o)
     n, q = 1.0, o
     if c := _CANT.fullmatch(p):
         n, q = float(CANT.get(c["n"]) or numero(c["n"])), o[c.start("que"):c.end("que")]
     prod, docena = neg.producto(q) if q else (None, 1)
+    de_lista = False
     if valor is None:
         if tipo == "venta" and prod and prod["precio"]:
-            valor, por_unidad = prod["precio"] * docena / 100, True
+            valor, por_unidad, de_lista = prod["precio"] * docena / 100, True, True
         elif q and (_CANT.fullmatch(p) or prod) and len(q) < 60 and not _TIEMPO.match(p[len(p) - len(q):]) and not re.search(r"\b(?:que|porque|pero|cuando|ayudame|como)\b", p):
-            return {"que": "falta", "texto": f"¿Por cuánta plata? Decime, por ejemplo: «{verbo.strip()} {o} por 900».".replace("vendi ", "vendí ").replace("gaste ", "gasté ").replace("compre ", "compré ").replace("pague ", "pagué ")}
+            return {"que": "falta", "texto": "¿Por cuánta plata? Decime, por ejemplo: " + ("«vendí 3 tortas a 450»." if tipo == "venta" else "«gasté 800 en harina».")}
         else:
             return None
     if len(q) > 120 or valor <= 0:
         return None
     return {"que": "movimiento", "tipo": tipo, "monto": round(valor * 100 * (n if por_unidad else 1)), "detalle": q, "cantidad": n if _CANT.fullmatch(p) else None,
-            "unitario": round(valor * 100) if por_unidad and n != 1 else 0, "contacto": contacto, "fiado": fiado,
+            "unitario": round(valor * 100) if por_unidad and n != 1 else 0, "contacto": contacto, "fiado": fiado, "de_lista": de_lista,
             "producto": prod["id"] if prod and tipo == "venta" else None, "unidades": n * docena if prod and tipo == "venta" and _CANT.fullmatch(p) else 0}
 
 
@@ -655,6 +778,11 @@ class Negocio:
                 return {"texto": "No hay nada para borrar."}
             self.borrar(u["id"])
             return {"texto": f"Borré {('la ' if u['tipo'] == 'venta' else 'el ') + u['tipo']} de {S(u['monto'])}{' («' + u['que'] + '»)' if u['que'] else ''}."}
+        if que == "varios":
+            if any(x.get("fiado") and not x.get("contacto") for x in pedido["lista"]):
+                return {"texto": "¿A nombre de quién lo dejo fiado?", "falta": True}
+            r = [self._movimiento(x) for x in pedido["lista"]]
+            return {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r), "ids": [x["id"] for x in r]}
         return self._movimiento(pedido)
 
     def _movimiento(self, x):
@@ -674,7 +802,7 @@ class Negocio:
         cosa = " ".join(t for t in (corto(n) if n else "", q) if t)
         monto = S(x["monto"])
         if x.get("unitario"):
-            monto = f"{S(x['unitario'])} cada una, {monto} en total"
+            monto = f"{S(x['unitario'])} c/u, {monto} en total"
         if tipo == "cobro":
             t = f"Anotado: {c['nombre']} te pagó {monto}. " + (f"Todavía te debe {S(c['me_debe'])}." if c["me_debe"] > 0 else f"Le quedan {S(-c['me_debe'])} a favor." if c["me_debe"] < 0 else "Ya no te debe nada.")
         elif tipo == "pago":
@@ -702,7 +830,7 @@ class Negocio:
             return self.hacer(r)
         if "?" in texto or "¿" in texto or re.match(r"(?:quien|cuant[oa]s?|que|como|cual|donde|por que|ayudame|haceme|escribime|dame|decime|armame) ", llano(texto)):
             return {"chat": texto}
-        if re.match(r"(?:le |les )?(?:vendi|gaste|compre|pague|cobre)\b", llano(texto)):
+        if re.search(r"\d", texto) and re.search(r"^(?:le |les |me )?(?:vendi|gaste|compre|pague|cobre|fie|venta|gasto)\b|\b(?:me|nos) (?:debe|pago|pagaron)\b|^(?:le )?debo\b", llano(texto)) or re.match(r"(?:le |les )?(?:vendi|gaste|compre|pague|cobre)\b", llano(texto)):
             return {"texto": "No me quedó claro el monto. Probá así: «vendí 3 tortas a 450» o «gasté 800 en harina».", "falta": True}
         texto = re.sub(r"(?i)^(?:timai\s*,?\s*)?anot(?:á|a|ame|ar)\s*(?:que\s+)?:?\s*", "", texto) or texto
         return {"texto": "Lo guardé en Anotaciones.", "nota": self.guardar_nota(texto[:1].upper() + texto[1:])}
