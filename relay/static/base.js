@@ -174,10 +174,11 @@ function pintarCodigo(destino, codigo, lengua = "") {
 const EN_LINEA = /(`+)([\s\S]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|(?<![\w*])\*([^\s*](?:.*?[^\s*])?)\*(?![\w*])|(?<![\w])_([^\s_](?:.*?[^\s_])?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/;
 function enLinea(texto) {
   const f = document.createDocumentFragment();
+  const comun = (t) => t.split(/<br\s*\/?>/i).forEach((p, k) => { if (k) f.append(el("br")); f.append(p); });   // la IA a veces escribe <br>
   const re = new RegExp(EN_LINEA.source + "|" + Mate.RE, "g");
   let i = 0;
   for (const m of texto.matchAll(re)) {
-    if (m.index > i) f.append(texto.slice(i, m.index));
+    if (m.index > i) comun(texto.slice(i, m.index));
     const cuenta = m[11] || m[12] || m[13] || m[14];
     if (cuenta) f.append(m[14] && !Mate.cuenta(cuenta) ? m[0] : Mate.nodo(cuenta, !!(m[12] || m[13])));
     else if (m[1]) f.append(el("code", { textContent: m[2] }));
@@ -187,7 +188,7 @@ function enLinea(texto) {
     else f.append(el("a", { href: m[9] || m[10], target: "_blank", rel: "noopener noreferrer", textContent: m[8] || m[10], title: m[9] || m[10] }));
     i = m.index + m[0].length;
   }
-  f.append(texto.slice(i));
+  comun(texto.slice(i));
   return f;
 }
 // opciones: alVer(codigo, lengua) abre una página; fichas: las páginas se muestran como miniatura; vivo: el texto todavía está llegando

@@ -352,6 +352,9 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
     tope = int(ia.contexto * 0.5) if ia.contexto > 30000 else min(libre, 9000 if _con_archivos(mensajes) is not None and not con_pagina else 6000)
     leido = {}
     viaja = [{"role": "system", "content": sistema}, *historial(mensajes, ia, tope, max(0, libre - 1500) if con_pagina else 0, mirando, senalado, leido)]
+    nota = "" if con_pagina else creativo.nota_final(pedido)
+    if nota and isinstance(viaja[-1]["content"], str):
+        viaja[-1]["content"] += nota
     emojis = creativo.quiere_emojis(mensajes) or "emoji" in sobre_vos.lower()
     completo = yield from transmitir(ia, viaja, None if ia.contexto > 30000 else largo, pensar, parar, tarea=tarea, emojis=emojis)
     cortado = ia.fin == "length" and not frenado(parar)

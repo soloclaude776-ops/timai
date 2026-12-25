@@ -188,7 +188,7 @@ const Mate = (() => {
     juntar: (t) => (/\\\[|\$\$/.test(t) ? t.split(/(```[\s\S]*?(?:```|$))/).map((p, k) => (k % 2 ? p : p.replace(/\\\[[\s\S]{1,3000}?\\\]|\$\$[^$]{1,3000}?\$\$/g, (f) => f.replace(/\s*\n\s*/g, " ")))).join("") : t),
     // cambia las fórmulas de un texto entero; el código queda como está
     limpiar(t, voz) {
-      return t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/).map((p, k) => (k % 2 ? p : p.replace(new RegExp(RE, "g"), (todo, a, b, c, d) => (d && !cuenta(d) ? todo : Mate.texto(a || b || c || d, voz))))).join("");
+      return t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/).map((p, k) => (k % 2 ? p : p.replace(/^(\s*\|.*)$/gm, (r) => r.replace(/\s*<br\s*\/?>\s*/gi, " ")).replace(/[ \t]*<br\s*\/?>[ \t]*\n?/gi, "\n").replace(new RegExp(RE, "g"), (todo, a, b, c, d) => (d && !cuenta(d) ? todo : Mate.texto(a || b || c || d, voz))))).join("");
     },
   };
 })();

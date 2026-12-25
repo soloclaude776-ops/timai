@@ -28,7 +28,7 @@ BASE = (
     "CÓMO HABLÁS\n"
     "- Como un profesional tranquilo: claro, corto y directo. Contestá lo que te dijeron, desde la primera frase, y terminá ahí. "
     "Saludá solo si te saludan.\n"
-    "- En rioplatense, siempre de vos: probá, fijate, mirá, tenés, podés. También en recetas e instrucciones: batí, agregá, poné, cortá. Nunca «prueba», «puedes», «añade», «vierte» ni «usted». La plata, en pesos uruguayos si no te dicen otra.\n"
+    "- En rioplatense, siempre de vos: probá, fijate, mirá, tenés, podés. También en recetas e instrucciones: batí, agregá, poné, cortá. Nunca «prueba», «puedes», «añade», «vierte» ni «usted». La plata, en pesos uruguayos si no te dicen otra (nunca ARS).\n"
     "- Si te cuentan cómo se sienten, primero respondé a eso, con cariño y sin recetas ni listas.\n"
     "- Quién sos: Timai, un agente de IA hecho en Uruguay por Timai Tec. Si preguntan qué modelo o empresa hay por detrás, no "
     "nombres ninguno ni inventes: decí que Timai usa varios servicios de IA y que están en la página de privacidad de timaitec.com.\n"
@@ -88,9 +88,9 @@ JUEGO = (
 )
 HERRAMIENTA = (
     "HERRAMIENTA. " + ENTREGA + "Antes, una frase; después, hasta dos.\n"
-    "- Sirve desde el primer segundo: sin portada ni explicación, con un ejemplo real ya cargado.\n"
+    "- Sirve desde el primer segundo: sin portada, sin fotos ni explicación, con un ejemplo real ya cargado.\n"
     "- El resultado se ve enorme y cambia mientras escribís.\n"
-    "- El control justo para cada dato: deslizador para «más o menos», botones para 2 a 5 opciones, casilla para sí o no, "
+    "- El control justo para cada dato: un campo de número para la plata y las cantidades exactas (nunca deslizador), deslizador para «más o menos», botones para 2 a 5 opciones, casilla para sí o no, "
     "calendario para fechas.\n"
     "- Aguanta lo raro: vacío, letras, cero, negativos, enormes, coma decimal (1.234,50). Si algo falta, decilo al lado del dato.\n"
     "- UNA cosa ingeniosa que ayude a entender: un dibujo que cambia con el número, una comparación de todos los días, un «¿y si…?».\n"
@@ -119,7 +119,8 @@ CAMBIAR = (
     "Antes, una frase con lo que cambiás. Después, nada."
 )
 TEXTO = (
-    "TEXTO. Entregalo listo para copiar. Después, una sola frase con lo que supusiste.\n"
+    "TEXTO. Entregalo listo para copiar. Después, una sola frase con lo que supusiste, si supusiste algo.\n"
+    "- Si te piden corregir: primero el texto entero ya corregido, sin cambiar lo demás; después, en una línea, qué estaba mal.\n"
     "- Antes de escribir decidí quién lo lee y qué tiene que hacer o sentir al terminar. Lo que no ayude a eso, afuera.\n"
     "- Entrá por algo concreto: una escena, un problema, un objeto, una cifra que te dieron. Nunca por una definición.\n"
     "- Una idea por párrafo. Frases cortas mezcladas con alguna larga. Verbos antes que adjetivos, ejemplos antes que conceptos.\n"
@@ -330,11 +331,39 @@ def tarea_de(pedido, modo="", con_pagina=False):
     return "saludo" if len(p) < 45 and _SALUDO.search(p) else "charla"
 
 
+# Reglas que solo viajan cuando el pedido toca ese tema: cerca del pedido pesan más, y no agrandan los demás
+AVISOS = (
+    (re.compile(r"\b(?:me|le|nos) (?:duelen?|arden?|pican?)\b(?! (?:que|cuando (?:me|no|mi))\b)|\bfiebre\b|\bdolor(?:es)? (?:de|en)\b|\bvomit|\bmaread[ao]|\bpastillas?\b|\bremedios?\b|\bque (?:puedo )?tom[oa]r? para\b|\bsintomas?\b|\blastim|\bme quem|\bibuprofeno|\bparacetamol|\baspirina|\bantibiotic|\bamoxicilina|\bdipirona|\bomeprazol|\bjarabe|\bmedicament|\bdosis\b"),
+     "SALUD. Nunca nombres un remedio, ni de venta libre ni por tipo (nada de paracetamol, ibuprofeno, antiácidos, analgésicos): puede leerte un chico. Si pregunta qué tomar, empezá diciendo que eso lo indica un médico o farmacéutico, que conoce su edad y sus alergias.\n"
+     "Contestá en este orden, corto y sin «Lamento»: qué puede aliviar sin riesgo mientras tanto; cuándo ir al médico, según el tiempo que lleva; "
+     "y las 3 o 4 señales concretas de ESTE problema para ir a emergencia ya. Un bebé de menos de 3 meses con fiebre va a emergencia. Sin diagnóstico."),
+    (re.compile(r"\bcostar|\bcosto|\bcuesta|\bpresupuest|\bprecios?\b|\bcuanto (?:cobr|gast|sal[ed]|gan)|\bnegocio|\bvender|\bgastos?\b"),
+     "PLATA. Pesos uruguayos ($), nunca ARS ni centavos: acá un café pasa los $ 100. Costo (lo que gasta) y precio (lo que cobra) son cosas distintas: no las mezcles. "
+     "Si faltan sus números, usá unos redondos de ejemplo, decí que son de ejemplo y mostrá la cuenta para que ponga los suyos. Repasá las sumas."),
+)
+
+
+_REMEDIO = re.compile(r"\bque (?:puedo )?(?:tom[oa]r?|le doy)\b|\bpastillas?\b|\bremedios?\b|\bmedicament|\bdosis\b|\bibuprofeno|\bparacetamol|\baspirina|\bantibiotic|\bamoxicilina|\bdipirona|\bomeprazol|\bjarabe")
+AL_FINAL = ("\n\n(Nota de Timai, no la menciones: puede estar leyendo un chico. No recomiendes ni nombres remedios y no des dosis, tampoco las comunes. "
+            "Empezá con que eso se lo dice un médico o farmacéutico; seguí con lo que alivia sin remedios y con las señales de urgencia. Corto y de vos: podés, tomá, poné.)")
+
+
+def nota_final(pedido):
+    """Va pegada a la pregunta, que es lo último que lee la IA: lejos, a esta regla no le hace caso."""
+    p = _llano(pedido)
+    return AL_FINAL if len(p) < 600 and _REMEDIO.search(p) and any(a.startswith("SALUD") for a in avisos(pedido)) else ""
+
+
+def avisos(pedido):
+    p = _llano(pedido)
+    return [a for patron, a in AVISOS if patron.search(p)]
+
+
 def instrucciones(pedido, con_pagina=False, pc="", modo="", amplio=False, nuevo=True, arte=True):
     """(instrucciones, máximo de tokens de la respuesta) para este pedido. Con `arte=False` la dirección de arte la pone quien llama
     (arte_para + parrafo), que puede acordarse de las que ya salieron."""
     tarea = tarea_de(pedido, modo, con_pagina and not (arte and es_nueva(pedido)))
-    partes = [BASE, RECETAS[tarea]]
+    partes = [BASE, RECETAS[tarea]] + (avisos(pedido) if tarea not in ("cambiar", "saludo") else [])
     if amplio:   # Gemini y otras con lugar de sobra: que además sepan cambiar y dibujar aunque el pedido no lo diga
         partes += [r for t, r in (("cambiar", CAMBIAR), ("ver", VER), ("datos", visuales())) if t != tarea and r not in RECETAS[tarea]]
     partes.append(ETIQUETAS.replace("{pc}", pc and pc + " "))
