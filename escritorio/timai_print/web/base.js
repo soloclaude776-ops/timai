@@ -171,13 +171,16 @@ function pintarCodigo(destino, codigo, lengua = "") {
 }
 
 // ------------------------------------------------------------------ Markdown → elementos (nunca HTML crudo)
+const EN_LINEA = /(`+)([\s\S]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|(?<![\w*])\*([^\s*](?:.*?[^\s*])?)\*(?![\w*])|(?<![\w])_([^\s_](?:.*?[^\s_])?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/;
 function enLinea(texto) {
   const f = document.createDocumentFragment();
-  const re = /(`+)([\s\S]+?)\1|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|(?<![\w*])\*([^\s*](?:.*?[^\s*])?)\*(?![\w*])|(?<![\w])_([^\s_](?:.*?[^\s_])?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/g;
+  const re = new RegExp(EN_LINEA.source + "|" + Mate.RE, "g");
   let i = 0;
   for (const m of texto.matchAll(re)) {
     if (m.index > i) f.append(texto.slice(i, m.index));
-    if (m[1]) f.append(el("code", { textContent: m[2] }));
+    const cuenta = m[11] || m[12] || m[13] || m[14];
+    if (cuenta) f.append(m[14] && !Mate.cuenta(cuenta) ? m[0] : Mate.nodo(cuenta, !!(m[12] || m[13])));
+    else if (m[1]) f.append(el("code", { textContent: m[2] }));
     else if (m[3] || m[4]) f.append(el("strong", {}, enLinea(m[3] || m[4])));
     else if (m[5]) f.append(el("s", {}, enLinea(m[5])));
     else if (m[6] || m[7]) f.append(el("em", {}, enLinea(m[6] || m[7])));
@@ -190,9 +193,9 @@ function enLinea(texto) {
 // opciones: alVer(codigo, lengua) abre una página; fichas: las páginas se muestran como miniatura; vivo: el texto todavía está llegando
 function markdown(texto, op = {}) {
   const raiz = el("div", { className: "md" });
-  const L = texto.replace(/\r/g, "").split("\n");
+  const L = Mate.juntar(texto.replace(/\r/g, "")).split("\n");
   let i = 0;
-  const esBloque = (x) => /^\s*(```|~~~|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|\|.*\|)|^\s*(---+|\*\*\*+)\s*$/.test(x);
+  const esBloque = (x) => /^\s*(```|~~~|\\\[|\$\$|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|\|.*\|)|^\s*(---+|\*\*\*+)\s*$/.test(x);
   const lista = (sangria) => {
     const ordenada = /^\s*\d+[.)]\s/.test(L[i]);
     const c = el(ordenada ? "ol" : "ul");
@@ -214,9 +217,21 @@ function markdown(texto, op = {}) {
     }
     return c;
   };
+  // una fórmula sola, que puede ocupar varios renglones
+  const formula = (m) => {
+    const fin = m[1] === "$$" ? "$$" : "\\]", junto = [m[2]];
+    let j = i;
+    while (!junto.at(-1).includes(fin) && j + 1 < L.length && j - i < 40) junto.push(L[++j]);
+    const [dentro, ...sigue] = junto.join("\n").split(fin);
+    if (!sigue.length && !op.vivo) return null;
+    i = j + 1;
+    const n = el("div", { className: "formula" }, sigue.length ? Mate.nodo(dentro, true) : "…");
+    if (sigue.join(fin).trim()) n.append(enLinea(sigue.join(fin)));
+    return n;
+  };
   while (i < L.length) {
     const x = L[i];
-    let m;
+    let m, n;
     if (!x.trim()) { i++; continue; }
     if ((m = x.match(/^\s*(```+|~~~+)\s*([\w+#.-]*)/))) {
       const cuerpo = [];
@@ -225,6 +240,8 @@ function markdown(texto, op = {}) {
       const cerrado = i < L.length;
       i++;
       raiz.append(bloque(cuerpo.join("\n"), m[2], cerrado, op));
+    } else if ((m = x.match(/^\s*(\\\[|\$\$)(.*)$/)) && (n = formula(m))) {
+      raiz.append(n);
     } else if ((m = x.match(/^\s*(#{1,6})\s+(.*?)#*$/))) {
       raiz.append(el("h" + Math.min(6, m[1].length + 1), {}, enLinea(m[2]))); i++;
     } else if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(x)) { raiz.append(el("hr")); i++; }
@@ -234,7 +251,7 @@ function markdown(texto, op = {}) {
       const b = el("blockquote"); b.append(...markdown(q.join("\n"), op).childNodes); raiz.append(b);
     } else if (/^\s*([-*+]|\d+[.)])\s/.test(x)) raiz.append(lista(x.match(/^\s*/)[0].length));
     else if (/^\s*\|.*\|/.test(x) && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(L[i + 1] || "")) {
-      const celdas = (r) => r.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+      const celdas = (r) => r.trim().replace(/^\||\|$/g, "").replace(new RegExp(Mate.RE, "g"), (f) => f.replace(/\|/g, "\u0001")).split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|").replace(/\u0001/g, "|"));
       const t = el("table", {}, el("thead", {}, el("tr", {}, celdas(x).map((c) => el("th", {}, enLinea(c))))));
       const b = el("tbody");
       i += 2;

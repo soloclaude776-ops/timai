@@ -47,7 +47,7 @@ const Voz = (() => {
   }
 
   function paraVoz(texto, entero) {
-    let t = (texto || "")
+    let t = Mate.limpiar(texto || "", true)
       .replace(/```(visual|html|svg)[\s\S]*?(```|$)/g, " Te lo dejé en la pantalla. ")
       .replace(/```[\s\S]*?(```|$)/g, " Te dejé el código en la pantalla. ")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")

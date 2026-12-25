@@ -55,7 +55,7 @@ function libroExcel(filas) {
   }, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 }
 function bajarExcel(tabla, nombre = "Tabla de Timai") {
-  descargar(`${nombreArchivo(nombre)}.xlsx`, libroExcel([...tabla.rows].map((f) => [...f.cells].map((c) => c.innerText.trim()))));
+  descargar(`${nombreArchivo(nombre)}.xlsx`, libroExcel([...tabla.rows].map((f) => [...f.cells].map((c) => { if (!$("math", c)) return c.innerText.trim(); const x = c.cloneNode(true); $$("math", x).forEach((y) => y.replaceWith(y.dataset.plano || y.textContent)); return x.textContent.trim(); }))));
   aviso("Listo, quedó en Descargas.", "ok");
 }
 
@@ -109,7 +109,7 @@ async function documentoWord(titulo, nodos) {
     if (t === "BR") return "<w:r><w:br/></w:r>";
     if (t === "IMG") return foto(h);
     if (t === "INPUT") return tramo(h.checked ? "☑ " : "☐ ", f);
-    if (t === "MATH") return tramo(h.querySelector("annotation")?.textContent || h.textContent, { ...f, cursiva: true });
+    if (t === "MATH") return tramo(h.dataset.plano || h.textContent, { ...f, cursiva: true });
     if (t === "A" && /^https?:/.test(h.href)) { enlaces.push(h.href); return `<w:hyperlink r:id="enlace${enlaces.length}">${linea(h, { ...f, enlace: true })}</w:hyperlink>`; }
     return linea(h, { ...f, ...({ STRONG: { negrita: true }, B: { negrita: true }, EM: { cursiva: true }, I: { cursiva: true }, S: { tachado: true }, CODE: { codigo: true } }[t] || {}) });
   }).join("");
@@ -178,7 +178,7 @@ async function copiarConFormato(texto, nodo) {
   try {
     const c = await paraSacar([nodo], false);
     $$("*", c).forEach((x) => { for (const a of [...x.attributes]) if (a.name !== "href") x.removeAttribute(a.name); });
-    await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([texto.replace(/```visual[\s\S]*?```\n?/g, "").trim()], { type: "text/plain" }), "text/html": new Blob([c.innerHTML], { type: "text/html" }) })]);
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([Mate.limpiar(texto).replace(/```visual[\s\S]*?```\n?/g, "").trim()], { type: "text/plain" }), "text/html": new Blob([c.innerHTML], { type: "text/html" }) })]);
     aviso("Copiado.", "ok");
   } catch (e) { copiar(texto); }
 }
@@ -187,7 +187,7 @@ async function compartir(titulo, texto, archivo) {
   try { await navigator.share(datos); } catch (e) { if (e.name !== "AbortError") throw new Error("No pude abrir el menú para compartir."); }
 }
 function menuGuardar(ancla, titulo, nodos, textoMd) {
-  const texto = () => textoMd || nodos.map((n) => n.innerText).join("\n\n"), nombre = nombreArchivo(titulo), listo = () => aviso("Listo, quedó en Descargas.", "ok");
+  const texto = () => (textoMd && Mate.limpiar(textoMd)) || nodos.map((n) => n.innerText).join("\n\n"), nombre = nombreArchivo(titulo), listo = () => aviso("Listo, quedó en Descargas.", "ok");
   menu(ancla, [
     ...(app.conectores || []).filter((c) => c.envia).map((c) => ({ ico: "enchufe", logo: c.logo, texto: `Mandar a ${c.nombre}`, hacer: () => mandarA(c, titulo, texto()) })),
     navigator.share && app.celular ? { ico: "enviar", texto: "Compartir", hacer: () => intentar(() => compartir(titulo, texto())) } : null,
