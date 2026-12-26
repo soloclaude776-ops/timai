@@ -82,7 +82,7 @@ JUEGO = (
     "- Personajes de formas simples con carácter (ojos, estirarse, inclinarse), no emojis.\n"
     "- Que ande a la primera. En canvas «var(--color)» no funciona: leé los colores una vez con getComputedStyle(document.documentElement)"
     ".getPropertyValue('--acento').trim(). Encerrá cada translate entre ctx.save() y ctx.restore(). Una función que usás como valor tiene que tener return. "
-    "Nunca alert, confirm ni prompt: los carteles, en la pantalla. Una sola función empezar() para la primera vez y para «Otra vez».\n"
+    "Nunca alert, confirm ni prompt: los carteles, en la pantalla. Todo el estado se crea antes de llamar a la primera función: ajustar el tamaño también lo usa. Una sola función empezar() para la primera vez y para «Otra vez».\n"
     "- Antes de cerrar repasá renglón por renglón: arrancar, perder, reiniciar, bordes, toques muy rápidos, cambio de tamaño.\n"
     "Hasta 200 renglones."
 )
@@ -106,6 +106,17 @@ DIBUJO = (
     "- Antes de escribirlo ubicá cada parte con sus coordenadas: qué va arriba, qué toca a qué, y todo adentro del viewBox y centrado.\n"
     "- Se reconoce a 32 px y en un solo color. De 2 a 4 colores, trazos parejos, nada finito.\n"
     "- Si es un logo con nombre, dibujá las letras como formas o usá <text> con una letra común."
+)
+LAMINA = (
+    "EXPLICAR CON UN DIBUJO. Primero la explicación, en 2 a 4 frases cortas y sin errores: si algo del tema se confunde siempre, aclaralo. Después UN bloque ```visual con un JSON "
+    "de una línea, y nada más. El dibujo lo arma Timai con estos datos:\n"
+    '{"tipo":"lamina","forma":"ciclo|camino|partes","titulo":"","centro":{"icono":"","nombre":""},"partes":[{"icono":"","nombre":"","detalle":""}]}\n'
+    "- forma: ciclo, si vuelve a empezar (el agua, las estaciones); camino, si va de un punto a otro (la digestión, un eclipse); partes, si son las piezas de algo (una flor, una célula).\n"
+    "- De 3 a 6 partes, en el orden en que pasan. nombre: hasta 16 letras, con mayúscula y tildes. Si piden las partes de algo, solo las de eso (la raíz no es de la flor). detalle: qué pasa ahí y por qué, en una frase de hasta 18 palabras.\n"
+    "- centro: de qué se trata o lo que hace que todo ande (el Sol en las estaciones). En camino no va.\n"
+    "- icono: una palabra de esta lista, distinta en cada parte si se puede; si ninguna va, dejalo vacío: sol, luna, tierra, estrella, nube, lluvia, nieve, viento, rayo, fuego, gota, vapor, hielo, mar, montaña, volcan, rio, arbol, planta, flor, hoja, otoño, semilla, fruta, trigo, hongo, vaca, pez, pajaro, abeja, mariposa, oruga, huevo, rana, conejo, leon, persona, bebe, familia, corazon, cerebro, pulmon, hueso, ojo, sangre, diente, celula, adn, atomo, iman, pila, lampara, enchufe, engranaje, auto, avion, cohete, barco, camion, fabrica, casa, ciudad, escuela, tienda, dinero, paquete, carta, celular, computadora, servidor, antena, internet, candado, llave, libro, lapiz, reloj, calendario, corona, espada, bandera, voto, ley, comida, pan, leche, basura, reciclar, aire, burbujas, calor, musica, pelota, lupa.\n"
+    "- titulo: siempre, hasta 6 palabras.\n"
+    "Las estaciones y las fechas, para Uruguay, que está en el hemisferio sur. El verano y el invierno son por cómo está inclinada la Tierra, y no por la distancia: escribí «se inclina», nunca «se acerca» ni «se aleja»."
 )
 CAMBIAR = (
     "CAMBIAR LO QUE YA EXISTE. No repitas la página: devolvé UN bloque ```cambios con uno o más pedazos así:\n"
@@ -199,6 +210,7 @@ def visuales(*cuales):
 PARAMETROS = {
     "pagina": (5600, 0.9, "medium", "high", False), "juego": (6000, 0.7, "medium", "high", False),
     "herramienta": (5200, 0.7, "medium", "high", False), "dibujo": (3400, 0.8, "medium", "high", False),
+    "lamina": (1900, 0.4, "medium", "high", False),
     "cambiar": (3600, 0.4, "low", "medium", False), "reparar": (3600, 0.2, "medium", "high", False), "texto": (1700, 1.0, "low", "medium", False),
     "estudiar": (2400, 0.5, "medium", "high", False), "datos": (1800, 0.4, "low", "medium", False),
     "codigo": (2600, 0.3, "medium", "high", False), "charla": (1800, 0.7, "low", "high", False),
@@ -207,7 +219,7 @@ PARAMETROS = {
     "acomodar": (2000, 0.2, "low", "low", True), "navegar": (700, 0.1, "low", "low", True),
 }
 VISTOSAS = {"pagina", "juego", "herramienta"}   # las que llevan dirección de arte
-RECETAS = {"pagina": PAGINA, "juego": JUEGO, "herramienta": HERRAMIENTA, "dibujo": DIBUJO, "cambiar": CAMBIAR, "texto": TEXTO,
+RECETAS = {"pagina": PAGINA, "juego": JUEGO, "herramienta": HERRAMIENTA, "dibujo": DIBUJO, "lamina": LAMINA, "cambiar": CAMBIAR, "texto": TEXTO,
            "estudiar": ESTUDIAR + "\n" + visuales("quiz", "tarjetas", "pasos", "mapa"), "datos": visuales(), "codigo": CODIGO + "\n" + VER,
            "charla": VER + "\n" + visuales(), "saludo": ""}
 
@@ -235,6 +247,9 @@ _TEXTO = re.compile(r"\bescrib|\bredact|\bcarta\b|\bmail\b|\bcorreo\b|\bcuentos?
                     r"\bletra de\b|\bcancion\b|\beslogan|\bslogan|\bmensaje (?:para|de)\b|\btraduc|\bcorregi|\bbrindis\b|\bdescripcion (?:para|de)\b|"
                     r"\bcopy\b|\btexto\b")
 _DATOS = re.compile(r"\bgrafic|\bcompara|\bpros y contras|\bmapa (?:conceptual|mental)|\blinea (?:de|del) tiempo|\bcuadro comparativo|\btabla\b")
+_LAMINA = re.compile(r"\b(?:explica|mostra|ensena|entend|aprend|como (?:funciona|es|son|se)|por que|partes de)\w*\b.{0,80}\b(?:dibujos?|dibujand?o?|dibujito|lamina|esquema|diagrama|ilustracion)\b|"
+                     r"\b(?:con|en|mediante|usando) (?:una?|algun) (?:dibujo|dibujito|lamina|esquema|diagrama|ilustracion)\b.{0,60}\b(?:como|por que|que es|partes)\b|"
+                     r"\b(?:dibuj\w+|(?:una?|el|la) (?:lamina|esquema|diagrama|dibujo) (?:con|de|del|sobre))\b.{0,12}\b(?:el ciclo|ciclo|como (?:funciona|se)|las? partes?|por que|el proceso|el sistema (?!de la)|las capas)")
 _CODIGO = re.compile(r"\bcodigo\b(?! (?:postal|genetico|civil|penal|de barras|qr|morse|de vestimenta|de descuento|de area|de convivencia|abierto))|\bscript\b|\bpython\b|\bjavascript\b|\bsql\b|"
                      r"\bformula de excel|\bmacro\b|\bregex\b|\btypescript\b|\bjava\b|\bc\+\+|\bphp\b|\btraceback\b|\bsyntaxerror\b")
 _SALUDO = re.compile(r"^\W*(?:hola+|buen(?:as|os)?(?: dias?| tardes| noches)?|gracias+|muchas gracias|genial|buenisimo|dale|ok|okey|perfecto|chau|que tal|"
@@ -298,7 +313,7 @@ def es_nueva(pedido):
         return True
     if _CAMBIO.search(p):
         return False
-    if tarea_de(pedido) in ("estudiar", "datos", "texto", "codigo", "saludo"):
+    if tarea_de(pedido) in ("estudiar", "datos", "texto", "codigo", "saludo", "lamina"):
         return not _SOBRE_ESTA.search(p)
     donde, cosa = _cosa(p)
     pide = _PIDE.search(p[:donde + 1] if cosa else "")
@@ -318,6 +333,8 @@ def tarea_de(pedido, modo="", con_pagina=False):
         return _cosa(p)[1] or "pagina"
     donde, cosa = _cosa(p)
     antes, pregunta = p[:donde], _PREGUNTA.search(p)
+    if _LAMINA.search(p) and not re.search(r"\bno (?:se|me|anda|carga|aparece|entiendo (?:el|este|ese))\b|\b(?:el|ese|este) dibujo\b", p) and not _DATOS.search(p) and not _TEXTO.search(antes) and cosa in ("", "dibujo"):   # «explicame con un dibujo las estaciones»
+        return "lamina"
     if cosa == "dibujo" and _DATOS.search(p):   # «dibujame un mapa conceptual»
         return "datos"
     # Lo pide con un verbo («haceme una página») o lo nombra de entrada («juego de naves»). «Mi página no anda» no es pedir una.

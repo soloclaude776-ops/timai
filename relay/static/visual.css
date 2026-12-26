@@ -125,3 +125,10 @@
 .ancha .nav-marca { display: grid; justify-items: center; gap: 14px; margin-bottom: 14px; } .ancha .nav-marca img { width: 74px; } .ancha .nav-col > .nav-barra { max-width: 680px; margin-bottom: 14px; } .ancha .nav-barra input { min-height: 54px; font-size: 17px; border-radius: 16px; padding-inline: 20px; } .ancha .nav-col h2 { margin: 30px 0 12px; }
 body:not(.ancha) .nav-col > div:last-child { display: none; }
 .logo-de { flex: none; display: inline-grid; place-items: center; background: #fff; border-radius: 26%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .09); overflow: hidden; } .logo-de img { width: 68%; height: 68%; object-fit: contain; } .permisos-logo { justify-content: center; padding-bottom: 6px; }
+
+/* ---- láminas */
+.dib { display: grid; gap: 14px; container-type: inline-size; } .dib svg { width: 100%; max-width: 430px; margin-inline: auto; display: block; }
+.dib .nudo { fill: var(--superficie2); stroke: var(--acento); stroke-width: 1.5; } .dib .nombre { font: 600 15px var(--letra); fill: var(--texto); paint-order: stroke; stroke: var(--superficie); stroke-width: 6px; stroke-linejoin: round; } .dib .numero { font-family: var(--letra); font-weight: 700; fill: var(--acento); }
+.dib .chapa { fill: var(--acento); } .dib .en-chapa { font: 700 12.5px var(--letra); fill: var(--superficie); } .dib .flecha { fill: none; stroke: var(--acento); stroke-width: 2.5; stroke-linecap: round; } .dib .punta { fill: var(--acento); } .dib .rayo { stroke: var(--borde); stroke-width: 2; }
+.dib ol { margin: 0; padding: 0; list-style: none; counter-reset: p; display: grid; gap: 10px 22px; } .dib li { counter-increment: p; display: grid; grid-template-columns: 24px 1fr; gap: 0 9px; align-content: start; } .dib li::before { content: counter(p); grid-row: span 2; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 700 12.5px var(--letra); background: var(--acento-suave); color: var(--acento); } .dib li p { margin: 1px 0 0; color: var(--tenue); font-size: 14.5px; line-height: 1.45; }
+@container (min-width: 560px) { .dib ol { grid-template-columns: 1fr 1fr; } }

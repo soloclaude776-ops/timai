@@ -181,7 +181,40 @@ const Visual = (() => {
     return caja("v-mapa", txt(d.titulo, 90), raiz);
   }
 
-  const TIPOS = { grafico, quiz, tarjetas, pasos, linea, comparar, mapa };
+  // Una lámina: la IA dice qué partes hay y qué pasa en cada una; dónde va cada cosa lo decide Timai, así nunca se pisan.
+  const FIGURAS = { sol: "☀️", luna: "🌙", tierra: "🌍", estrella: "⭐", nube: "☁️", lluvia: "🌧️", nieve: "❄️", viento: "🌬️", rayo: "⚡", fuego: "🔥", gota: "💧", vapor: "♨️", hielo: "🧊", mar: "🌊", montaña: "⛰️", volcan: "🌋", rio: "🏞️", arbol: "🌳", planta: "🌱", flor: "🌸", hoja: "🍃", otoño: "🍂", semilla: "🌰", fruta: "🍎", trigo: "🌾", hongo: "🍄", vaca: "🐄", pez: "🐟", pajaro: "🐦", abeja: "🐝", mariposa: "🦋", oruga: "🐛", huevo: "🥚", rana: "🐸", conejo: "🐇", leon: "🦁", persona: "🧑", bebe: "👶", familia: "👪", corazon: "🫀", cerebro: "🧠", pulmon: "🫁", hueso: "🦴", ojo: "👁️", sangre: "🩸", diente: "🦷", celula: "🦠", adn: "🧬", atomo: "⚛️", iman: "🧲", pila: "🔋", lampara: "💡", enchufe: "🔌", engranaje: "⚙️", auto: "🚗", avion: "✈️", cohete: "🚀", barco: "⛵", camion: "🚚", fabrica: "🏭", casa: "🏠", ciudad: "🏙️", escuela: "🏫", tienda: "🏪", dinero: "💵", paquete: "📦", carta: "✉️", celular: "📱", computadora: "💻", servidor: "🗄️", antena: "📡", internet: "🌐", candado: "🔒", llave: "🔑", libro: "📖", lapiz: "✏️", reloj: "⏰", calendario: "📅", corona: "👑", espada: "⚔️", bandera: "🚩", voto: "🗳️", ley: "⚖️", comida: "🍽️", pan: "🍞", leche: "🥛", basura: "🗑️", reciclar: "♻️", aire: "💨", burbujas: "🫧", calor: "🌡️", musica: "🎵", pelota: "⚽", lupa: "🔍" };
+  const figura = (v) => FIGURAS[txt(v, 20).toLowerCase().normalize("NFD").replace(/[\u0300\u0301]/g, "").normalize("NFC")] || "";
+  function lamina(d) {
+    const P = lista(d.partes, 6).map((p) => ({ f: figura(p?.icono), n: txt(p?.nombre, 40).replace(/^./, (c) => c.toUpperCase()), t: txt(p?.detalle, 220) })).filter((p) => p.n);
+    if (P.length < 2) throw new Error("sin partes");
+    const forma = ["ciclo", "camino", "partes"].includes(d.forma) ? d.forma : "partes", N = P.length, recto = forma === "camino", id = `fl${Math.random().toString(36).slice(2, 8)}`;
+    const letra = (x, y, t, at = {}) => { const e = sv("text", { x, y, "text-anchor": "middle", ...at }); e.textContent = t; return e; };
+    // El nombre, en uno o dos renglones; `arriba` crece para arriba
+    const rotulo = (x, y, t, arriba, clase = "nombre") => { const r = [""]; for (const w of t.split(" ")) { if (r[0] && (r.at(-1) + " " + w).length > 15 && r.length < 2) r.push(w); else r[r.length - 1] = (r.at(-1) + " " + w).trim(); } return r.map((l, i) => letra(x, y + (arriba ? i - r.length + 1 : i) * 17, l, { class: clase })); };
+    const nudo = (x, y, r, p, i) => [sv("circle", { cx: x, cy: y, r, class: "nudo" }), p.f ? letra(x, y + r * 0.36, p.f, { class: "figura", "font-size": r }) : letra(x, y + r * 0.27, String(i + 1), { class: "numero", "font-size": r * 0.8 }), p.f && i != null ? sv("circle", { cx: x - r * 0.74, cy: y - r * 0.74, r: 10, class: "chapa" }) : null, p.f && i != null ? letra(x - r * 0.74, y - r * 0.74 + 4.5, String(i + 1), { class: "en-chapa" }) : null].filter(Boolean);
+    const punta = sv("defs", {}, sv("marker", { id, viewBox: "0 0 10 10", refX: 7, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto-start-reverse" }, sv("path", { d: "M0 0L10 5L0 10z", class: "punta" })));
+    let svg;
+    if (recto) {
+      const fila = N > 3 ? Math.ceil(N / 2) : N, W = 400, paso = W / fila, alto = 138, H = alto * Math.ceil(N / fila) - 8, X = (i) => { const c = i % fila; return paso * ((i < fila ? c : fila - 1 - c) + 0.5); }, Y = (i) => 48 + alto * Math.floor(i / fila);   // la segunda fila vuelve, como un camino
+      svg = sv("svg", { viewBox: `0 0 ${W} ${H}` }, punta);
+      for (let i = 0; i + 1 < N; i++) { const a = X(i), b = X(i + 1), y = Y(i), s = Math.sign(b - a); svg.append(sv("path", { d: s ? `M${a + s * 42} ${y}H${b - s * 42}` : `M${a} ${y + 80}V${Y(i + 1) - 42}`, class: "flecha", "marker-end": `url(#${id})` })); }
+      P.forEach((p, i) => svg.append(...nudo(X(i), Y(i), 34, p, i), ...rotulo(X(i), Y(i) + 54, p.n)));
+    } else {
+      const cx = 200, cy = 200, rx = 138, ry = 132, ang = (i) => -Math.PI / 2 + (i * 2 * Math.PI) / N, en = (a, k = 1) => [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k].map((v) => v.toFixed(1)).join(" ");
+      svg = sv("svg", { viewBox: "0 0 400 404" }, punta);
+      const c = { f: figura(d.centro?.icono), n: txt(d.centro?.nombre, 40) }, hay = c.f || c.n;
+      for (let i = 0; i < N; i++) {
+        const a = ang(i), m = Math.PI / N, l = N > 5 ? 0.3 : N > 4 ? 0.3 : 0.4, k = N > 5 ? 0.79 : N > 4 ? 0.9 : 1;   // con muchas, las flechas van por adentro y no pisan los nombres
+        svg.append(forma === "ciclo" ? sv("path", { d: `M${en(a + m - m * l, k)}A${rx * k} ${ry * k} 0 0 1 ${en(a + m + m * l, k)}`, class: "flecha", "marker-end": `url(#${id})` }) : sv("path", { d: `M${en(a, hay ? 0.3 : 0)}L${en(a, 0.7)}`, class: "rayo" }));
+      }
+      if (hay) svg.append(...(c.f ? nudo(cx, cy - 8, 32, c, null) : []), ...rotulo(cx, c.f ? cy + 42 : cy + 4, c.n, false, "nombre centro"));
+      P.forEach((p, i) => { const s = Math.sin(ang(i)), x = cx + Math.cos(ang(i)) * rx, y = cy + s * ry; svg.append(...nudo(x, y, 32, p, i), ...(s < 0.01 ? rotulo(x, y - 42, p.n, true) : rotulo(x, y + 51, p.n))); });
+    }
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${txt(d.titulo, 90)}. ${P.map((p, i) => `${i + 1}: ${p.n}`).join(", ")}`);
+    return caja("v-lamina", txt(d.titulo, 90) || "Lámina", el("div", { className: "dib" }, svg, P.some((p) => p.t) ? el("ol", {}, P.map((p) => el("li", {}, el("b", { textContent: p.n }), p.t ? el("p", { textContent: p.t }) : null))) : null));
+  }
+
+  const TIPOS = { lamina, grafico, quiz, tarjetas, pasos, linea, comparar, mapa };
   return {
     // Devuelve el bloque dibujado, o null si los datos no sirven (se muestra como código).
     pintar(crudo) {
@@ -190,7 +223,7 @@ const Visual = (() => {
       for (const t of trozos) try { const d = JSON.parse(t.trim().replace(/,\s*([}\]])/g, "$1")); r.push(TIPOS[d.tipo](d)); } catch (e) { return null; }
       return r.length ? el("div", { className: "visuales" }, r) : null;
     },
-    es: (codigo) => /^\s*\[?\s*\{\s*"tipo"\s*:\s*"(?:grafico|quiz|tarjetas|pasos|linea|comparar|mapa)"/.test(codigo),   // a veces la IA le pone «json» en vez de «visual»
+    es: (codigo) => /^\s*\[?\s*\{\s*"tipo"\s*:\s*"(?:grafico|quiz|tarjetas|pasos|linea|comparar|mapa|lamina)"/.test(codigo),   // a veces la IA le pone «json» en vez de «visual»
     haciendo: () => el("div", { className: "visual haciendo", role: "status" }, el("i"), el("i"), el("i"), el("small", { textContent: "Dibujando…" })),
   };
 })();
