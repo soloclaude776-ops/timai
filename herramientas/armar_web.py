@@ -790,6 +790,7 @@ def desktop():
     ], "Miralo por dentro", " pantallas")
     cuerpo += galeria([
         ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
+        ("img/app-fijos.webp", "La caja del mes con los gastos fijos, cuáles ya se pagaron y cuáles faltan", "Los gastos fijos: qué pagaste y qué falta"),
         ("img/app-semana.webp", "Tres publicaciones propuestas para la semana, cada una con qué mostrar, el texto y el día", "Qué publicar esta semana"),
         ("img/app-turnos.webp", "Anotaciones de una peluquería, con los turnos de mañana ordenados por hora", "Los turnos, ordenados por día y hora"),
         ("img/app-mes.webp", "La Caja con la meta del mes, cuánto falta, el mejor día, lo que más deja y los clientes que hace rato no compran", "Cómo venís: tu meta y lo que dicen tus números"),
@@ -805,6 +806,7 @@ def desktop():
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
         ("Qué publicar esta semana", "Tres ideas armadas con tus productos: qué mostrar, el texto y qué día. Cambian todas las semanas. Las que no te gustan las cambiás, y las que sí quedan anotadas con aviso. Las publicás vos."),
+        ("Gastos fijos", "Alquiler, luz, internet: los anotás una vez, «el alquiler son 12000 por mes, el 10», y Timai te avisa cuando vencen y te dice cuánto te falta pagar. Cuando pagás, escribís «pagué el alquiler» y listo."),
         ("Presupuestos en una frase", "Escribís «presupuesto para Ana: 2 tortas y 3 budines» y Timai lo arma con tus precios y el total. Lo revisás y lo copiás para WhatsApp o lo guardás en PDF."),
         ("Turnos", "Escribís «María tiene turno el martes a las 15» y Timai lo ordena por hora, te avisa media hora antes y te dice si ya tenías a alguien a esa hora. También te deja escrito el recordatorio para el cliente. Lo mandás vos."),
         ("Quién te paga y cuándo", "Escribís «Ana me debe 890 y me paga el viernes» y ese día Timai te avisa. Si no te pagó, te lo recuerda al otro día."),
