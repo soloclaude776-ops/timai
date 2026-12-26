@@ -3,7 +3,7 @@
 
 const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
 // Ejemplos del cuadro de arriba: cada vez uno, para que se vea todo lo que entiende.
-const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890 y me paga el viernes", "Turno de María mañana a las 15", "¿Cuánto vendí el sábado?", "¿Cuánto entró por transferencia?", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
+const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890 y me paga el viernes", "Turno de María mañana a las 15", "Presupuesto para Ana: 2 tortas y 3 budines", "¿Cuánto vendí el sábado?", "¿Cuánto entró por transferencia?", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
 const PEDIDO_PAGINA = "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme.";
@@ -177,13 +177,13 @@ function listaPrecios(d) {
 }
 
 // ------------------------------------------------------------------ presupuesto para mandar o imprimir
-function presupuesto(d) {
+function presupuesto(d, ya = null) {
   const M = d.config.moneda, filas = el("div", { className: "neg-items" }), total = el("strong"), cliente = el("input", { placeholder: "Nombre", "aria-label": "Para quién" }), nota = el("input", { placeholder: "Ejemplo: vale por 15 días, seña del 50%", "aria-label": "Aclaración" });
   const num = (t) => { const x = t.trim(); return /^\d{1,3}([.,]\d{3})+$/.test(x) ? +x.replace(/[.,]/g, "") : +(x.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) || 0; };
   const leer = () => [...filas.children].map((f) => { const [q, c, p] = $$("input", f).map((x) => x.value); return { que: q.trim(), n: num(c), precio: Math.round(num(p) * 100) }; }).filter((x) => x.que && x.n > 0);
   const suma = () => leer().reduce((s, x) => s + Math.round(x.n * x.precio), 0), pintar = () => { total.textContent = `Total: ${plataNeg(suma(), M)}`; };
-  const renglon = () => {
-    const q = el("input", { placeholder: "Qué", "aria-label": "Qué" }), c = el("input", { value: "1", inputMode: "decimal", "aria-label": "Cantidad" }), p = el("input", { placeholder: "Precio", inputMode: "decimal", "aria-label": "Precio de cada uno" });
+  const renglon = (x = null) => {
+    const q = el("input", { placeholder: "Qué", "aria-label": "Qué", value: x?.que || "" }), c = el("input", { value: x ? String(x.n).replace(".", ",") : "1", inputMode: "decimal", "aria-label": "Cantidad" }), p = el("input", { value: x?.precio ? montoCampo(x.precio) : "", placeholder: "Precio", inputMode: "decimal", "aria-label": "Precio de cada uno" });
     q.setAttribute("list", "neg-prod");
     q.onchange = () => { const x = d.productos.find((y) => y.nombre === q.value); if (x?.precio && !p.value) p.value = montoCampo(x.precio); pintar(); };
     const f = el("div", { className: "neg-item", oninput: pintar }, q, c, p, botonIcono("cerrar", "Sacar", () => { f.remove(); pintar(); }));
@@ -202,7 +202,7 @@ function presupuesto(d) {
   caja.append(marcoNeg(el("h2", { textContent: "Presupuesto" }), etiqueta("¿Para quién?", cliente), dl, filas, el("div", { className: "fila" }, boton("Otra cosa", () => renglon().focus(), { ico: "mas", clase: "btn chico" }), el("span", { className: "espacio" }), total), etiqueta("Aclaración", nota),
     el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Imprimir o PDF", () => { const l = listo(); if (l) imprimir(l); }, { ico: "archivo" }), boton("Copiar para WhatsApp", () => { const l = listo(); if (l) copiar(texto(l)); }, { ico: "copiar", clase: "btn primario" }))));
   caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
-  document.body.append(caja); renglon(); pintar(); caja.showModal(); cliente.focus();
+  document.body.append(caja); cliente.value = ya?.para || ""; if (ya?.items.length) ya.items.forEach(renglon); else renglon(); pintar(); caja.showModal(); cliente.focus();
 }
 
 // ------------------------------------------------------------------ pedazos de pantalla
@@ -223,7 +223,10 @@ function cuadroAnotar(recargar) {
       const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = plano(texto); contestar("Listo, lo saqué."); recargar(); }); };
       const quien = async () => { const x = await dialogo({ titulo: "El pedido", aceptar: "Guardar", campos: [{ id: "contacto", etiqueta: "¿De quién es?", valor: r.pedido.contacto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: r.pedido.para }] }); if (x) await intentar(async () => { await post("/api/negocio/completar-pedido", { id: r.nota, contacto: x.contacto || "", para: x.para || "" }); r.pedido = { contacto: x.contacto || "", para: x.para || "" }; aviso("Guardado.", "ok"); recargar(); }); };
       contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.id || r.ids || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
-      recargar(); campo.focus();
+      if (r.sacar) dicho.append(boton("Sacarlo", () => intentar(async () => { await post("/api/negocio/borrar-producto", { id: r.sacar }); campo.value = ""; contestar("Listo, lo saqué de Productos."); recargar(); }), { clase: "btn chico" }));
+      recargar();
+      if (r.presupuesto) return presupuesto(await api("/api/negocio"), r.presupuesto);
+      campo.focus();
     });
   };
   const mic = botonIcono("mic", "Decirlo hablando", async () => {

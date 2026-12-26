@@ -805,6 +805,7 @@ def desktop():
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
         ("Qué publicar esta semana", "Tres ideas armadas con tus productos: qué mostrar, el texto y qué día. Cambian todas las semanas. Las que no te gustan las cambiás, y las que sí quedan anotadas con aviso. Las publicás vos."),
+        ("Presupuestos en una frase", "Escribís «presupuesto para Ana: 2 tortas y 3 budines» y Timai lo arma con tus precios y el total. Lo revisás y lo copiás para WhatsApp o lo guardás en PDF."),
         ("Turnos", "Escribís «María tiene turno el martes a las 15» y Timai lo ordena por hora, te avisa media hora antes y te dice si ya tenías a alguien a esa hora. También te deja escrito el recordatorio para el cliente. Lo mandás vos."),
         ("Quién te paga y cuándo", "Escribís «Ana me debe 890 y me paga el viernes» y ese día Timai te avisa. Si no te pagó, te lo recuerda al otro día."),
         ("Cómo te pagaron", "Decile «vendí 2 tortas por transferencia» y después preguntale cuánto entró en efectivo, por transferencia, con tarjeta o por Mercado Pago."),
