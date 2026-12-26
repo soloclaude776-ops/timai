@@ -3,7 +3,7 @@
 
 const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
 // Ejemplos del cuadro de arriba: cada vez uno, para que se vea todo lo que entiende.
-const DECIR = ["Vendí 3 tortas a 450", "Trabajé 4 horas a 500", "Pedro me prestó 10000", "Gasté 900 en harina", "Ana me debe 890 y me paga el viernes", "Turno de María mañana a las 15", "El alquiler son 12000 por mes, el 10", "Le vendí a Ana 2 tortas por 900, me pagó 500", "Presupuesto para Ana: 2 tortas y 3 budines", "¿Cuánto vendí el sábado?", "¿Cuánto entró por transferencia?", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
+const DECIR = ["Vendí 3 tortas a 450", "Trabajé 4 horas a 500", "Haceme un recibo para Ana", "Pedro me prestó 10000", "Gasté 900 en harina", "Ana me debe 890 y me paga el viernes", "Turno de María mañana a las 15", "El alquiler son 12000 por mes, el 10", "Le vendí a Ana 2 tortas por 900, me pagó 500", "Presupuesto para Ana: 2 tortas y 3 budines", "¿Cuánto vendí el sábado?", "¿Cuánto entró por transferencia?", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
 const PEDIDO_PAGINA = "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme.";
@@ -27,7 +27,8 @@ const CREAR = [
     ["celular", "Cartel con código QR", "qr"],
     ["archivo", "Etiquetas y tarjetas", "etiquetas"],
     ["imagen", "Un afiche", "#/diseno"],
-    ["archivo", "Un presupuesto", "presupuesto"]]],
+    ["archivo", "Un presupuesto", "presupuesto"],
+    ["tilde", "Un recibo", "recibo"]]],
   ["Para pensar", [
     ["foco", "Vender más", "Mirá mis números y mis productos y dame 5 ideas concretas para vender más este mes, de la más fácil a la más difícil."],
     ["mas", "Algo nuevo", "Inventame 5 productos o servicios nuevos que peguen con lo que ya hago. Que uno sea bien raro."],
@@ -223,12 +224,21 @@ function cuadroAnotar(recargar) {
     if (/^(?:mostrame|ver|abr[ií](?:me)?|quiero ver) (?:la |mi )?(?:semana|agenda)(?: de la semana)?[.!]?\s*$/i.test(texto)) { campo.value = ""; try { localStorage.setItem("neg-notas", "semana"); } catch { /* sin guardar */ } return ir("#/negocio/notas"); }
     if (eti) { campo.value = ""; return intentar(async () => etiquetas(await api("/api/negocio"), /sellos/i.test(eti[1]) ? "sellos" : /^nota|^notita/i.test(eti[1]) ? "gracias" : /^tarj/i.test(eti[1]) ? "tarjeta" : "precio")); }
     return intentar(async () => {
+      if (/\b(?:recibo|cuenta)\b/i.test(texto) && !/[?¿\d]/.test(texto)) {
+        const d = await api("/api/negocio"), x = pedidoRecibo(texto, d.contactos);
+        if (x) {
+          campo.value = "";
+          if (x.que === "cuenta") return cuentaDe(d, x.contacto);
+          const ultimo = x.contacto && (await api(`/api/negocio/persona/${x.contacto.id}`)).movimientos.find((m) => m.tipo === "cobro" || (m.tipo === "venta" && !m.fiado));
+          return recibo(d, ultimo || { contacto: x.contacto?.nombre || x.nombre });
+        }
+      }
       const r = await post("/api/negocio/escribir", { texto });
       if (r.chat) return alChat(r.chat);
       if (!r.falta) campo.value = "";
       const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else if (r.fijo) await post("/api/negocio/borrar-fijo", { id: r.fijo }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = plano(texto); contestar("Listo, lo saqué."); recargar(); }); };
       const quien = async () => { const x = await dialogo({ titulo: "El pedido", aceptar: "Guardar", campos: [{ id: "contacto", etiqueta: "¿De quién es?", valor: r.pedido.contacto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: r.pedido.para }] }); if (x) await intentar(async () => { await post("/api/negocio/completar-pedido", { id: r.nota, contacto: x.contacto || "", para: x.para || "" }); r.pedido = { contacto: x.contacto || "", para: x.para || "" }; aviso("Guardado.", "ok"); recargar(); }); };
-      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.id || r.ids || r.nota || r.fijo ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
+      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.id && / te pagó /.test(r.texto) ? boton("Hacer el recibo", () => intentar(async () => { const d = await api("/api/negocio"); recibo(d, d.movimientos.find((m) => m.id === r.id)); }), { ico: "archivo", clase: "btn chico" }) : "", r.id || r.ids || r.nota || r.fijo ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
       if (r.sacar) dicho.append(boton("Sacarlo", () => intentar(async () => { await post("/api/negocio/borrar-producto", { id: r.sacar }); campo.value = ""; contestar("Listo, lo saqué de Productos."); recargar(); }), { clase: "btn chico" }));
       recargar();
       if (r.presupuesto) return presupuesto(await api("/api/negocio"), r.presupuesto);
@@ -273,7 +283,7 @@ const SALE = ["gasto", "pago", "retiro", "devolucion"];
 function filaMov(m, d, recargar) {
   const sale = SALE.includes(m.tipo), presto = m.fiado && (m.tipo === "retiro" || m.tipo === "aporte"), nombre = presto ? (sale ? "Prestaste" : "Te prestaron") : { venta: "Venta", gasto: "Gasto", cobro: "Cobro", pago: "Pago", retiro: "Retiro", aporte: "Plata que pusiste", devolucion: "Devolución" }[m.tipo];
   const sub = [diaNeg(m.fecha, d.hoy), m.que ? nombre : "", m.contacto, m.medio ? MEDIOS_NEG.find(([k]) => k === m.medio)?.[1] : ""].filter(Boolean).join(" · ");
-  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: () => formMovimiento(d, m.tipo, m, recargar) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro esta cuenta?", `${nombre} de ${plataNeg(m.monto, d.config.moneda)}${m.que ? ` (${m.que})` : ""}. No se puede deshacer.`, "borrar", m.id, recargar) }]));
+  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [m.tipo === "cobro" || (m.tipo === "venta" && !m.fiado) ? { ico: "archivo", texto: "Hacer un recibo", hacer: () => recibo(d, m) } : null, { ico: "lapiz", texto: "Cambiar", hacer: () => formMovimiento(d, m.tipo, m, recargar) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro esta cuenta?", `${nombre} de ${plataNeg(m.monto, d.config.moneda)}${m.que ? ` (${m.que})` : ""}. No se puede deshacer.`, "borrar", m.id, recargar) }]));
   return el("li", {}, el("div", {}, el("b", { textContent: m.que ? `${m.cantidad ? cuantoNeg(m.cantidad) + " " : ""}${m.que}` : nombre }), el("small", { className: "tenue", textContent: sub })), m.fiado ? el("em", { className: "etiqueta", textContent: presto ? "Préstamo" : "Fiado" }) : null, el("strong", { className: sale ? "" : "bien", textContent: `${sale ? "−" : "+"}${plataNeg(m.monto, d.config.moneda)}` }), mas);
 }
 const listaMov = (l, d, recargar) => el("ul", { className: "lista neg-lista" }, l.map((m) => filaMov(m, d, recargar)));
@@ -374,7 +384,7 @@ const HOJAS_NEG = {
       caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); }); document.body.append(caja); caja.showModal();
     });
     const fila = (c) => {
-      const mas = botonIcono("puntos", `Opciones de ${c.nombre}`, () => menu(mas, [{ ico: "ojo", texto: "Ver sus cuentas", hacer: () => ver(c) }, { ico: "lapiz", texto: "Cambiar datos", hacer: () => formPersona(c, recargar) }, c.le_debo > 0 && { ico: "tilde", texto: "Le pagué", hacer: () => formMovimiento(d, "pago", { contacto: c.nombre, monto: c.le_debo }, recargar) },
+      const mas = botonIcono("puntos", `Opciones de ${c.nombre}`, () => menu(mas, [{ ico: "ojo", texto: "Ver sus cuentas", hacer: () => ver(c) }, c.me_debe > 0 && { ico: "enviar", texto: "Mandarle su cuenta", hacer: () => cuentaDe(d, c) }, { ico: "lapiz", texto: "Cambiar datos", hacer: () => formPersona(c, recargar) }, c.le_debo > 0 && { ico: "tilde", texto: "Le pagué", hacer: () => formMovimiento(d, "pago", { contacto: c.nombre, monto: c.le_debo }, recargar) },
         { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg(`¿Borro a ${c.nombre}?`, "Sus ventas quedan en la caja, sin el nombre.", "borrar-contacto", c.id, recargar) }]));
       const debe = c.me_debe > 0;
       return el("li", {}, el("button", { type: "button", className: "neg-persona", onclick: () => ver(c) }, el("b", { textContent: c.nombre }), el("small", { className: "tenue", textContent: [debe && c.cobrar ? (c.cobrar < d.hoy ? `Te iba a pagar: ${diaNeg(c.cobrar, d.hoy).toLowerCase()}` : `Te paga ${paraNeg(c.cobrar, d.hoy)[0].replace(/^Para /, "")}`) : "", c.telefono, c.ultima ? `Última vez: ${diaNeg(c.ultima, d.hoy).toLowerCase()}` : ""].filter(Boolean).join(" · ") || "Sin cuentas" })),
@@ -404,7 +414,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "qr" ? placaRedes(d, null, "qr") : que === "etiquetas" ? etiquetas(d) : que === "promo" ? armarPromo(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "qr" ? placaRedes(d, null, "qr") : que === "etiquetas" ? etiquetas(d) : que === "recibo" ? recibo(d) : que === "promo" ? armarPromo(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Turnos, pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
 
 Vistas.negocio = {

@@ -791,6 +791,7 @@ def desktop():
     cuerpo += galeria([
         ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
         ("img/app-agenda.webp", "La semana del negocio con turnos, entregas, pagos y vencimientos", "La semana entera, de un vistazo"),
+        ("img/app-recibo.webp", "Un recibo de Timai con el nombre del negocio, el monto y lo que queda pendiente", "El recibo de un pago, listo para mandar."),
         ("img/app-etiquetas.webp", "Una hoja de etiquetas de precio lista para imprimir y cortar", "Etiquetas de precio para imprimir y cortar"),
         ("img/app-qr.webp", "Un cartel con código QR que lleva al WhatsApp del negocio, listo para imprimir", "Un cartel con QR para el mostrador"),
         ("img/app-fijos.webp", "La caja del mes con los gastos fijos, cuáles ya se pagaron y cuáles faltan", "Los gastos fijos: qué pagaste y qué falta"),
@@ -809,6 +810,7 @@ def desktop():
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
         ("Qué publicar esta semana", "Tres ideas armadas con tus productos: qué mostrar, el texto y qué día. Cambian todas las semanas. Las que no te gustan las cambiás, y las que sí quedan anotadas con aviso. Las publicás vos."),
+        ("Recibos y cuentas claras", "Cuando te pagan, Timai te arma el recibo como imagen, con el nombre de tu negocio, para mandarlo por WhatsApp. Y si alguien te debe, le mandás su cuenta: qué llevó, qué pagó y cuánto le queda. Es un comprobante simple, no una factura."),
         ("Horas y préstamos", "Si cobrás por hora, escribí «trabajé 4 horas a 500» y después preguntá cuántas horas hiciste en el mes. Y si te prestan plata o prestás vos, queda anotado quién le debe a quién, sin mezclarse con tus ventas ni tus gastos."),
         ("Te entiende como hablás", "«Le vendí a Ana 2 tortas por 900, me pagó 500» deja anotado lo que falta. «Vendí 3 tortas el 20/12» va con esa fecha. Y si le erraste al monto, «me equivoqué, eran 600» lo corrige."),
         ("Tu semana en una pantalla", "Turnos, entregas, quién quedó en pagarte y qué te vence, día por día. Arrastrá algo para cambiarlo de día, tildalo cuando esté, o imprimí la semana para pegarla en la pared."),
