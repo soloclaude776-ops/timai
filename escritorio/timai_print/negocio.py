@@ -432,6 +432,8 @@ def entender(texto, negocio, hoy=None):
         ventas = [] if not r else r["lista"] if r["que"] == "varios" else [r]
         if not ventas or any(x["tipo"] != "venta" for x in ventas):
             return None
+        if len({x.get("contacto") for x in ventas}) > 1:   # ¿quién de los dos pagó una parte?
+            return DE_A_UNA
         total, quien = sum(x["monto"] for x in ventas), next((x["contacto"] for x in ventas if x.get("contacto")), "")
         pago = parte["monto"] if parte["pagada"] else total - parte["monto"]
         if pago < 0 or pago > total:
@@ -445,6 +447,8 @@ def entender(texto, negocio, hoy=None):
         elif parte["medio"]:
             for x in ventas:
                 x.setdefault("medio", parte["medio"])
+    if cobrar and r and r["que"] == "varios" and len({x.get("contacto") for x in r["lista"]}) > 1:
+        return DE_A_UNA
     for x in r["lista"] if r and r["que"] == "varios" else [r] if r else []:
         x.setdefault("fecha", fecha.isoformat())
         if medio and x["que"] == "movimiento":
@@ -498,6 +502,9 @@ def _a_cifras(o):
 
 
 # Otras formas de decir lo mismo.
+# Cómo se dice cada medida al comprar → la de la receta.
+_MEDIDAS = {**dict.fromkeys(("kilo", "kilos", "kg", "kgs", "k"), "kg"), **dict.fromkeys(("gramo", "gramos", "gr", "grs", "g"), "g"), **dict.fromkeys(("litro", "litros", "lt", "lts", "l"), "l"), **dict.fromkeys(("ml", "mililitros"), "ml"), **dict.fromkeys(("docena", "docenas"), "docena"), **dict.fromkeys(("metro", "metros", "m"), "m"), "cm": "cm"}
+_U = "|".join(sorted(_MEDIDAS, key=len, reverse=True))
 _IGUALES = [(re.compile(a, re.I), b) for a, b in (
     (r"^ventas? (?:del d[ií]a|de hoy|total(?:es)?)(?: de)? (?=\$?\d)", "vendí "), (r"^(vend[ií]\b.+?),? en (?:vez|lugar) de \$?\d[\d.,]*$", r"\1"), (r"^vendid[oa]s?:? (?=\d|un)", "vendí "),
     (r"^entr[oó] (?:plata |guita )?(?=\$?\d[\d.,]*(?: ?mil| lucas?)?(?: pesos)?(?: (?:por|de) |$))", "cobré "), (r"^(.{2,40}?) me dej[oó] (\$?\d[\d.,]*(?: ?mil| lucas?)?)(?: pesos)?$", r"\1 me dio \2"),
@@ -519,7 +526,9 @@ _IGUALES = [(re.compile(a, re.I), b) for a, b in (
     (r"^(?:le |les )?(?:hice|hicimos) (?!(?:l[ao]s? |unas? |mis? )?compras?\b|(?:un |una )?(?:pago|gasto|transferencia|pedido|dep[oó]sito)\b)(.+? (?:por|a) \$?\d[\d.,]*(?: pesos)?)$", r"vendí \1"),
     (r"^(?:le |les )?(?:arregl[eé]|repar[eé]) (.+? por \$?\d.*)$", r"vendí arreglo de \1"), (r"^(?:le |les )?instal[eé] (.+? por \$?\d.*)$", r"vendí instalación de \1"),
     (r"^(?:anotale|anótale|sumale|cargale|agregale) (\$?\d[\d.,]*)((?: (?:de|por) .+?)?) (?:a|al) ([^\d$,]{2,40})$", r"\3 me debe \1\2"), (r"^(.{2,40}?) (?:cancel[oó]|sald[oó]) (?:(?:la |su |toda la )?(?:deuda|cuenta)|todo)$", r"\1 me pagó todo"),
-    (r"^(\S+(?: \S+)?) se llev[oó] (.+)$", r"le vendí a \1 \2"))]
+    (r"^(\S+(?: \S+)?) se llev[oó] (.+)$", r"le vendí a \1 \2"),
+    (r"^(?:pagu[eé]|gast[eé]|pagamos|gastamos) (\$?\d[\d.,]*(?: ?mil| lucas?)?)(?: pesos)? (?:por|en) ((?:\d{1,4}(?:[.,]\d{1,3})?|un[oa]?|dos|tres|media|medio) (?!pesos|mil\b|lucas?\b)[^\W\d][^\d$,]*)$", r"compré \2 por \1"),   # «gasté 500 en 2 pizzas»: el monto va primero
+    (rf"^(compr[eé]|compramos) ((?!un|dos|tres)[^\W\d][^\d$,]{{2,40}}?),? (\d+(?:[.,]\d+)?) ?({_U}) (a|por) (\$?\d[\d.,]*(?: el (?:kilo|litro|metro))?)$", r"\1 \3 \4 de \2 \5 \6"), (rf"^(compr[eé]|compramos) ((?!un|dos|tres)[^\W\d][^\d$,]{{2,40}}?),? (\d+(?:[.,]\d+)?) ?({_U}) (\$?\d[\d.,]*)$", r"\1 \3 \4 de \2 por \5"))]
 _SEPARA = re.compile(r"\s*[;,]\s+(?:y\s+)?|\s+[ye]\s+(?:tambien\s+)?|\.\s+")
 _PEGADO = re.compile(r"\b(?:a|por|en|x)\s+\$?\s*\d|\b(?:vendi|gaste|compre|pague|cobre|vendimos|gastamos|compramos|pagamos)\b")
 DE_A_UNA = {"que": "falta", "texto": "Ahí hay varias cuentas juntas y no quiero anotarlas mal. Decímelas de a una."}
@@ -632,7 +641,7 @@ def _una(o, neg):
     r = _prestamo(p, o, neg) or _horas(p, o, neg) or _otros(p, o, neg) or _producto(p, o, neg) or _insumo(p, o, neg) or _deuda(p, o, neg) or _movimiento(p, o, neg)
     if r and r["que"] == "movimiento":
         d = llano(r["detalle"])
-        if _PEGADO.search(d) or (r.get("unitario") and re.search(r"\by \d", d)) or " y a " in llano(r["contacto"] if r.get("contacto") else ""):
+        if _PEGADO.search(d) or (r.get("unitario") and re.search(r"\by \d", d)) or re.search(r" y (?:a|una?|media) ", llano(r.get("contacto") or "")):
             return DE_A_UNA
         if medio:
             r["medio"] = medio
@@ -655,7 +664,7 @@ def _varios(o, neg):
             verbo, grupo = parte[:v.end()], grupo + 1
         junto += parte if junto or v or not verbo else verbo + parte
         sigue = llano(partes[i + 1][0]) if i + 1 < len(partes) else None
-        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue)):
+        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue) or re.match(r"(?:una?|media) .+ a \w|a \w+ (?:una?|media) ", sigue)):
             junto += sep
             continue
         r = _una(junto, neg)
@@ -676,8 +685,10 @@ def _varios(o, neg):
     for g in set(grupos):
         del_grupo = [x for x, y in zip(lista, grupos) if y == g and x["tipo"] in ("venta", "gasto")]
         quien = {x["contacto"] for x in del_grupo if x.get("contacto")}
-        if len(quien) > 1:
-            return DE_A_UNA
+        if len(quien) > 1:   # «2 tortas a Ana y 3 budines a Bruno»: cada uno lo suyo, si no falta de quién ni queda en duda qué se fió
+            if any(not x.get("contacto") for x in del_grupo) or len({(x.get("fiado", 0), x.get("medio", "")) for x in del_grupo}) > 1:
+                return DE_A_UNA
+            continue
         medios = [x.get("medio") for x in del_grupo]
         if medios and medios[-1] and not any(medios[:-1]):   # «vendí 2 tortas y 3 budines con tarjeta»: todo con tarjeta
             for x in del_grupo:
@@ -800,7 +811,9 @@ def _consulta(p, o, neg):
         return {"que": "stock", "producto": prod["id"]} if prod else None
     if (m := re.fullmatch(r"cuanto (?:gano|ganamos|me deja|me queda|me dejan|me quedan) (?:con |por |de )?(?:cada |el |la |los |las |un |una )?(.+)", p)) and (prod := neg.producto(m[1])[0]):
         return {"que": "ganancia", "producto": prod["id"]}
-    if re.fullmatch(r"(?:que|cual) (?:es lo que )?(?:producto )?(?:me |nos )?(?:deja|da|conviene) mas(?: plata| ganancia)?|(?:con que|con cual) (?:producto )?gano mas(?: plata)?", p) and neg.productos():
+    if (m := re.fullmatch(r"cuanto (?:me |nos )?(?:sale|cuesta|salen|cuestan)(?: hacer)? (?:cada |el |la |los |las |un |una |mis? )?(.+)", p)) and (prod := neg.producto(m[1])[0]):
+        return {"que": "cuanto_cuesta", "producto": prod["id"]}
+    if re.fullmatch(r"(?:que|cual) (?:es lo que )?(?:producto )?(?:me |nos )?(?:(?:deja|da|conviene)(?: vender)? mas|conviene (?:mas )?vender)(?: plata| ganancia)?|(?:con que|con cual) (?:producto )?gano mas(?: plata)?", p) and neg.productos():
         return {"que": "ganancia", "producto": None}
     if re.fullmatch(r"(?:que (?:me |nos )?falta(?: reponer| comprar)?|que tengo que reponer)", p) and neg.productos():
         return {"que": "reponer"}
@@ -958,15 +971,32 @@ def _producto(p, o, neg):
     return None
 
 
+def comprado(n, que, neg):
+    """2, «kg de harina» → (el insumo, cuánto en la medida más chica, la medida en que se dice el precio, cuánto es esa). None si no está en ninguna receta."""
+    m = re.fullmatch(rf"(?:(?P<u>{_U}) (?:de )?)?(?:la |el )?(?P<x>.{{2,60}})", llano(que))
+    x = m and n and neg.insumo(que[m.start("x"):])
+    if not x:
+        return None
+    u = _MEDIDAS[m["u"]] if m["u"] else "u"
+    clase, f = UNIDADES[u]
+    if clase != UNIDADES[x["unidad"]][0]:
+        return None
+    grande = {"peso": "kg", "liquido": "l", "largo": "m", "unidad": "docena" if u == "docena" or x["unidad"] == "docena" else "u"}[clase]
+    return x, n * f, grande, UNIDADES[grande][1]
+
+
+_POR_UNA = {"kg": "el kilo", "l": "el litro", "m": "el metro", "docena": "la docena", "u": "la unidad"}
+
+
 def _insumo(p, o, neg):
     """«La harina ahora sale 75», «el kilo de azúcar sale 60»: algo que está en una receta."""
-    m = re.fullmatch(rf"(?:el |la |los |las )?(?:(?P<paq>kilo|litro|docena|metro) de (?:la |el )?)?(?P<que>[^\d$,]{{2,60}}?) (?:ahora |hoy |ya )?(?:sale|salen|vale|valen|cuesta|cuestan|(?:subio|subieron|aumento|aumentaron|bajo|bajaron|esta|estan|quedo|se fue) a) {_N.format('v')}(?: (?:el|la|cada) (?P<paq2>kilo|litro|docena|metro))?", p)
+    m = re.fullmatch(rf"(?:el |la |los |las )?(?:(?P<paq>kilo|litro|docena|metro) de (?:la |el )?)?(?P<que>[^\d$,]{{2,60}}?) (?:ahora |hoy |ya )?(?:sale|salen|vale|valen|cuesta|cuestan|(?:subio|subieron|aumento|aumentaron|bajo|bajaron|esta|estan|quedo|se fue) a) {_N.format('v')}(?: (?:el|la|cada) (?P<paq2>kilo|litro|docena|metro|unidad))?", p)
     x = m and neg.insumo(o[m.start("que"):m.end("que")])
     if not x:
         return None
     trae, unidad = x["trae"], x["unidad"]
     if paq := m["paq"] or m["paq2"]:
-        u = {"kilo": "kg", "litro": "l", "docena": "docena", "metro": "m"}[paq]
+        u = {"kilo": "kg", "litro": "l", "docena": "docena", "metro": "m", "unidad": "u"}[paq]
         if UNIDADES[u][0] != UNIDADES[unidad][0]:
             return {"que": "falta", "texto": f"A «{x['nombre']}» la tengo por {_medida(trae, unidad)}. Cambiala en Productos."}
         trae, unidad = 1.0, u
@@ -1214,6 +1244,12 @@ def _movimiento(p, o, neg):
             return None
     if len(q) > 120 or valor <= 0:
         return None
+    if tipo == "gasto" and pr and por_unidad and pr["prep"] == "a" and not pr["modo"] and n > 1 and (b := comprado(n, q, neg)) and b[0]["precio"]:   # «5 kilos de harina a 450»: si el kilo sale 90, eso es por todo
+        x, son, _, _ = b
+        antes = x["precio"] * son / (x["trae"] * UNIDADES[x["unidad"]][1]) / 100
+        if valor > 1.8 * antes / n and 0.5 * antes <= valor <= 1.8 * antes:
+            cosa = f"{corto(n)} {q}"
+            return {"que": "falta", "texto": f"¿{neg.plata(round(valor * 100))} es por todo o por cada uno?", "opciones": [{"texto": "Por todo", "frase": f"compré {cosa} por {corto(valor)}"}, {"texto": "Cada uno", "frase": f"compré {cosa} a {corto(valor)} cada uno"}]}
     if rebaja and rebaja >= round(valor * (100 - descuento) * (n * por_cada if por_unidad else 1)):
         return {"que": "falta", "texto": "El descuento es más grande que la venta. Decímelo de nuevo."}
     descuento_dicho = descuento or rebaja
@@ -1648,7 +1684,7 @@ class Negocio:
         """Un insumo que se usa en gramos no puede pasar a litros."""
         return any(i == id and UNIDADES[u][0] != UNIDADES[unidad][0] for p in self.productos() if p["receta"] for i, _, u in json.loads(p["receta"])["partes"])
 
-    def guardar_insumo(self, id=None, nombre="", precio="", trae=1, unidad="u"):
+    def guardar_insumo(self, id=None, nombre="", precio="", trae=1, unidad="u", recalcular=True):
         nombre, precio, trae, unidad = self._de_insumo(nombre, precio, trae, unidad)
         with self.a._lock:
             ya = self.insumo(nombre)
@@ -1660,7 +1696,18 @@ class Negocio:
                 self.a._hacer("UPDATE neg_insumos SET nombre=?, precio=?, trae=?, unidad=? WHERE id=?", nombre, precio, trae, unidad, int(id))
             else:
                 self.a._hacer("INSERT INTO neg_insumos(nombre, precio, trae, unidad, creado) VALUES(?,?,?,?,?)", nombre, precio, trae, unidad, time.time())
-            cambios = self._recalcular()
+            cambios = self._recalcular() if recalcular else []
+        self._cambio()
+        return {"cambios": cambios}
+
+    def guardar_insumos(self, lista):
+        """Varios de una vez: los productos se recalculan al final, una sola vez."""
+        with self.a._lock:
+            try:
+                for x in lista:
+                    self.guardar_insumo(**{k: x[k] for k in ("id", "nombre", "precio", "trae", "unidad")}, recalcular=False)
+            finally:
+                cambios = self._recalcular()
         self._cambio()
         return {"cambios": cambios}
 
@@ -2195,6 +2242,9 @@ class Negocio:
             self._cambio()
             p = next(p for p in self.productos() if p["id"] == pedido["producto"])
             return {"texto": f"Anotado: «{p['nombre']}» te cuesta {S(p['costo'])}. " + self._deja(p)}
+        if que == "cuanto_cuesta":
+            p = next(p for p in self.productos() if p["id"] == pedido["producto"])
+            return {"texto": (f"Hacer «{p['nombre']}» te cuesta {S(p['costo'])}. " if p["costo"] else "") + self._deja(p)}
         if que == "ganancia":
             ps = self.productos()
             if pedido["producto"]:
@@ -2235,8 +2285,8 @@ class Negocio:
             if any(x.get("fiado") and not x.get("contacto") for x in pedido["lista"]):
                 return {"texto": "¿A nombre de quién lo dejo fiado?", "falta": True}
             r = [self._movimiento(x) for x in pedido["lista"]]
-            return {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r), "ids": [x["id"] for x in r]}
-        return self._movimiento(pedido)
+            return self._con_costos(pedido["lista"], {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r), "ids": [x["id"] for x in r]})
+        return self._con_costos([pedido], self._movimiento(pedido))
 
     # ---- gastos fijos
     def fijos(self, hoy=None):
@@ -2461,6 +2511,20 @@ class Negocio:
             if p and p["stock"] is not None and p["stock"] <= (p["minimo"] or 0):
                 t += f" Ojo: te quedan {corto(p['stock'])}." if p["stock"] >= 0 else " Ojo: vendiste más de lo que tenías anotado."
         return {"texto": t, "id": mid}
+
+    def _con_costos(self, lista, r):
+        """Compró algo que está en una receta y le salió distinto: ofrece actualizar los costos."""
+        lineas, nuevos = [], {}
+        for x in lista if "id" in r or "ids" in r else []:
+            if x["tipo"] != "gasto" or not (b := comprado(x.get("cantidad"), x.get("detalle", ""), self)):
+                continue
+            i, son, u, f = b
+            ahora, antes = round(x["monto"] * f / son), i["precio"] * f / (i["trae"] * UNIDADES[i["unidad"]][1])
+            if ahora <= 0 or abs(ahora - antes) < max(1, antes * 0.005):
+                continue
+            nuevos[i["id"]] = {"id": i["id"], "nombre": i["nombre"], "precio": ahora / 100, "trae": 1, "unidad": u}
+            lineas.append(f"{i['nombre']}: te salió {self.plata(ahora)} {_POR_UNA[u]}" + (f" y en tus costos está a {self.plata(round(antes))}." if i["precio"] else " y en tus costos no tiene precio."))
+        return {**r, "texto": r["texto"] + "\n" + "\n".join(lineas), "opciones": [{"texto": "Actualizar mis costos", "insumos": list(nuevos.values())}]} if nuevos else r
 
     def escribir(self, texto):
         """El cuadro de arriba del modo Empresa: una cuenta, una pregunta de cuentas o, si no, una anotación."""
