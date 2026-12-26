@@ -790,6 +790,7 @@ def desktop():
     ], "Miralo por dentro", " pantallas")
     cuerpo += galeria([
         ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
+        ("img/app-etiquetas.webp", "Una hoja de etiquetas de precio lista para imprimir y cortar", "Etiquetas de precio para imprimir y cortar"),
         ("img/app-qr.webp", "Un cartel con código QR que lleva al WhatsApp del negocio, listo para imprimir", "Un cartel con QR para el mostrador"),
         ("img/app-fijos.webp", "La caja del mes con los gastos fijos, cuáles ya se pagaron y cuáles faltan", "Los gastos fijos: qué pagaste y qué falta"),
         ("img/app-semana.webp", "Tres publicaciones propuestas para la semana, cada una con qué mostrar, el texto y el día", "Qué publicar esta semana"),
@@ -808,6 +809,7 @@ def desktop():
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
         ("Qué publicar esta semana", "Tres ideas armadas con tus productos: qué mostrar, el texto y qué día. Cambian todas las semanas. Las que no te gustan las cambiás, y las que sí quedan anotadas con aviso. Las publicás vos."),
         ("Te entiende como hablás", "«Le vendí a Ana 2 tortas por 900, me pagó 500» deja anotado lo que falta. «Vendí 3 tortas el 20/12» va con esa fecha. Y si le erraste al monto, «me equivoqué, eran 600» lo corrige."),
+        ("Etiquetas y tarjetas", "Etiquetas de precio, tarjetas personales, notitas de agradecimiento y tarjetas de sellos, de esas de «juntá 9 y la próxima va de regalo». Salen en una hoja A4, listas para imprimir y cortar."),
         ("Cartel con código QR", "Para el mostrador, la vidriera o el paquete: tus clientes lo escanean y te escriben por WhatsApp con el mensaje ya puesto. También puede llevar a tu Instagram o a tu página. Lo imprimís o lo bajás."),
         ("Gastos fijos", "Alquiler, luz, internet: los anotás una vez, «el alquiler son 12000 por mes, el 10», y Timai te avisa cuando vencen y te dice cuánto te falta pagar. Cuando pagás, escribís «pagué el alquiler» y listo."),
         ("Presupuestos en una frase", "Escribís «presupuesto para Ana: 2 tortas y 3 budines» y Timai lo arma con tus precios y el total. Lo revisás y lo copiás para WhatsApp o lo guardás en PDF."),
