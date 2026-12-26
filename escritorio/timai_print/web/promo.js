@@ -73,6 +73,7 @@ function ponerPrecio(d) {
     if (!r?.costo) return aviso("Poné primero lo que gastás.", "alerta");
     return intentar(async () => {
       const ya = d.productos.find((p) => p.nombre.toLowerCase() === n.toLowerCase());
+      if (ya?.receta) { cerrar(); aviso(`El costo de «${ya.nombre}» sale de lo que lleva. Cambialo ahí.`, "alerta"); return receta(d, ya, () => ir("#/negocio/productos")); }
       if (ya?.precio && ya.precio !== r.precio && !await confirmar(`¿Cambio el precio de «${ya.nombre}»?`, `Ahora vale ${S(ya.precio)} y pasaría a ${S(r.precio)}.`, "Cambiar")) return;
       await post("/api/negocio/producto", { ...(ya ? { id: ya.id, stock: ya.stock, minimo: ya.minimo } : {}), nombre: ya?.nombre || n, precio: montoCampo(r.precio), costo: montoCampo(r.costo) });
       aviso("Guardado en Productos.", "ok"); cerrar(); ir("#/negocio/productos");

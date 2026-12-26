@@ -25,7 +25,8 @@ ESQUEMA = """
 CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
   nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
-  stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0);
+  stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
 CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, monto INTEGER NOT NULL,
   que TEXT DEFAULT '', cantidad REAL, unidades REAL DEFAULT 0, contacto_id INTEGER, producto_id INTEGER, fiado INTEGER DEFAULT 0,
   fecha TEXT NOT NULL, creado REAL, medio TEXT DEFAULT '');
@@ -42,11 +43,14 @@ MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
 # Lo que va en una copia de seguridad: tabla → columnas y de qué clase es cada una.
 TABLAS = {
     "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str},
-    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int},
+    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str},
+    "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
     "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float, "medio": str},
     "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str, "hora": str},
     "neg_fijos": {"id": int, "que": str, "monto": int, "dia": int, "creado": float},
 }
+# Unidad → de qué clase es y cuánto vale en la más chica de su clase.
+UNIDADES = {"g": ("peso", 1), "kg": ("peso", 1000), "ml": ("liquido", 1), "l": ("liquido", 1000), "u": ("unidad", 1), "docena": ("unidad", 12), "cm": ("largo", 1), "m": ("largo", 100)}
 COPIA = re.compile(r"Negocio \d{4}-\d\d-\d\d\.json")
 GUARDAR_COPIAS = 30
 MEDIOS = {"efectivo": "en efectivo", "transferencia": "por transferencia", "tarjeta": "con tarjeta", "mercado pago": "por Mercado Pago"}
@@ -625,7 +629,7 @@ def _una(o, neg):
         if f["pagado"]:
             return {"que": "falta", "texto": f"«{f['que']}» ya está pago este mes. Si es otro pago, decime cuánto: «pagué 500 de {f['que'].lower()}»."}
         return {"que": "movimiento", "tipo": "gasto", "monto": f["monto"], "contacto": "", "detalle": f["que"][:1].lower() + f["que"][1:], **({"medio": medio} if medio else {})}
-    r = _prestamo(p, o, neg) or _horas(p, o, neg) or _otros(p, o, neg) or _producto(p, o, neg) or _deuda(p, o, neg) or _movimiento(p, o, neg)
+    r = _prestamo(p, o, neg) or _horas(p, o, neg) or _otros(p, o, neg) or _producto(p, o, neg) or _insumo(p, o, neg) or _deuda(p, o, neg) or _movimiento(p, o, neg)
     if r and r["que"] == "movimiento":
         d = llano(r["detalle"])
         if _PEGADO.search(d) or (r.get("unitario") and re.search(r"\by \d", d)) or " y a " in llano(r["contacto"] if r.get("contacto") else ""):
@@ -800,6 +804,10 @@ def _consulta(p, o, neg):
         return {"que": "ganancia", "producto": None}
     if re.fullmatch(r"(?:que (?:me |nos )?falta(?: reponer| comprar)?|que tengo que reponer)", p) and neg.productos():
         return {"que": "reponer"}
+    if m := re.fullmatch(rf"(?:que|cuant[oa]s?(?: cosas)?) (?:necesito|necesitamos|preciso|precisamos|tengo que comprar|me hace falta|me hacen falta|llevan?)(?: comprar)?(?: para)?(?: hacer)?(?: (?P<n>\d{{1,5}}|{'|'.join(CANT)}))? (?:el |la |los |las )?(?P<que>[^\d$,]{{2,60}})", p):
+        prod, por = neg.producto(o[m.start("que"):m.end("que")])
+        if prod:
+            return {"que": "que_lleva", "producto": prod["id"], "cuantas": (float(CANT.get(m["n"]) or numero(m["n"])) if m["n"] else 1.0) * por, "dicho": bool(m["n"])}
     if re.fullmatch(r"(?:borra|borrar|deshace|deshacer|saca) (?:el ultimo movimiento|la ultima (?:venta|compra|cuenta)|el ultimo (?:gasto|cobro|pago))", p):
         return {"que": "deshacer", "tipo": next((t for t in TIPOS if t in p), "gasto" if "compra" in p else "")}
     return None
@@ -948,6 +956,32 @@ def _producto(p, o, neg):
         if prod and por == 1:
             return {"que": "poner_precio", "producto": prod["id"], "precio": round(_valor(m) * 100)}
     return None
+
+
+def _insumo(p, o, neg):
+    """«La harina ahora sale 75», «el kilo de azúcar sale 60»: algo que está en una receta."""
+    m = re.fullmatch(rf"(?:el |la |los |las )?(?:(?P<paq>kilo|litro|docena|metro) de (?:la |el )?)?(?P<que>[^\d$,]{{2,60}}?) (?:ahora |hoy |ya )?(?:sale|salen|vale|valen|cuesta|cuestan|(?:subio|subieron|aumento|aumentaron|bajo|bajaron|esta|estan|quedo|se fue) a) {_N.format('v')}(?: (?:el|la|cada) (?P<paq2>kilo|litro|docena|metro))?", p)
+    x = m and neg.insumo(o[m.start("que"):m.end("que")])
+    if not x:
+        return None
+    trae, unidad = x["trae"], x["unidad"]
+    if paq := m["paq"] or m["paq2"]:
+        u = {"kilo": "kg", "litro": "l", "docena": "docena", "metro": "m"}[paq]
+        if UNIDADES[u][0] != UNIDADES[unidad][0]:
+            return {"que": "falta", "texto": f"A «{x['nombre']}» la tengo por {_medida(trae, unidad)}. Cambiala en Productos."}
+        trae, unidad = 1.0, u
+    return {"que": "poner_insumo", "insumo": x["id"], "precio": round(_valor(m) * 100), "trae": trae, "unidad": unidad}
+
+
+def _medida(n, u):
+    """1500 g → «1,5 kg»."""
+    clase, f = UNIDADES[u]
+    n *= f
+    for grande, chica in (("kg", "g"), ("l", "ml"), ("m", "cm")):
+        if chica in UNIDADES and UNIDADES[chica][0] == clase:
+            v, q = (n / UNIDADES[grande][1], grande) if n >= UNIDADES[grande][1] else (n, chica)
+            return f"{corto(round(v, 2 if q == grande else 1))} {q}"
+    return corto(round(n, 2))
 
 
 def _que_deuda(o, m):
@@ -1288,7 +1322,7 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
-            for tabla, col in (("neg_contactos", "cobrar"), ("neg_movimientos", "medio"), ("neg_notas", "hora")):   # venía de una versión de antes
+            for tabla, col in (("neg_contactos", "cobrar"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta")):   # venía de una versión de antes
                 if not any(c[1] == col for c in almacen._db.execute(f"PRAGMA table_info({tabla})")):
                     almacen._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} TEXT DEFAULT ''")
             if not any(c[1] == "para" for c in almacen._db.execute("PRAGMA table_info(neg_notas)")):   # venía de la 0.7.7 o antes
@@ -1430,7 +1464,16 @@ class Negocio:
             d = json.loads(texto)
             if d["timai"] != "negocio" or d["version"] != 1:
                 raise mala
-            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in (d["datos"].get(t, []) if t == "neg_fijos" else d["datos"][t])] for t, cols in TABLAS.items()}   # las copias viejas no traen los gastos fijos
+            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in (d["datos"].get(t, []) if t in ("neg_fijos", "neg_insumos") else d["datos"][t])] for t, cols in TABLAS.items()}   # las copias viejas no traen los gastos fijos ni las recetas
+            hay = {int(x["id"]) for x in d["datos"].get("neg_insumos", [])}
+            for x in d["datos"].get("neg_insumos", []):
+                if not str(x["nombre"]).strip() or not 0 <= int(x["precio"] or 0) <= TOPE or not 0 < float(x["trae"]) < 1e9 or x["unidad"] not in UNIDADES:
+                    raise mala
+            for x in d["datos"]["neg_productos"]:
+                if x.get("receta"):
+                    r = json.loads(x["receta"])
+                    if not float(r["salen"]) > 0 or any(i not in hay or not float(c) > 0 or u not in UNIDADES for i, c, u in r["partes"]) or any(not 0 <= float(r[k]) < TOPE for k in ("horas", "hora", "otros")):
+                        raise mala
             for m in d["datos"]["neg_movimientos"]:
                 if m["tipo"] not in TIPOS or not 0 < int(m["monto"]) <= TOPE:
                     raise mala
@@ -1553,11 +1596,123 @@ class Negocio:
             return None if v is None or str(v).strip() == "" else numero(v)
         fila = (nombre, a_centesimos(precio) if str(precio or "").strip() not in ("", "0") else 0, cuantos(stock), cuantos(minimo))
         costo = None if costo is None else a_centesimos(costo) if str(costo).strip() not in ("", "0") else 0
+        if id and (ya := self.a._uno("SELECT receta FROM neg_productos WHERE id=?", int(id))) and ya["receta"]:   # el costo sale de la receta
+            costo = None
         if id:
             self.a._hacer("UPDATE neg_productos SET nombre=?, precio=?, stock=?, minimo=?, costo=COALESCE(?, costo) WHERE id=?", *fila, costo, int(id))
         else:
             self.a._hacer("INSERT INTO neg_productos(nombre, precio, stock, minimo, costo, creado) VALUES(?,?,?,?,?,?)", *fila, costo or 0, time.time())
         self._cambio()
+
+    # ---- qué lleva cada producto
+    def insumos(self):
+        return self.a._leer("SELECT * FROM neg_insumos ORDER BY limpio(nombre)")
+
+    def insumo(self, nombre):
+        r = self._raiz(_limpiar(nombre))
+        return next((x for x in self.insumos() if r and self._raiz(x["nombre"]) == r), None)
+
+    @staticmethod
+    def _parte(x, cuanto, unidad):
+        """Lo que vale esa cantidad de ese insumo, en centésimos (con decimales)."""
+        return x["precio"] * cuanto * UNIDADES[unidad][1] / (x["trae"] * UNIDADES[x["unidad"]][1])
+
+    def _recalcular(self):
+        """Vuelve a sacar el costo de todo lo que tiene receta. Devuelve, en frases, lo que cambió."""
+        xs, cambios = {x["id"]: x for x in self.insumos()}, []
+        for p in self.productos():
+            if not p["receta"]:
+                continue
+            r = json.loads(p["receta"])
+            costo = round((sum(self._parte(xs[i], c, u) for i, c, u in r["partes"]) + r["horas"] * r["hora"] + r["otros"]) / r["salen"])
+            if costo != p["costo"]:
+                self.a._hacer("UPDATE neg_productos SET costo=? WHERE id=?", costo, p["id"])
+                cambios.append(f"{p['nombre']}: te cuesta {self.plata(costo)}" + (f", antes {self.plata(p['costo'])}" if p["costo"] else "") + ("" if not p["precio"] else f". Te deja {self.plata(p['precio'] - costo)}" if p["precio"] > costo else f". Ojo: lo vendés a {self.plata(p['precio'])} y perdés plata" if p["precio"] < costo else ". No te deja nada") + ".")
+        return cambios
+
+    @staticmethod
+    def _cuanto(v):
+        """Una cantidad: «0,500» es medio, no quinientos."""
+        t = str(v if v is not None else "").strip()
+        return float(t.replace(",", ".")) if re.fullmatch(r"0[.,]\d+", t) else float(v) if isinstance(v, (int, float)) else numero(t) if t else 0.0
+
+    def _de_insumo(self, nombre, precio, trae, unidad):
+        nombre, trae = _limpiar(str(nombre or ""))[:60], self._cuanto(trae)
+        if not nombre:
+            raise ErrorNegocio("Falta el nombre de lo que lleva.")
+        if unidad not in UNIDADES or not 0 < trae < 1e9:
+            raise ErrorNegocio(f"¿Cuánto trae lo que comprás de «{nombre}»?")
+        return nombre[:1].upper() + nombre[1:], a_centesimos(precio) if str(precio or "").strip() not in ("", "0", "0.0") else 0, trae, unidad
+
+    def _chocan(self, id, unidad):
+        """Un insumo que se usa en gramos no puede pasar a litros."""
+        return any(i == id and UNIDADES[u][0] != UNIDADES[unidad][0] for p in self.productos() if p["receta"] for i, _, u in json.loads(p["receta"])["partes"])
+
+    def guardar_insumo(self, id=None, nombre="", precio="", trae=1, unidad="u"):
+        nombre, precio, trae, unidad = self._de_insumo(nombre, precio, trae, unidad)
+        with self.a._lock:
+            ya = self.insumo(nombre)
+            if ya and ya["id"] != id:
+                raise ErrorNegocio(f"Ya tenés «{ya['nombre']}» en la lista.")
+            if id and self._chocan(int(id), unidad):
+                raise ErrorNegocio(f"«{nombre}» ya se usa con otra medida en una receta.")
+            if id:
+                self.a._hacer("UPDATE neg_insumos SET nombre=?, precio=?, trae=?, unidad=? WHERE id=?", nombre, precio, trae, unidad, int(id))
+            else:
+                self.a._hacer("INSERT INTO neg_insumos(nombre, precio, trae, unidad, creado) VALUES(?,?,?,?,?)", nombre, precio, trae, unidad, time.time())
+            cambios = self._recalcular()
+        self._cambio()
+        return {"cambios": cambios}
+
+    def borrar_insumo(self, id):
+        usan = [p["nombre"] for p in self.productos() if p["receta"] and any(i == int(id) for i, _, _ in json.loads(p["receta"])["partes"])]
+        if usan:
+            raise ErrorNegocio(f"Lo lleva «{usan[0]}»{f' y {len(usan) - 1} más' if len(usan) > 1 else ''}. Sacalo primero de ahí.")
+        self.a._hacer("DELETE FROM neg_insumos WHERE id=?", int(id))
+        self._cambio()
+
+    def guardar_receta(self, producto, partes=(), salen=1, horas=0, hora=0, otros=0, precio=None):
+        """partes: [{nombre, usa, unidad, precio, trae, unidad_trae}]. Todo o nada. Sin partes ni gastos, el producto deja de tener receta."""
+        p = next((p for p in self.productos() if p["id"] == int(producto)), None)
+        if not p:
+            raise ErrorNegocio("Ese producto ya no está.")
+        num = self._cuanto
+        plata = lambda v: a_centesimos(v) if str(v or "").strip() not in ("", "0") else 0
+        salen, horas, hora, otros, listas, vistos = num(salen), num(horas), plata(hora), plata(otros), [], set()
+        if not 0 < salen < 1e6:
+            raise ErrorNegocio("¿Cuántas salen con eso?")
+        if not 0 <= horas < 1e4 or len(partes) > 60:
+            raise ErrorNegocio("Fijate las horas: ese número no puede ser.")
+        for x in partes:
+            nombre, cuesta, trae, u_trae = self._de_insumo(x.get("nombre"), x.get("precio"), x.get("trae"), x.get("unidad_trae"))
+            usa, unidad, raiz = num(x.get("usa")), x.get("unidad"), self._raiz(nombre)
+            if unidad not in UNIDADES or not 0 < usa < 1e9:
+                raise ErrorNegocio(f"¿Cuánto usás de «{nombre}»?")
+            if UNIDADES[unidad][0] != UNIDADES[u_trae][0]:
+                raise ErrorNegocio(f"«{nombre}»: usás una medida y comprás en otra que no se puede comparar.")
+            if raiz in vistos:
+                raise ErrorNegocio(f"«{nombre}» está dos veces.")
+            vistos.add(raiz)
+            listas.append((nombre, cuesta, trae, u_trae, usa, unidad))
+        with self.a._lock:
+            for nombre, _, _, u_trae, _, _ in listas:
+                ya = self.insumo(nombre)
+                if ya and any(q["id"] != p["id"] and q["receta"] and any(i == ya["id"] and UNIDADES[u][0] != UNIDADES[u_trae][0] for i, _, u in json.loads(q["receta"])["partes"]) for q in self.productos()):
+                    raise ErrorNegocio(f"«{nombre}» ya se usa con otra medida en otro producto.")
+            ids = []
+            for nombre, cuesta, trae, u_trae, usa, unidad in listas:
+                if ya := self.insumo(nombre):
+                    self.a._hacer("UPDATE neg_insumos SET precio=?, trae=?, unidad=? WHERE id=?", cuesta, trae, u_trae, ya["id"])
+                    ids.append([ya["id"], usa, unidad])
+                else:
+                    ids.append([self.a._hacer("INSERT INTO neg_insumos(nombre, precio, trae, unidad, creado) VALUES(?,?,?,?,?)", nombre, cuesta, trae, u_trae, time.time()), usa, unidad])
+            receta = json.dumps({"salen": salen, "horas": horas, "hora": hora, "otros": otros, "partes": ids}) if ids or otros or horas * hora else ""
+            self.a._hacer("UPDATE neg_productos SET receta=? WHERE id=?", receta, p["id"])
+            if precio is not None and (nuevo := plata(precio)):
+                self.a._hacer("UPDATE neg_productos SET precio=? WHERE id=?", nuevo, p["id"])
+            cambios = self._recalcular()
+        self._cambio()
+        return {"cambios": cambios}
 
     def borrar_producto(self, id):
         self.a._hacer("UPDATE neg_movimientos SET producto_id=NULL, unidades=0 WHERE producto_id=?", int(id))
@@ -1779,7 +1934,7 @@ class Negocio:
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
         return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
-                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "notas": self.notas(), "fijos": self.fijos(hoy),
+                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy),
                 "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas) OR EXISTS(SELECT 1 FROM neg_fijos)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
 
@@ -2021,7 +2176,21 @@ class Negocio:
             self._cambio()
             p = next(p for p in self.productos() if p["id"] == pedido["producto"])
             return {"texto": f"Listo: «{p['nombre']}» ahora vale {S(p['precio'])}."}
+        if que == "poner_insumo":
+            x = next(x for x in self.insumos() if x["id"] == pedido["insumo"])
+            r = self.guardar_insumo(x["id"], x["nombre"], pedido["precio"] / 100, pedido["trae"], pedido["unidad"])
+            return {"texto": f"Listo: «{x['nombre']}» ahora sale {S(pedido['precio'])} ({_medida(pedido['trae'], pedido['unidad'])})." + ("\n" + "\n".join("• " + t for t in r["cambios"]) if r["cambios"] else "")}
+        if que == "que_lleva":
+            p = next(p for p in self.productos() if p["id"] == pedido["producto"])
+            if not p["receta"]:
+                return {"texto": f"Todavía no sé qué lleva «{p['nombre']}». Cargalo en Productos, en los puntitos, «Qué lleva».", "falta": True}
+            r, xs = json.loads(p["receta"]), {x["id"]: x for x in self.insumos()}
+            veces = pedido["cuantas"] / r["salen"]
+            total = sum(self._parte(xs[i], c, u) * veces for i, c, u in r["partes"])
+            return {"texto": f"Para {corto(pedido['cuantas'])} de «{p['nombre']}» necesitás:\n" + "\n".join(f"• {xs[i]['nombre']}: {_medida(c * veces, u)}" for i, c, u in r["partes"]) + (f"\nSon {S(round(total))} de materiales." if round(total) else "")}
         if que == "poner_costo":
+            if next(p for p in self.productos() if p["id"] == pedido["producto"])["receta"]:
+                return {"texto": "Ese costo sale de lo que lleva. Cambialo en Productos, en los puntitos, «Qué lleva».", "falta": True}
             self.a._hacer("UPDATE neg_productos SET costo=? WHERE id=?", pedido["costo"], pedido["producto"])
             self._cambio()
             p = next(p for p in self.productos() if p["id"] == pedido["producto"])
