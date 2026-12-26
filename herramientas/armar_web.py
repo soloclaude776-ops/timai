@@ -802,6 +802,8 @@ def desktop():
         ("Pedidos con aviso", "«Pedido de Ana: 2 tortas para el sábado» queda agendado. A las 9, o a la hora que elijas, Timai te dice qué entregar hoy y qué quedó atrasado. Tiene que estar abierto."),
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
+        ("Quién te paga y cuándo", "Escribís «Ana me debe 890 y me paga el viernes» y ese día Timai te avisa. Si no te pagó, te lo recuerda al otro día."),
+        ("Cómo te pagaron", "Decile «vendí 2 tortas por transferencia» y después preguntale cuánto entró en efectivo, por transferencia, con tarjeta o por Mercado Pago."),
         ("Clientes que no volvieron", "Te muestra quién te compraba y hace más de un mes que no aparece, con un mensaje ya escrito para saludar. Lo mandás vos."),
         ("Le preguntás y contesta", "«¿Cuánto vendí en noviembre?», «¿cuánto gasté en harina?», «¿qué es lo que más vendo?». Contesta con tus números, sin usar IA."),
         ("Productos", "Precio, costo y cuántos te quedan. Te dice cuánto te deja cada venta. «Subí todos los precios 10%» y listo: si te arrepentís, vuelven como estaban."),

@@ -25,7 +25,7 @@ from tkinter import ttk
 
 NOMBRE = "Timai Desktop"
 NOMBRE_VIEJO = "Timai Print"  # hasta la 0.1.0; carpeta y .exe lo conservan para actualizar encima
-VERSION = "0.8.9"
+VERSION = "0.9.0"
 EXE = "TimaiPrint.exe"
 CLAVE_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TimaiPrint"
 DESTINO = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NOMBRE_VIEJO
