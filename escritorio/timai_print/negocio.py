@@ -106,7 +106,7 @@ _DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo
 _MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"]
 _MES = rf"(?P<{{0}}>{'|'.join(_MESES)}|septiembre)"
 _PARA = re.compile(rf"\b(?P<antes>(?:para|entregar|entrega|entregarle|entregarlo|entregarla)(?::| es)? )?(?:(?:el |este |la entrega del )?(?:proximo )?(?P<dia>{'|'.join(_DIAS)})\b(?! pasado)(?:,? (?P<n1>\d{{1,2}})(?: de {_MES.format('m1')})?(?=$|[\s,.;:)]))?"
-                   rf"|(?:el )?(?P<d>\d{{1,2}})/(?P<m>\d{{1,2}})(?:/(?P<a>20\d\d|\d\d))?(?![\d/])|el (?P<n2>\d{{1,2}})(?: de {_MES.format('m2')}\b|(?=$|[,.;:)]|\s+(?:a|al|de la|de tarde|de manana|y|que|en|con)\b))"
+                   rf"|(?:el )?(?P<d>\d{{1,2}})/(?P<m>\d{{1,2}})(?:/(?P<a>20\d\d|\d\d))?(?![\d/])|el (?P<n2>\d{{1,2}})(?: de {_MES.format('m2')}\b|(?=$|[,.;:)]|\s+(?:a|al|para|de la|de tarde|de manana|y|que|en|con)\b))"
                    r"|(?P<pm>pasado manana)|(?<!la )(?<!de )(?P<ma>manana)\b|(?P<hoy>hoy)\b)")
 _ESPERA = re.compile(r"^(?:hay que |tengo que |acordarme de )?\w+(?:ar|er|ir)(?:l[aeo]s?|se|me)?\b|\b(?:pedidos?|encargos?|encargo|encargaron|entregas?|entregar|turno|reunion|viene|vienen|retira|pasa a buscar)\b")
 
@@ -177,7 +177,8 @@ _PROMETE = r"(?:(?:el resto |lo demas )?(?:me|nos) (?:l[oa]s? )?(?:pagan?|abona|
 _PROMESA = re.compile(rf"(?:\s*[,;]\s*(?:y |pero |que )?|\s+(?:(?:y|pero|que) )?){_PROMETE} (?P<dia>{_DIA_PAGO})$")
 _PROMESA_AL_REVES = re.compile(rf"{_PROMETE} (?P<dia>{_DIA_PAGO}),? (?P<c>[^\d$,]{{2,40}})")
 _COMO = r"(?:en (?P<ef>efectivo)|(?:al|de) (?P<co>contado)|(?:por|con|x|mediante) (?:una )?(?P<medio>transferencia|mercado ?pago|tarjeta(?: de (?:debito|credito))?|debito|credito))"
-_MEDIO = re.compile(rf"(?:(?:\s*,|\s+y)\s+(?:me |nos )?pago\s+|[\s,]+){_COMO}(?=$|[\s,])")
+_PAGO_CON = re.compile(rf"(?:\s*,|\s+y)\s+(?:me |nos )?pago(?= {_COMO}(?:$|[\s,]))")
+_MEDIO = re.compile(rf"[\s,]+{_COMO}(?=$|[\s,])")
 
 
 def _cual_medio(m):
@@ -354,10 +355,11 @@ def entender(texto, negocio, hoy=None):
         o, p = _sacar(o, p, m)
         if not re.search(r"\d", p) and (c := negocio.contacto(o)):
             return {"que": "promesa", "contacto": c["id"], "dia": cobrar}
-    if m := _MEDIO.search(p):
-        medio = _cual_medio(m)
+    o = re.sub(r"\s+", " ", _aca(_PAGO_CON, o, " "))   # «…, me pagó con tarjeta» es parte de esa venta, no otra cuenta
+    p = llano(o)
+    if (m := _HORA.search(p)) and m["h"] and _VERBO.match(re.sub(r"^(?:hoy|ayer) ", "", p)):   # a qué hora la vendió no cambia la cuenta
         o, p = _sacar(o, p, m)
-    elif re.search(r"\b(?:transfirio|transfirieron|deposito|depositaron|giro)\b", llano(texto)):
+    if re.search(r"\b(?:transfirio|transfirieron|deposito|depositaron|giro)\b", llano(texto)):
         medio = "transferencia"
     m = _CUANDO.search(p)
     if m and (m.start() == 0 or m.end() == len(p) or p[:m.start()].split()[-1:] != ["de"]):
@@ -370,16 +372,13 @@ def entender(texto, negocio, hoy=None):
             while fecha.day != int(m["n"]):
                 fecha -= timedelta(days=1)
         o, p = _sacar(o, p, m)
-    for a, b in _IGUALES:   # otra vez: ya sin «ayer» ni «en efectivo», la frase puede tener la forma que se buscaba
-        o = a.sub(b, o)
-    p = llano(o)
     r = _una(o, negocio) if not _SEPARA.search(p) else _varios(o, negocio)
     if r and _DOLAR.search(p) and negocio.moneda == "$":
         return {"que": "falta", "texto": "Llevo todo en una sola moneda. Pasalo a pesos y lo anoto."}
     for x in r["lista"] if r and r["que"] == "varios" else [r] if r else []:
         x.setdefault("fecha", fecha.isoformat())
         if medio and x["que"] == "movimiento":
-            x["medio"] = medio
+            x.setdefault("medio", medio)
         if cobrar and x["que"] == "movimiento":   # si va a pagar, todavía lo debe
             if x["tipo"] not in ("venta", "cobro"):
                 return None
@@ -435,7 +434,7 @@ _IGUALES = [(re.compile(a, re.I), b) for a, b in (
     (r"^(?:le |les )?fi[eé] (?=(?:\$?\d|un|a ))(.+)$", r"le vendí \1 fiado"), (r"\b(me|nos) (?:qued[oó] (?:debiendo|a deber)|est[aá] debiendo)\b", r"\1 debe"),
     (r"\bya (?=(?:me|nos) pag[oó]\b)", ""), (r"(\b(?:me|nos) pag[oó]) l[oa]s (?=\$?\d)", r"\1 "),
     (r"^(?:b|v)end(i|í)(?=\s)", "vendí"), (r"^(?:(?:hoy )?(?:hice|hicimos|facturé|facture)|(?:la )?caja (?:de hoy )?(?:fue|son|dio|cerró en)(?: de)?) (?=\$?\d[\d.,]*(?: ?mil| lucas?| pesos)?$)", "vendí "),
-    (r"^(?:le |les )?(?:hice|hicimos) (?!compras?\b|(?:un |una )?(?:pago|gasto|transferencia|pedido|dep[oó]sito)\b)(.+? (?:por|a) \$?\d[\d.,]*(?: pesos)?)$", r"vendí \1"),
+    (r"^(?:le |les )?(?:hice|hicimos) (?!(?:l[ao]s? |unas? |mis? )?compras?\b|(?:un |una )?(?:pago|gasto|transferencia|pedido|dep[oó]sito)\b)(.+? (?:por|a) \$?\d[\d.,]*(?: pesos)?)$", r"vendí \1"),
     (r"^(?:le |les )?(?:arregl[eé]|repar[eé]) (.+? por \$?\d.*)$", r"vendí arreglo de \1"), (r"^(?:le |les )?instal[eé] (.+? por \$?\d.*)$", r"vendí instalación de \1"),
     (r"^(?:anotale|anótale|sumale|cargale|agregale) (\$?\d[\d.,]*)((?: (?:de|por) .+?)?) (?:a|al) ([^\d$,]{2,40})$", r"\3 me debe \1\2"), (r"^(.{2,40}?) (?:cancel[oó]|sald[oó]) (?:la |su |toda la )?(?:deuda|cuenta)$", r"\1 me pagó todo"),
     (r"^(\S+(?: \S+)?) se llev[oó] (.+)$", r"le vendí a \1 \2"))]
@@ -471,9 +470,10 @@ def _turno(p, o):
     dia, hora = _cuando_turno(m["resto"])
     if not dia:
         return None
-    resto, q = o[m.start("resto"):], m["resto"]
+    resto, q = o[m.start("resto"):].rstrip(), m["resto"].rstrip()
     if h := _HORA.search(q):
         resto, q = resto[:h.start()] + " " + resto[h.end():], q[:h.start()] + " " + q[h.end():]
+        resto, q = resto.rstrip(), q.rstrip()
     q = re.sub(r"\bal (?=\d|" + "|".join(_DIAS) + ")", "el ", q)
     for d in reversed([x for x in _PARA.finditer(q)]):   # el día y la hora van aparte: si el turno se cambia, el texto sigue bien
         if para_cuando("turno " + d[0]) == dia:
@@ -482,10 +482,26 @@ def _turno(p, o):
     cita = {"reunion": "Reunión"}.get(g.get("cita"), (g.get("cita") or "turno").capitalize())
     quien = _nombre(o[m.start("c"):m.end("c")]) if g.get("c") else ""
     resto = _limpiar(re.sub(r"^\s*(?:a|al) ", " de ", resto) if not g.get("cita") else resto)
+    if resto[:1].isupper() and not quien:
+        resto = "de " + resto
     return {"que": "turno", "texto": _limpiar(f"{cita}{f' de {quien}' if quien else ''} {resto}")[:200], "dia": dia, "hora": hora}
 
 
+def _aca(patron, o, por):
+    """re.sub sobre el texto con tildes, buscando en el llano (miden lo mismo)."""
+    p, salida, fin = llano(o), "", 0
+    for m in patron.finditer(p):
+        salida, fin = salida + o[fin:m.start()] + por, m.end()
+    return salida + o[fin:]
+
+
 def _una(o, neg):
+    p, medio = llano(o), ""
+    if m := _MEDIO.search(p):
+        medio = _cual_medio(m)
+        o, p = _sacar(o, p, m)
+    for a, b in _IGUALES:   # otra vez: ya sin «ayer» ni «en efectivo», la frase puede tener la forma que se buscaba
+        o = a.sub(b, o)
     p = llano(o)
     if re.search(r"\bdeb(?:e|en|o) (?:la mitad|una parte|un poco|algo|el resto)\b", p) and _VERBO.match(p):
         return {"que": "falta", "texto": "Decímelo en dos pasos, así no me equivoco: «le vendí 2 tortas a Ana por 900, fiado» y después «Ana me pagó 450»."}
@@ -494,6 +510,8 @@ def _una(o, neg):
         d = llano(r["detalle"])
         if _PEGADO.search(d) or (r.get("unitario") and re.search(r"\by \d", d)) or " y a " in llano(r["contacto"] if r.get("contacto") else ""):
             return DE_A_UNA
+        if medio:
+            r["medio"] = medio
     return r
 
 
@@ -536,6 +554,10 @@ def _varios(o, neg):
         quien = {x["contacto"] for x in del_grupo if x.get("contacto")}
         if len(quien) > 1:
             return DE_A_UNA
+        medios = [x.get("medio") for x in del_grupo]
+        if medios and medios[-1] and not any(medios[:-1]):   # «vendí 2 tortas y 3 budines con tarjeta»: todo con tarjeta
+            for x in del_grupo:
+                x["medio"] = medios[-1]
         for x in del_grupo:
             x["contacto"], x["fiado"] = next(iter(quien), ""), max(y.get("fiado", 0) for y in del_grupo)
     return {"que": "varios", "lista": lista}
@@ -552,7 +574,16 @@ def _no_esta(quien):
     return {"que": "falta", "texto": f"No tengo a «{_nombre(quien)}» en Clientes. Fijate si lo anotaste con otro nombre."}
 
 
+SIGUEN = {"resumen": "periodo", "sumar": "periodo", "por_medio": "periodo", "gane_con": "periodo", "saldo": "contacto", "compras": "contacto", "telefono": "contacto"}
+
+
 def _consulta(p, o, neg):
+    antes, cuando = neg.ultima
+    if p.startswith("y ") and time.time() - cuando < 600 and (clave := SIGUEN.get(antes.get("que"))):   # «¿y ayer?», «¿y Bruno?»: la misma pregunta de recién
+        if clave == "periodo" and (m := re.fullmatch(rf"y {_PERIODO}", p)):
+            return {**antes, "periodo": _periodo_dicho(m["per"])}
+        if clave == "contacto" and (m := re.fullmatch(r"y (?:a |de |el de |la de )?(?P<c>[^\d$,]{2,40})", p)) and (c := neg.contacto(o[m.start("c"):m.end("c")])):
+            return {**{k: v for k, v in antes.items() if k != "poner"}, "contacto": c["id"]}
     if m := re.fullmatch(rf"cuant[oa] (?:plata )?(?:me |nos )?(?:entro|vendi|vendimos|cobre|cobramos|pagaron|tengo) {_COMO}(?: {_PERIODO})?", p):
         return {"que": "por_medio", "medio": _cual_medio(m), "periodo": _periodo_dicho(m["per"])}
     if re.fullmatch(r"(?:quien(?:es)?) (?:es |son )?(?:el que |la que |los que )?(?:mas )?(?:me|nos) (?:deben?|pagan?|tienen? que pagar)(?: mas| hoy| manana| (?:en )?esta semana)?|cuanto (?:me|nos) deben? (?:en total|todos|entre todos)|cuanto tengo (?:para|por|que) cobrar", p):
@@ -593,6 +624,8 @@ def _consulta(p, o, neg):
     dia = rf"(?:para )?(?P<per>hoy|manana|pasado manana|(?:en )?(?:esta |la )semana|(?:el |este )(?:{'|'.join(_DIAS)})|el \d{{1,2}}(?: de (?:{'|'.join(_MESES)}))?)"
     if m := (re.fullmatch(rf"(?:(?:decime |mostrame )?(?:que |cuantos |cuantas |cuales |los |mis )?(?P<t>turnos|citas|reuniones|visitas)(?: que)?(?: son)?(?: (?:tengo|hay|quedan|me quedan))?(?: anotad[oa]s)?|(?:mi |la )?agenda(?: de)?)(?: {dia})?", p)
              or re.fullmatch(rf"(?:que (?:tengo|hay)(?: que hacer| para hacer| anotado| agendado)?|(?:tengo|hay) (?:algo|algun turno|turnos?|turno)(?: agendado| anotado)?) {dia}", p)):
+        return {"que": "agenda", "per": m["per"] or ""}
+    if m := re.fullmatch(rf"quien(?:es)? (?:viene|vienen|tiene turno|tienen turno)(?: {dia})?|que (?:tengo|hay|me queda) (?:pendiente|por hacer)", p):
         return {"que": "agenda", "per": m["per"] or ""}
     if m := re.fullmatch(rf"(?:cuando|a que hora|que dia) (?:es |tiene |viene |le toca (?:a )?)(?:el |la )?(?:{_CITA} )?(?:de |a )?(?P<c>[^\d$,]{{2,40}}?)(?: (?:el )?(?:turno|cita))?", p):
         return {"que": "agenda", "de": _nombre(o[m.start("c"):m.end("c")]), "per": ""}
@@ -666,7 +699,7 @@ def _otros(p, o, neg):
 
 def _producto(p, o, neg):
     """«Me quedan 5 tortas», «la torta sale 450»: solo con productos que ya están en la lista."""
-    if m := (re.fullmatch(rf"(?:nuevo producto|producto nuevo|agrega(?:me|r)? (?:el |un |otro )?producto):? (?P<que>.+?)(?: a| por| sale| vale|,|:)? {_N.format('v')}", p) or re.fullmatch(rf"(?:agrega|agregame|agregar|suma|sumame) (?:el |la |los |las )?(?P<que>[^\d$]+?) a {_N.format('v')}(?: a (?:los |mis )?productos| a la lista)?", p)):
+    if m := (re.fullmatch(rf"(?:nuevo producto|producto nuevo|agrega(?:me|r)? (?:el |un |otro )?producto):? (?P<que>.+?)(?: a| por| sale| vale|,|:)? {_N.format('v')}", p) or re.fullmatch(rf"(?:agrega|agregame|agregar) (?:el |la |los |las )?(?P<que>[^\d$]+?) a {_N.format('v')}(?: a (?:los |mis )?productos| a la lista)?", p)):
         return {"que": "producto_nuevo", "nombre": _limpiar(o[m.start("que"):m.end("que")])[:80], "precio": round(_valor(m) * 100)}
     if m := re.fullmatch(r"(?:me |nos )?(?P<v>quedan?|hay|tengo|entraron|llegaron|hice|hicimos) (?P<n>\d+(?:[.,]\d{1,3})?|" + "|".join(CANT) + r") (?P<que>.+?)(?: en stock| mas)?", p):
         prod, por = neg.producto(m["que"])
@@ -884,8 +917,8 @@ def sin_numero(texto, numero):
 _FECHAS = re.compile(r"\bfechas?\b|\bdias? (?:especial|festivo|de la madre|del padre|del nino)|\btemporada\b|\bque (?:festejo|fiesta)s?\b")
 
 
-def fechas_que_vienen(hoy=None, cuantas=6):
-    """Las próximas fechas para vender, en Uruguay: [(cuál, cuándo)]. Lo que cambia de día cada año se calcula acá, no lo adivina la IA."""
+def fechas_del_ano(hoy=None):
+    """Las próximas fechas para vender, en Uruguay: [(cuál, día)]. Lo que cambia de día cada año se calcula acá, no lo adivina la IA."""
     hoy, l = hoy or date.today(), []
     for a in (hoy.year, hoy.year + 1):
         b, c = a // 100, a % 100   # domingo de Pascua (Meeus)
@@ -897,7 +930,11 @@ def fechas_que_vienen(hoy=None, cuantas=6):
         l += [("Año Nuevo", date(a, 1, 1)), ("Reyes", date(a, 1, 6)), ("Día de los Enamorados", date(a, 2, 14)), ("Carnaval", pascua - timedelta(days=48)), ("Día de la Mujer", date(a, 3, 8)),
               ("Pascua y Semana de Turismo", pascua), ("Día de la Madre", madre), ("Día del Abuelo", date(a, 6, 19)), ("Día del Padre, en julio, a confirmar el domingo", date(a, 7, 20)),
               ("Día del Niño, en agosto, a confirmar el domingo", date(a, 8, 20)), ("Noche de la Nostalgia", date(a, 8, 24)), ("Primavera", date(a, 9, 21)), ("Halloween", date(a, 10, 31)), ("Navidad", date(a, 12, 25))]
-    l = sorted((x for x in l if x[1] >= hoy), key=lambda x: x[1])[:cuantas]
+    return sorted((x for x in l if x[1] >= hoy), key=lambda x: x[1])
+
+
+def fechas_que_vienen(hoy=None, cuantas=6):
+    l = fechas_del_ano(hoy)[:cuantas]
     return [(q, f"{_MESES[d.month - 1]} de {d.year}" if "a confirmar" in q else f"{d.day} de {_MESES[d.month - 1]} de {d.year}") for q, d in l]
 
 
@@ -905,7 +942,7 @@ class Negocio:
     def __init__(self, almacen, config, eventos=None):
         self.a, self.config, self.eventos = almacen, config, eventos
         self._copia, self.error_copia, self._parar, self._precios_antes = None, "", threading.Event(), None
-        self._avisados = set()
+        self._avisados, self.ultima = set(), ({}, 0)
         with almacen._lock:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
@@ -1257,6 +1294,8 @@ class Negocio:
         """«para» es el día de entrega. Si no viene, se busca en lo escrito: «2 tortas para el sábado»."""
         texto = str(texto or "").strip()[:2000]
         para = para_cuando(texto) if para is None else una_fecha(para) if para else ""
+        if para == "" and hora is None and una_hora(texto) and not re.search(r"\n", texto):   # con hora: «clase el lunes a las 8», «llamar a Pedro a las 5»
+            para = para_cuando("turno " + texto) or (_cuando_turno(llano(texto))[0] if _ESPERA.search(llano(texto)) else "")
         hora = "" if not para else una_hora(texto) if hora is None else hora if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(hora)) else ""
         if id and hecha is not None:
             self.a._hacer("UPDATE neg_notas SET hecha=? WHERE id=?", int(bool(hecha)), int(id))
@@ -1383,7 +1422,7 @@ class Negocio:
         mes = mes if re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", mes or "") else hoy.isoformat()[:7]
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
-        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
+        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
                 "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "notas": self.notas(),
                 "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
@@ -1438,6 +1477,8 @@ class Negocio:
     # ---- hablado o escrito
     def hacer(self, pedido):
         """Cumple lo que devolvió entender(). Contesta un texto y, si guardó algo, el id para deshacerlo."""
+        if pedido["que"] in SIGUEN:
+            self.ultima = (pedido, time.time())
         que, S = pedido["que"], self.plata
         if que == "falta":
             return {"texto": pedido["texto"], "falta": True}
@@ -1525,7 +1566,7 @@ class Negocio:
         if que == "agenda":
             hoy, per = date.today(), re.sub(r"^(?:en |este )", "", pedido["per"])
             if pedido.get("de"):
-                l = self._turnos_de(pedido["de"])
+                l = self._turnos_de(pedido["de"], todo=True)
                 return {"texto": "\n".join(f"{x['texto']}: {dia_dicho(x['para'])}{' a las ' + x['hora'] if x['hora'] else ''}." for x in l[:5])} if l else {"texto": f"No encontré un turno de {pedido['de']}.", "falta": True}
             d, h = (hoy, hoy + timedelta(days=6 - hoy.weekday())) if "semana" in per else (hoy, date.max) if not per else (date.fromisoformat(para_cuando("para " + ("el " if per in _DIAS else "") + per) or hoy.isoformat()),) * 2
             l = [x for x in self.notas() if not x["hecha"] and x["para"] and d.isoformat() <= x["para"] <= h.isoformat()]
@@ -1631,8 +1672,8 @@ class Negocio:
             return {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r), "ids": [x["id"] for x in r]}
         return self._movimiento(pedido)
 
-    def _turnos_de(self, nombre):
-        return [x for x in self.notas() if not x["hecha"] and re.match(r"(?:turno|cita|reunion|visita)\b", llano(x["texto"])) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
+    def _turnos_de(self, nombre, todo=False):
+        return [x for x in self.notas() if not x["hecha"] and (todo and x["para"] or re.match(r"(?:turno|cita|reunion|visita)\b", llano(x["texto"]))) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
 
     def _choca(self, id):
         """Avisa si a esa hora ya había otra cosa."""
@@ -1811,6 +1852,7 @@ class Negocio:
         if re.search(r"\d", texto) and re.search(r"^(?:le |les |me )?(?:vendi|gaste|compre|pague|cobre|fie|venta|gasto)\b|\b(?:me|nos) (?:debe|pago|pagaron)\b|^(?:le )?debo\b", llano(texto)) or re.match(r"(?:le |les )?(?:vendi|gaste|compre|pague|cobre)\b", llano(texto)):
             return {"texto": "No me quedó claro el monto. Probá así: «vendí 3 tortas a 450» o «gasté 800 en harina».", "falta": True}
         texto = re.sub(r"(?i)^(?:timai\s*,?\s*)?anot(?:á|a|ame|ar)\s*(?:que\s+)?:?\s*", "", texto) or texto
-        cuando = para_cuando(texto)
         sena = " La seña no la sumé a la caja: para eso escribí, por ejemplo, «cobré 500 de Carla»." if re.search(r"\b(?:de sena|sena de|sena:?|deja sena|dejo sena)\b", llano(texto)) and re.search(r"\d", texto) else ""
-        return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(cuando)}." if cuando else "Lo guardé en Anotaciones.") + sena, "nota": self.guardar_nota(texto[:1].upper() + texto[1:])}
+        mid = self.guardar_nota(texto[:1].upper() + texto[1:])
+        n = next(x for x in self.notas() if x["id"] == mid)
+        return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}

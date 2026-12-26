@@ -286,3 +286,4 @@ dialog.placa { width: min(880px, calc(100vw - 32px)); } .placa-partes { display:
 .tarjeta .neg-notas li { flex-wrap: wrap; } .tarjeta .neg-notas label { flex: 1 1 calc(100% - 50px); } .tarjeta .neg-notas .etiqueta { order: 3; margin: -2px 0 4px 29px; }
 .neg-notas .etiqueta.mal { color: var(--peligro); border-color: currentColor; }
 .precio-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.sem-lista { display: grid; gap: 14px; } .sem-una { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--borde); border-radius: 14px; } .sem-una h3 { margin: 0; font-size: 16px; } .sem-una p { margin: 0; } .sem-una textarea { width: 100%; resize: vertical; }
