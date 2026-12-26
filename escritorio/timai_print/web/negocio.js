@@ -220,6 +220,7 @@ function cuadroAnotar(recargar) {
     if (/^¿?\s*qu[eé] (publico|posteo|subo|puedo publicar|puedo subir)( (hoy|esta semana|en (las )?redes|en instagram|a instagram))*\s*\??$/i.test(texto)) { campo.value = ""; return intentar(async () => semanaPosts(await api("/api/negocio"), recargar)); }
     if (/^(?:hac[eé](?:me|r)?|arm[aá](?:me|r)?|quiero|necesito)?\s*(?:un |el |mi )?(?:(?:cartel|afiche|imagen) con )?(?:c[oó]digo )?qr(?: (?:para|de|con) (?:mi |el )?(?:whatsapp|negocio|local|instagram|p[aá]gina|men[uú]))?\s*$/i.test(texto)) { campo.value = ""; return intentar(async () => placaRedes(await api("/api/negocio"), null, "qr")); }
     const eti = /^(?:(?:hac[eé]|arm[aá]|imprim[ií])(?:me|r)?|quiero|necesito)?\s*(?:unas? |las? |mis? )?(etiquetas?(?: de precios?)?|tarjetas?(?: personal(?:es)?| de presentaci[oó]n| del? (?:mi )?negocio)?|notitas?(?: de agradecimiento)?|tarjetas? de sellos)(?: (?:para|de|con) (?:mi negocio|mis productos|los pedidos))?\s*$/i.exec(texto);
+    if (/^(?:mostrame|ver|abr[ií](?:me)?|quiero ver) (?:la |mi )?(?:semana|agenda)(?: de la semana)?[.!]?\s*$/i.test(texto)) { campo.value = ""; try { localStorage.setItem("neg-notas", "semana"); } catch { /* sin guardar */ } return ir("#/negocio/notas"); }
     if (eti) { campo.value = ""; return intentar(async () => etiquetas(await api("/api/negocio"), /sellos/i.test(eti[1]) ? "sellos" : /^nota|^notita/i.test(eti[1]) ? "gracias" : /^tarj/i.test(eti[1]) ? "tarjeta" : "precio")); }
     return intentar(async () => {
       const r = await post("/api/negocio/escribir", { texto });
@@ -283,10 +284,11 @@ function recordarTurno(n, hoy, contactos) {
   const dia = dias === 0 ? "de hoy" : dias === 1 ? "de mañana" : `del ${new Date(`${n.para}T12:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" }).replace(",", "")}`, tu = /^(reuni|cita|visita)/i.test(n.texto) ? n.texto.split(" ")[0].toLowerCase() : "turno";
   mensajePara(nombre ? `Recordarle a ${nombre}` : "Recordarle el turno", c?.telefono, { "": `¡Hola${nombre ? ` ${nombre.split(" ")[0]}` : ""}! Te recuerdo ${tu === "turno" ? "tu turno" : `la ${tu}`} ${dia}${n.hora ? ` a las ${n.hora}` : ""}. Si no podés, avisame y lo cambiamos.` });
 }
+const editarNota = async (n, recargar) => { const r = await dialogo({ titulo: "Anotación", aceptar: "Guardar", campos: [{ id: "texto", etiqueta: "Texto", tipo: "largo", filas: 5, valor: n.texto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: n.para || "" }, { id: "hora", etiqueta: "¿A qué hora?", tipo: "hora", valor: n.hora || "", ayuda: "Opcional. Timai te avisa media hora antes." }] }); if (r) await intentar(async () => { await post("/api/negocio/nota", { id: n.id, texto: r.texto, para: r.para || "", hora: r.hora || "" }); recargar(); }); };
 function filaNota(n, recargar, hoy, contactos = []) {
   const [cuando, tarde] = n.para ? paraNeg(n.para, hoy) : [];
   const c = el("input", { type: "checkbox", checked: !!n.hecha, "aria-label": "Hecha", onchange: () => intentar(async () => { await post("/api/negocio/nota", { id: n.id, hecha: c.checked }); recargar(); }) });
-  const editar = async () => { const r = await dialogo({ titulo: "Anotación", aceptar: "Guardar", campos: [{ id: "texto", etiqueta: "Texto", tipo: "largo", filas: 5, valor: n.texto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: n.para || "" }, { id: "hora", etiqueta: "¿A qué hora?", tipo: "hora", valor: n.hora || "", ayuda: "Opcional. Timai te avisa media hora antes." }] }); if (r) await intentar(async () => { await post("/api/negocio/nota", { id: n.id, texto: r.texto, para: r.para || "", hora: r.hora || "" }); recargar(); }); };
+  const editar = () => editarNota(n, recargar);
   const vender = () => intentar(async () => {
     const v = await post("/api/negocio/mirar-pedido", { id: n.id });
     const r = await dialogo({ titulo: "Anotar la venta", aceptar: "Anotar", cuerpo: el("p", { className: "tenue neg-renglones", textContent: v.texto }), campos: [{ id: "contacto", etiqueta: "Cliente", valor: v.contacto }, { id: "pago", etiqueta: "¿Cómo quedó?", tipo: "elegir", valor: "", opciones: [["", "Ya lo cobré"], ["fiado", "Me lo debe"]] }] });
@@ -333,6 +335,7 @@ function gastosFijos(d, recargar) {
 }
 
 // ------------------------------------------------------------------ las seis pantallas
+const leerVista = () => { try { return localStorage.getItem("neg-notas") === "semana" ? "semana" : "lista"; } catch { return "lista"; } };
 const HOJAS_NEG = {
   inicio(d, recargar) {
     const M = d.config.moneda, t = d.total_mes, h = d.total_hoy, bajo = d.productos.filter((p) => p.stock != null && p.stock <= (p.minimo || 0)), notas = d.notas.filter((n) => !n.hecha).slice(0, 5), pagan = d.contactos.filter((c) => c.me_debe > 0 && c.cobrar && c.cobrar <= d.hoy), vencen = d.fijos.filter((f) => !f.pagado && f.vence && Date.parse(f.vence) - Date.parse(d.hoy) <= 2 * 864e5);
@@ -390,11 +393,14 @@ const HOJAS_NEG = {
         return el("li", {}, el("button", { type: "button", className: "neg-persona", onclick: () => formProducto(p, recargar) }, el("b", { textContent: p.nombre }), el("small", { className: falta ? "mal" : "tenue", textContent: p.stock == null ? "Sin llevar la cantidad" : `Quedan ${cuantoNeg(p.stock)}${falta ? ": hay que reponer" : ""}` }), p.costo && p.precio ? el("small", { className: p.costo >= p.precio ? "mal" : "tenue", textContent: p.costo > p.precio ? `Perdés ${plataNeg(p.costo - p.precio, M)} en cada venta` : p.costo === p.precio ? "No te deja nada" : `Te deja ${plataNeg(p.precio - p.costo, M)} por venta` }) : null), el("strong", { textContent: p.precio ? plataNeg(p.precio, M) : "Sin precio" }), mas);
       })) : vacio("capas", "Cargá lo que vendés", "Con el precio puesto alcanza con decir «vendí 3 tortas», y Timai saca la cuenta.")];
   },
-  notas(d, recargar) {
+  notas(d, recargar, estado) {
     const campo = el("textarea", { rows: 2, placeholder: "Pedido de Ana: 2 tortas para el sábado", "aria-label": "Anotación nueva" });
     const guardar = () => campo.value.trim() ? intentar(async () => { const r = await post("/api/negocio/nota", { texto: campo.value, pedido: 1 }); if (r.texto) aviso(r.texto, "ok"); campo.value = ""; recargar(); }) : campo.focus();
     campo.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guardar(); } };
-    return [el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar, d.hoy, d.contactos))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar, o pegá un pedido que te llegó por WhatsApp. Si decís para qué día es, Timai lo ordena por fecha.")];
+    estado.vista ||= leerVista();
+    const vistas = el("div", { className: "opciones" }, [["lista", "Lista"], ["semana", "Semana"]].map(([k, t]) => { const b = el("button", { type: "button", textContent: t, onclick: () => { estado.vista = k; try { localStorage.setItem("neg-notas", k); } catch { /* sin guardar */ } recargar(); } }); b.setAttribute("aria-pressed", String(k === estado.vista)); return b; }));
+    if (estado.vista === "semana") return [vistas, vistaSemana(d, recargar, estado)];
+    return [vistas, el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar, d.hoy, d.contactos))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar, o pegá un pedido que te llegó por WhatsApp. Si decís para qué día es, Timai lo ordena por fecha.")];
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
