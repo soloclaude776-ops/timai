@@ -178,6 +178,7 @@ def _nombre(t):
 
 # ---- el pedido que arma el cliente en la página del negocio (web/pagina.js) y llega por WhatsApp
 VENDIDO = "Venta anotada."
+SIN_LISTA = "No está en Productos: "
 _RENGLON = re.compile(r"(?P<n>\d{1,3}) ?[×x] ?(?P<que>\S.*?)(?:: ?(?:\$|US\$|€|R\$|₲|S/|Bs) ?(?P<v>\d[\d.]*(?:,\d\d)?))?", re.S)
 _TOTAL = re.compile(r"Total(?: sin contar lo que no tiene precio)?: ?(?:\$|US\$|€|R\$|₲|S/|Bs) ?(?P<v>\d{1,3}(?:\.\d{3})+(?:,\d\d)?|\d+(?:,\d\d)?)")
 _FIRMA = re.compile(r"\b(?:[Ss]oy|[Hh]abla|[Dd]e parte de|[Aa] nombre de) (?P<q>[A-ZÁÉÍÓÚÑ][\wáéíóúñü]+(?: [A-ZÁÉÍÓÚÑ][\wáéíóúñü]+)?)")
@@ -237,7 +238,7 @@ def cosas_pedidas(texto, neg, suelto=False):
         c = re.match(r"(?:(?P<n>\d{1,3})(?![\d.,/:%])|(?P<c>" + "|".join(CANT) + r")\b)\s+(?P<q>.+)", parte)
         media = re.match(r"(?:una )?(media docena de .+)", parte)
         n, q = (1, media[1]) if media else (int(c["n"] or CANT[c["c"]]), c["q"]) if c else (1, parte) if suelto else (0, "")
-        if not n or not q or re.match(r"(?:de |a |y |hs\b|horas?|dias?|personas|minutos|semanas?|vez|veces|cuadras?)", q):
+        if not n or not q or re.match(r"(?:de|y) ", q):
             continue
         palabras = q.split()[:9]
         for k in range(len(palabras), 0, -1):   # del nombre más largo al más corto: «torta de chocolate para el sábado»
@@ -249,7 +250,7 @@ def cosas_pedidas(texto, neg, suelto=False):
                 lista.append((n, prod["nombre"] if por == 1 else re.match(r"(?:media )?docenas? de ", nombre)[0] + prod["nombre"], None))
                 break
         else:
-            if c or media:
+            if (c or media) and not re.match(r"(?:a|hs|horas?|dias?|personas?|minutos?|semanas?|vez|veces|cuadras?)\b", q):
                 dudas.append(f"{n} {re.split(r' (?:para|por|que|si|gracias|a|con) ', q)[0][:40]}")
     return lista, dudas
 
@@ -1289,7 +1290,7 @@ class Negocio:
             if p and p["stock"] is not None and p["stock"] < n * por:
                 poco.append(f"{p['nombre']} (te quedan {corto(p['stock'])})")
         quien, para = x["contacto"], para_cuando(x["dicho"] and "Pedido " + x["dicho"])
-        texto = "\n".join([f"Pedido de {quien}" if quien else "Pedido", *filas] + ([f"Total: {S(suma)}"] if suma else []) + ([f"Dice: {x['dicho']}"] if x["dicho"] else []))
+        texto = "\n".join([f"Pedido de {quien}" if quien else "Pedido", *filas] + ([f"Total: {S(suma)}"] if suma else []) + ([f"{SIN_LISTA}{', '.join(x['dudas'][:8])}"] if x.get("dudas") else []) + ([f"Dice: {x['dicho']}"] if x["dicho"] else []))
         nid = self.guardar_nota(texto, para=para)
         t = f"Guardé el pedido{f' de {quien}' if quien else ''} en Anotaciones{f', para {dia_dicho(para)}' if para else ''}." + (f" Son {S(suma)}." if suma else "")
         if raros:
@@ -1336,7 +1337,22 @@ class Negocio:
         texto, dudas = self._ordenar(n["texto"])
         quien = re.match(r"Pedido de ([^\n]+)", texto)
         filas = [x for x in texto.split("\n") if x.startswith(("•", "Total: "))]
-        return {"texto": "\n".join(filas + ([f"No está en Productos y no se suma: {', '.join(dudas)}."] if dudas else [])), "contacto": quien[1] if quien else ""}
+        falta = ", ".join(dudas) or next((x[len(SIN_LISTA):] for x in texto.split("\n") if x.startswith(SIN_LISTA)), "")
+        c = self.contacto(quien[1]) if quien else None
+        return {"texto": "\n".join(filas + ([f"No está en Productos y no se suma: {falta}."] if falta else [])), "contacto": quien[1] if quien else "", "telefono": c["telefono"] if c else "",
+                "respuestas": self._respuestas(texto, quien[1] if quien else "", n["para"], falta)}
+
+    def _respuestas(self, texto, quien, para, falta):
+        """Lo que se le puede contestar al cliente: que se tomó el pedido y que está listo. Lo manda la persona, no Timai."""
+        lista = _renglones(texto)[0]
+        hola, suma, sin = f"¡Hola{' ' + quien.split()[0] if quien else ''}! ", sum(v or 0 for _, _, v in lista), any(not v for _, _, v in lista)
+        dia = date.fromisoformat(para) if para and para >= date.today().isoformat() else None
+        cuando = f"Para el {('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo')[dia.weekday()]} {dia.day}/{dia.month}." if dia else ""
+        tomado = [hola + "Te confirmo el pedido:", *(f"• {n} × {q}: " + (self.plata(v) if v else "te paso el precio") for n, q, v in lista)]
+        tomado += [f"Total{' sin contar eso' if sin else ''}: {self.plata(suma)}"] if suma else []
+        tomado += [x for x in (cuando, f"Esto no lo tengo: {falta}." if falta else "", "¡Gracias!") if x]
+        listo = [hola + "Ya está listo tu pedido:", *(f"• {n} × {q}" for n, q, _ in lista), *([f"Son {self.plata(suma)}."] if suma and not sin else []), "Avisame y coordinamos la entrega."]
+        return {"tomado": "\n".join(tomado), "listo": "\n".join(listo)}
 
     def vender_pedido(self, id, contacto="", fiado=0):
         """Pasa a la caja lo que se entregó: una venta por renglón, con el precio que quedó en el pedido."""

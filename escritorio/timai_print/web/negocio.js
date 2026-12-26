@@ -218,7 +218,7 @@ function cuadroAnotar(recargar) {
       if (!r.falta) campo.value = "";
       const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = plano(texto); contestar("Listo, lo saqué."); recargar(); }); };
       const quien = async () => { const x = await dialogo({ titulo: "El pedido", aceptar: "Guardar", campos: [{ id: "contacto", etiqueta: "¿De quién es?", valor: r.pedido.contacto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: r.pedido.para }] }); if (x) await intentar(async () => { await post("/api/negocio/completar-pedido", { id: r.nota, contacto: x.contacto || "", para: x.para || "" }); r.pedido = { contacto: x.contacto || "", para: x.para || "" }; aviso("Guardado.", "ok"); recargar(); }); };
-      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.id || r.ids || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
+      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.id || r.ids || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
       recargar(); campo.focus();
     });
   };
@@ -255,14 +255,23 @@ function filaNota(n, recargar, hoy) {
     const r = await dialogo({ titulo: "Anotar la venta", aceptar: "Anotar", cuerpo: el("p", { className: "tenue neg-renglones", textContent: v.texto }), campos: [{ id: "contacto", etiqueta: "Cliente", valor: v.contacto }, { id: "pago", etiqueta: "¿Cómo quedó?", tipo: "elegir", valor: "", opciones: [["", "Ya lo cobré"], ["fiado", "Me lo debe"]] }] });
     if (r) { aviso((await post("/api/negocio/vender-pedido", { id: n.id, contacto: r.contacto || "", fiado: r.pago ? 1 : 0 })).texto, "ok"); recargar(); }
   });
-  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [/^\s*(pedido|encargo)s?\b/i.test(n.texto) && !n.texto.includes("Venta anotada.") ? { ico: "tilde", texto: "Anotar la venta", hacer: vender } : null, { ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }].filter(Boolean)));
+  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [/^\s*(pedido|encargo)s?\b/i.test(n.texto) && !n.texto.includes("Venta anotada.") ? { ico: "tilde", texto: "Anotar la venta", hacer: vender } : null, /^\s*(pedido|encargo)s?\b/i.test(n.texto) ? { ico: "enviar", texto: "Contestarle al cliente", hacer: () => contestarPedido(n.id) } : null, { ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }].filter(Boolean)));
   return el("li", { className: n.hecha ? "hecha" : "" }, el("label", {}, c, el("span", { textContent: n.texto })), cuando && !n.hecha ? el("em", { className: `etiqueta${tarde ? " mal" : ""}`, textContent: cuando }) : null, mas);
 }
 function recordarle(c, d) {
-  const texto = `Hola ${c.nombre.split(" ")[0]}, ¿cómo estás? Te recuerdo que quedó pendiente ${plataNeg(c.me_debe, d.config.moneda)}. Cuando puedas, avisame. ¡Gracias!`, tel = telefonoWa(c.telefono);
-  const campo = el("textarea", { rows: 4, value: texto, "aria-label": "Mensaje" }), caja = el("dialog", { className: "cuadro" }), cerrar = () => { caja.close(); caja.remove(); };
-  caja.append(marcoNeg(el("h2", { textContent: `Recordarle a ${c.nombre}` }), el("p", { className: "tenue", textContent: "Timai no manda nada solo: lo mandás vos." }), campo, el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Copiar", () => { copiar(campo.value); cerrar(); }, { ico: "copiar" }),
-    tel ? el("a", { className: "btn primario", target: "_blank", rel: "noopener", href: "#", textContent: "Abrir WhatsApp", onclick: (e) => { e.currentTarget.href = `https://wa.me/${tel}?text=${encodeURIComponent(campo.value)}`; setTimeout(cerrar); } }) : null)));
+  mensajePara(`Recordarle a ${c.nombre}`, c.telefono, { "": `Hola ${c.nombre.split(" ")[0]}, ¿cómo estás? Te recuerdo que quedó pendiente ${plataNeg(c.me_debe, d.config.moneda)}. Cuando puedas, avisame. ¡Gracias!` });
+}
+const contestarPedido = (id) => intentar(async () => {
+  const v = await post("/api/negocio/mirar-pedido", { id });
+  mensajePara(v.contacto ? `Contestarle a ${v.contacto}` : "Contestarle", v.telefono, { "Tomé el pedido": v.respuestas.tomado, "Ya está listo": v.respuestas.listo });
+});
+// Un mensaje para un cliente: se puede cambiar, y lo manda la persona. Sin su número, WhatsApp pregunta a quién.
+function mensajePara(titulo, telefono, textos) {
+  const tel = telefonoWa(telefono), clases = Object.keys(textos), elegir = el("div", { className: "opciones" });
+  const campo = el("textarea", { rows: Math.min(11, Math.max(4, ...Object.values(textos).map((t) => t.split("\n").length + 1))), value: textos[clases[0]], "aria-label": "Mensaje" }), caja = el("dialog", { className: "cuadro" }), cerrar = () => { caja.close(); caja.remove(); };
+  caja.append(marcoNeg(el("h2", { textContent: titulo }), el("p", { className: "tenue", textContent: "Timai no manda nada solo: lo mandás vos." }), clases.length > 1 ? elegir : null, campo, el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Copiar", () => { copiar(campo.value); cerrar(); }, { ico: "copiar" }),
+    el("a", { className: "btn primario", target: "_blank", rel: "noopener", href: "#", textContent: "Abrir WhatsApp", onclick: (e) => { e.currentTarget.href = `https://wa.me/${tel}?text=${encodeURIComponent(campo.value)}`; setTimeout(cerrar); } }))));
+  clases.forEach((k, i) => { const b = el("button", { type: "button", textContent: k, onclick: () => { campo.value = textos[k]; [...elegir.children].forEach((x) => x.setAttribute("aria-pressed", String(x === b))); } }); b.setAttribute("aria-pressed", String(!i)); elegir.append(b); });
   caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
   document.body.append(caja); caja.showModal();
 }

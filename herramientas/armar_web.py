@@ -807,6 +807,7 @@ def desktop():
         ("Lista de precios", "Sale prolija con lo que ya cargaste: la imprimís, la guardás en PDF, la copiás para WhatsApp o la hacés imagen. Se arma en tu PC."),
         ("Tu página, con pedidos", "Elegís estilo y colores, ponés una foto y queda lista con tus productos. Tu cliente marca cuánto quiere y el pedido te llega escrito por WhatsApp, con el total. Se arma en tu PC, sin IA."),
         ("Pegás el pedido y listo", "«Hola, ¿me guardás 2 tortas y una docena de alfajores para el sábado?» Lo copiás de WhatsApp, lo pegás en Timai y queda agendado, con la cuenta hecha. Te avisa si no te alcanza. Cuando entregás, la venta se anota con dos toques."),
+        ("La respuesta, ya escrita", "Timai te deja listo el mensaje para tu cliente: el pedido confirmado con el total y el día, o el aviso de que ya está. Lo cambiás si querés y lo mandás vos."),
         ("Ideas y copias, solas", "Cada día, algo chico para probar en tu negocio. Y cada día que anotás, una copia en tus Documentos por si cambiás de PC."),
     ])}
     <p class="nota-empresa">Las cuentas, los clientes y las anotaciones quedan en tu PC. Lo que entra y lo que sale lo bajás para Excel cuando quieras. El modo Empresa es para ordenarte: no hace facturas ni reemplaza a un contador.</p>
