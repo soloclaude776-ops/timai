@@ -86,7 +86,7 @@ function dialogo({ titulo, texto, campos = [], aceptar = "Aceptar", cancelar = "
     const filas = campos.map((c) => {
       const e = c.tipo === "largo" ? el("textarea", { rows: c.filas || 4, value: c.valor || "" })
         : c.tipo === "elegir" ? el("select", {}, c.opciones.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === c.valor })))
-        : el("input", { type: { clave: "password", fecha: "date" }[c.tipo] || "text", value: c.valor || "", autocomplete: "off", inputMode: c.tipo === "numero" ? "decimal" : "" });
+        : el("input", { type: { clave: "password", fecha: "date", hora: "time" }[c.tipo] || "text", value: c.valor || "", autocomplete: "off", inputMode: c.tipo === "numero" ? "decimal" : "" });
       e.placeholder = c.ejemplo || "";
       if (c.lista?.length) e.setAttribute("list", `lista-${c.id}`);
       entradas[c.id] = e;

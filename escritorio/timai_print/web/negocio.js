@@ -3,7 +3,7 @@
 
 const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
 // Ejemplos del cuadro de arriba: cada vez uno, para que se vea todo lo que entiende.
-const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890 y me paga el viernes", "¿Cuánto entró por transferencia?", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
+const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890 y me paga el viernes", "Turno de María mañana a las 15", "¿Cuánto vendí el sábado?", "¿Cuánto entró por transferencia?", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
 const PEDIDO_PAGINA = "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme.";
@@ -70,7 +70,7 @@ async function datosNegocio() {
     { id: "rubro", etiqueta: "¿Qué hacés o vendés?", valor: c.rubro, ejemplo: "Tortas y postres por encargo" },
     { id: "whatsapp", etiqueta: "WhatsApp del negocio", valor: c.whatsapp, ejemplo: "099 123 456", ayuda: "Opcional. Sale en tu página, en la lista de precios y en los presupuestos. A la IA no se lo pasamos: Timai lo pone al final." },
     { id: "moneda", etiqueta: "Moneda", tipo: "elegir", valor: c.moneda || "$", opciones: MONEDAS_NEG, ayuda: "Tus cuentas quedan en esta PC. Si usás el chat en este modo, la IA recibe el nombre, qué hacés y los productos; los costos y los totales, solo si preguntás por tus números. La lista de clientes, nunca." },
-    { id: "avisar", etiqueta: "Avisarme lo que hay que entregar", tipo: "elegir", valor: c.avisar ?? "9", opciones: [["", "No avisar"], ...["7", "8", "9", "10", "11"].map((h) => [h, `A las ${h} de la mañana`])], ayuda: "Solo los días que tengas algo anotado con fecha. Timai tiene que estar abierto." }] });
+    { id: "avisar", etiqueta: "Avisarme lo que hay que entregar", tipo: "elegir", valor: c.avisar ?? "9", opciones: [["", "No avisar"], ...["7", "8", "9", "10", "11"].map((h) => [h, `A las ${h} de la mañana`])], ayuda: "Solo los días que tengas algo anotado con fecha. Lo que tiene hora te lo avisa también media hora antes. Timai tiene que estar abierto." }] });
   if (r && r.whatsapp && !telefonoWa(r.whatsapp)) { aviso("Ese WhatsApp no parece completo, así que no lo guardé. Si no es de Uruguay, ponelo con el código del país.", "alerta"); r.whatsapp = c.whatsapp || ""; }
   if (r) await intentar(async () => { tomarFoto(await post("/api/config", { negocio: { nombre: r.nombre.slice(0, 60), rubro: r.rubro.slice(0, 160), whatsapp: r.whatsapp.slice(0, 30), moneda: r.moneda, avisar: r.avisar } })); });
   return !!r;
@@ -266,17 +266,24 @@ function filaMov(m, d, recargar) {
   return el("li", {}, el("div", {}, el("b", { textContent: m.que ? `${m.cantidad ? cuantoNeg(m.cantidad) + " " : ""}${m.que}` : nombre }), el("small", { className: "tenue", textContent: sub })), m.fiado ? el("em", { className: "etiqueta", textContent: "Fiado" }) : null, el("strong", { className: sale ? "" : "bien", textContent: `${sale ? "−" : "+"}${plataNeg(m.monto, d.config.moneda)}` }), mas);
 }
 const listaMov = (l, d, recargar) => el("ul", { className: "lista neg-lista" }, l.map((m) => filaMov(m, d, recargar)));
-function filaNota(n, recargar, hoy) {
+// «Turno de María para corte»: a quién escribirle para que no se olvide.
+function recordarTurno(n, hoy, contactos) {
+  const nombre = n.texto.match(/^\S+ (?:de|con|para) (\p{Lu}[\p{L}'’]*(?: \p{Lu}[\p{L}'’]*)*)/u)?.[1] || "", dias = Math.round((Date.parse(n.para) - Date.parse(hoy)) / 864e5);
+  const c = contactos.find((x) => x.nombre.toLowerCase() === nombre.toLowerCase()) || contactos.find((x) => nombre && x.nombre.toLowerCase().startsWith(`${nombre.toLowerCase()} `));
+  const dia = dias === 0 ? "de hoy" : dias === 1 ? "de mañana" : `del ${new Date(`${n.para}T12:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" }).replace(",", "")}`, tu = /^(reuni|cita|visita)/i.test(n.texto) ? n.texto.split(" ")[0].toLowerCase() : "turno";
+  mensajePara(nombre ? `Recordarle a ${nombre}` : "Recordarle el turno", c?.telefono, { "": `¡Hola${nombre ? ` ${nombre.split(" ")[0]}` : ""}! Te recuerdo ${tu === "turno" ? "tu turno" : `la ${tu}`} ${dia}${n.hora ? ` a las ${n.hora}` : ""}. Si no podés, avisame y lo cambiamos.` });
+}
+function filaNota(n, recargar, hoy, contactos = []) {
   const [cuando, tarde] = n.para ? paraNeg(n.para, hoy) : [];
   const c = el("input", { type: "checkbox", checked: !!n.hecha, "aria-label": "Hecha", onchange: () => intentar(async () => { await post("/api/negocio/nota", { id: n.id, hecha: c.checked }); recargar(); }) });
-  const editar = async () => { const r = await dialogo({ titulo: "Anotación", aceptar: "Guardar", campos: [{ id: "texto", etiqueta: "Texto", tipo: "largo", filas: 5, valor: n.texto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: n.para || "" }] }); if (r) await intentar(async () => { await post("/api/negocio/nota", { id: n.id, texto: r.texto, para: r.para || "" }); recargar(); }); };
+  const editar = async () => { const r = await dialogo({ titulo: "Anotación", aceptar: "Guardar", campos: [{ id: "texto", etiqueta: "Texto", tipo: "largo", filas: 5, valor: n.texto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: n.para || "" }, { id: "hora", etiqueta: "¿A qué hora?", tipo: "hora", valor: n.hora || "", ayuda: "Opcional. Timai te avisa media hora antes." }] }); if (r) await intentar(async () => { await post("/api/negocio/nota", { id: n.id, texto: r.texto, para: r.para || "", hora: r.hora || "" }); recargar(); }); };
   const vender = () => intentar(async () => {
     const v = await post("/api/negocio/mirar-pedido", { id: n.id });
     const r = await dialogo({ titulo: "Anotar la venta", aceptar: "Anotar", cuerpo: el("p", { className: "tenue neg-renglones", textContent: v.texto }), campos: [{ id: "contacto", etiqueta: "Cliente", valor: v.contacto }, { id: "pago", etiqueta: "¿Cómo quedó?", tipo: "elegir", valor: "", opciones: [["", "Ya lo cobré"], ["fiado", "Me lo debe"]] }] });
     if (r) { aviso((await post("/api/negocio/vender-pedido", { id: n.id, contacto: r.contacto || "", fiado: r.pago ? 1 : 0 })).texto, "ok"); recargar(); }
   });
-  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [/^\s*(pedido|encargo)s?\b/i.test(n.texto) && !n.texto.includes("Venta anotada.") ? { ico: "tilde", texto: "Anotar la venta", hacer: vender } : null, /^\s*(pedido|encargo)s?\b/i.test(n.texto) ? { ico: "enviar", texto: "Contestarle al cliente", hacer: () => contestarPedido(n.id) } : null, { ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }].filter(Boolean)));
-  return el("li", { className: n.hecha ? "hecha" : "" }, el("label", {}, c, el("span", { textContent: n.texto })), cuando && !n.hecha ? el("em", { className: `etiqueta${tarde ? " mal" : ""}`, textContent: cuando }) : null, mas);
+  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [n.para >= hoy && !n.hecha && /^(turno|cita|visita|reuni[oó]n)\b/i.test(n.texto) ? { ico: "enviar", texto: "Recordarle el turno", hacer: () => recordarTurno(n, hoy, contactos) } : null, /^\s*(pedido|encargo)s?\b/i.test(n.texto) && !n.texto.includes("Venta anotada.") ? { ico: "tilde", texto: "Anotar la venta", hacer: vender } : null, /^\s*(pedido|encargo)s?\b/i.test(n.texto) ? { ico: "enviar", texto: "Contestarle al cliente", hacer: () => contestarPedido(n.id) } : null, { ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }].filter(Boolean)));
+  return el("li", { className: n.hecha ? "hecha" : "" }, el("label", {}, c, el("span", { textContent: n.texto })), cuando && !n.hecha ? el("em", { className: `etiqueta${tarde ? " mal" : ""}`, textContent: `${cuando}${n.hora ? `, ${n.hora}` : ""}` }) : null, mas);
 }
 function recordarle(c, d) {
   mensajePara(`Recordarle a ${c.nombre}`, c.telefono, { "": `Hola ${c.nombre.split(" ")[0]}, ¿cómo estás? Te recuerdo que quedó pendiente ${plataNeg(c.me_debe, d.config.moneda)}. Cuando puedas, avisame. ¡Gracias!` });
@@ -311,7 +318,7 @@ const HOJAS_NEG = {
       pagan.length ? el("a", { className: "neg-ojo", href: "#/negocio/personas" }, icono("persona", 17), el("span", { textContent: `Para cobrar: ${pagan.slice(0, 4).map((c) => `${c.nombre} ${plataNeg(c.me_debe, M)}`).join(", ")}${pagan.length > 4 ? "…" : ""}` })) : null,
       bajo.length ? el("a", { className: "neg-ojo", href: "#/negocio/productos" }, icono("capas", 17), el("span", { textContent: `Te falta reponer: ${bajo.slice(0, 4).map((p) => p.nombre).join(", ")}${bajo.length > 4 ? "…" : ""}` })) : null,
       el("div", { className: "dos-columnas" }, el("div", {}, barrasNeg(d), el("section", {}, el("h2", { textContent: "Lo último" }), d.movimientos.length ? listaMov(d.movimientos.slice(0, 6), d, recargar) : el("p", { className: "tenue", textContent: "Este mes todavía no anotaste nada." }))),
-        el("div", {}, caja, notas.length ? el("section", { className: "tarjeta" }, el("h2", { textContent: "Para hacer" }), el("ul", { className: "lista neg-notas" }, notas.map((n) => filaNota(n, recargar, d.hoy)))) : null)), crear];
+        el("div", {}, caja, notas.length ? el("section", { className: "tarjeta" }, el("h2", { textContent: "Para hacer" }), el("ul", { className: "lista neg-notas" }, notas.map((n) => filaNota(n, recargar, d.hoy, d.contactos)))) : null)), crear];
   },
   caja(d, recargar, estado) {
     const M = d.config.moneda, t = d.total_mes, mover = (n) => { const [a, m] = d.mes.split("-").map(Number), x = new Date(a, m - 1 + n, 15); estado.mes = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; recargar(); };
@@ -357,12 +364,12 @@ const HOJAS_NEG = {
     const campo = el("textarea", { rows: 2, placeholder: "Pedido de Ana: 2 tortas para el sábado", "aria-label": "Anotación nueva" });
     const guardar = () => campo.value.trim() ? intentar(async () => { const r = await post("/api/negocio/nota", { texto: campo.value, pedido: 1 }); if (r.texto) aviso(r.texto, "ok"); campo.value = ""; recargar(); }) : campo.focus();
     campo.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guardar(); } };
-    return [el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar, d.hoy))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar, o pegá un pedido que te llegó por WhatsApp. Si decís para qué día es, Timai lo ordena por fecha.")];
+    return [el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar, d.hoy, d.contactos))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar, o pegá un pedido que te llegó por WhatsApp. Si decís para qué día es, Timai lo ordena por fecha.")];
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
 const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
-const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
+const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Turnos, pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
 
 Vistas.negocio = {
   montar(raiz, [hoja]) {

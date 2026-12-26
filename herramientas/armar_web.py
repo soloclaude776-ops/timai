@@ -790,6 +790,7 @@ def desktop():
     ], "Miralo por dentro", " pantallas")
     cuerpo += galeria([
         ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
+        ("img/app-turnos.webp", "Anotaciones de una peluquería, con los turnos de mañana ordenados por hora", "Los turnos, ordenados por día y hora"),
         ("img/app-mes.webp", "La Caja con la meta del mes, cuánto falta, el mejor día, lo que más deja y los clientes que hace rato no compran", "Cómo venís: tu meta y lo que dicen tus números"),
         ("img/app-crear.webp", "La parte Crear del modo Empresa: posts, promos, eslogan, lista de precios, presupuesto y más", "Crear: ideas y textos para tu negocio"),
         ("img/app-mipagina.webp", "Tres estilos de página para un negocio inventado, con botones para elegir cantidades y pedir por WhatsApp", "Tu página: el cliente arma el pedido y te llega por WhatsApp"),
@@ -802,6 +803,7 @@ def desktop():
         ("Pedidos con aviso", "«Pedido de Ana: 2 tortas para el sábado» queda agendado. A las 9, o a la hora que elijas, Timai te dice qué entregar hoy y qué quedó atrasado. Tiene que estar abierto."),
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
+        ("Turnos", "Escribís «María tiene turno el martes a las 15» y Timai lo ordena por hora, te avisa media hora antes y te dice si ya tenías a alguien a esa hora. También te deja escrito el recordatorio para el cliente. Lo mandás vos."),
         ("Quién te paga y cuándo", "Escribís «Ana me debe 890 y me paga el viernes» y ese día Timai te avisa. Si no te pagó, te lo recuerda al otro día."),
         ("Cómo te pagaron", "Decile «vendí 2 tortas por transferencia» y después preguntale cuánto entró en efectivo, por transferencia, con tarjeta o por Mercado Pago."),
         ("Clientes que no volvieron", "Te muestra quién te compraba y hace más de un mes que no aparece, con un mensaje ya escrito para saludar. Lo mandás vos."),
