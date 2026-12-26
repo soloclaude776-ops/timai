@@ -810,6 +810,7 @@ def desktop():
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
         ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
         ("Qué publicar esta semana", "Tres ideas armadas con tus productos: qué mostrar, el texto y qué día. Cambian todas las semanas. Las que no te gustan las cambiás, y las que sí quedan anotadas con aviso. Las publicás vos."),
+        ("Anotá apurado", "Escribí «2 tortas 900», «nafta 300» o «Ana 500», sin más vueltas. Si no queda claro qué fue, Timai no inventa: te muestra los botones y elegís si lo vendiste, lo gastaste o te lo deben."),
         ("Recibos y cuentas claras", "Cuando te pagan, Timai te arma el recibo como imagen, con el nombre de tu negocio, para mandarlo por WhatsApp. Y si alguien te debe, le mandás su cuenta: qué llevó, qué pagó y cuánto le queda. Es un comprobante simple, no una factura."),
         ("Horas y préstamos", "Si cobrás por hora, escribí «trabajé 4 horas a 500» y después preguntá cuántas horas hiciste en el mes. Y si te prestan plata o prestás vos, queda anotado quién le debe a quién, sin mezclarse con tus ventas ni tus gastos."),
         ("Te entiende como hablás", "«Le vendí a Ana 2 tortas por 900, me pagó 500» deja anotado lo que falta. «Vendí 3 tortas el 20/12» va con esa fecha. Y si le erraste al monto, «me equivoqué, eran 600» lo corrige."),
