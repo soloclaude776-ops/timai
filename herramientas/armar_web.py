@@ -806,6 +806,7 @@ def desktop():
         ("Para crear", "Posts, guion de un video, eslogan, logo, afiche y presupuestos, con los datos de tu negocio. Lo que te cuesta cada cosa no se le pasa a la IA cuando pedís algo para mostrar."),
         ("Lista de precios", "Sale prolija con lo que ya cargaste: la imprimís, la guardás en PDF, la copiás para WhatsApp o la hacés imagen. Se arma en tu PC."),
         ("Tu página, con pedidos", "Elegís estilo y colores, ponés una foto y queda lista con tus productos. Tu cliente marca cuánto quiere y el pedido te llega escrito por WhatsApp, con el total. Se arma en tu PC, sin IA."),
+        ("Pegás el pedido y listo", "Copiás el mensaje del cliente, lo pegás en Timai y queda agendado con tus precios. Te avisa si el total no coincide o si no te alcanza. Cuando entregás, la venta se anota con dos toques."),
         ("Ideas y copias, solas", "Cada día, algo chico para probar en tu negocio. Y cada día que anotás, una copia en tus Documentos por si cambiás de PC."),
     ])}
     <p class="nota-empresa">Las cuentas, los clientes y las anotaciones quedan en tu PC. Lo que entra y lo que sale lo bajás para Excel cuando quieras. El modo Empresa es para ordenarte: no hace facturas ni reemplaza a un contador.</p>

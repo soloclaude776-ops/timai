@@ -204,17 +204,21 @@ function presupuesto(d) {
 
 // ------------------------------------------------------------------ pedazos de pantalla
 function cuadroAnotar(recargar) {
-  const campo = el("input", { placeholder: DECIR[Math.floor(Math.random() * DECIR.length)], "aria-label": "Anotar una venta, un gasto o lo que quieras", autocomplete: "off", maxLength: 2000 }), dicho = el("div", { className: "neg-dicho", "aria-live": "polite" });
+  const campo = el("input", { placeholder: DECIR[Math.floor(Math.random() * DECIR.length)], "aria-label": "Anotar una venta, un gasto o lo que quieras", autocomplete: "off", maxLength: 6000 }), dicho = el("div", { className: "neg-dicho", "aria-live": "polite" });
   const contestar = (texto, ...mas) => dicho.replaceChildren(el("p", { textContent: texto }), ...mas);
+  let pegado = "";   // un pedido de WhatsApp tiene renglones y esta casilla es de uno solo: se guarda como vino
+  campo.onpaste = (e) => { const t = e.clipboardData?.getData("text") || ""; if (/\n/.test(t) && t.includes("•")) { e.preventDefault(); pegado = t.slice(0, 6000); campo.value = plano(pegado); } };
+  const plano = (t) => t.replace(/\s*\n\s*/g, " ").trim();
   const mandar = () => {
-    const texto = campo.value.trim();
+    const texto = pegado && plano(pegado) === campo.value.trim() ? pegado : campo.value.trim();
     if (!texto) return campo.focus();
     return intentar(async () => {
       const r = await post("/api/negocio/escribir", { texto });
       if (r.chat) return alChat(r.chat);
       if (!r.falta) campo.value = "";
-      const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = texto; contestar("Listo, lo saqué."); recargar(); }); };
-      contestar(r.texto, r.id || r.ids || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
+      const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = plano(texto); contestar("Listo, lo saqué."); recargar(); }); };
+      const quien = async () => { const x = await dialogo({ titulo: "El pedido", aceptar: "Guardar", campos: [{ id: "contacto", etiqueta: "¿De quién es?", valor: r.pedido.contacto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: r.pedido.para }] }); if (x) await intentar(async () => { await post("/api/negocio/completar-pedido", { id: r.nota, contacto: x.contacto || "", para: x.para || "" }); r.pedido = { contacto: x.contacto || "", para: x.para || "" }; aviso("Guardado.", "ok"); recargar(); }); };
+      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.id || r.ids || r.nota ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
       recargar(); campo.focus();
     });
   };
@@ -246,7 +250,11 @@ function filaNota(n, recargar, hoy) {
   const [cuando, tarde] = n.para ? paraNeg(n.para, hoy) : [];
   const c = el("input", { type: "checkbox", checked: !!n.hecha, "aria-label": "Hecha", onchange: () => intentar(async () => { await post("/api/negocio/nota", { id: n.id, hecha: c.checked }); recargar(); }) });
   const editar = async () => { const r = await dialogo({ titulo: "Anotación", aceptar: "Guardar", campos: [{ id: "texto", etiqueta: "Texto", tipo: "largo", filas: 5, valor: n.texto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: n.para || "" }] }); if (r) await intentar(async () => { await post("/api/negocio/nota", { id: n.id, texto: r.texto, para: r.para || "" }); recargar(); }); };
-  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [{ ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }]));
+  const vender = async () => {
+    const r = await dialogo({ titulo: "Anotar la venta", aceptar: "Anotar", texto: (/^Total: .*$/m.exec(n.texto) || [""])[0], campos: [{ id: "contacto", etiqueta: "Cliente", valor: (/^Pedido de (.+)$/m.exec(n.texto) || ["", ""])[1] }, { id: "pago", etiqueta: "¿Cómo quedó?", tipo: "elegir", valor: "", opciones: [["", "Ya lo cobré"], ["fiado", "Me lo debe"]] }] });
+    if (r) await intentar(async () => { aviso((await post("/api/negocio/vender-pedido", { id: n.id, contacto: r.contacto || "", fiado: r.pago ? 1 : 0 })).texto, "ok"); recargar(); });
+  };
+  const mas = botonIcono("puntos", "Opciones", () => menu(mas, [/^• ?\d+ ?[×x] /m.test(n.texto) && !n.texto.includes("Venta anotada.") ? { ico: "tilde", texto: "Anotar la venta", hacer: vender } : null, { ico: "lapiz", texto: "Cambiar", hacer: editar }, { ico: "chispa", texto: "Pensarlo con Timai", hacer: () => alChat(`Ayudame con esto de mi negocio: ${n.texto}`) }, { ico: "tacho", texto: "Borrar", peligro: true, hacer: () => borrarNeg("¿Borro la anotación?", n.texto.slice(0, 200), "borrar-nota", n.id, recargar) }].filter(Boolean)));
   return el("li", { className: n.hecha ? "hecha" : "" }, el("label", {}, c, el("span", { textContent: n.texto })), cuando && !n.hecha ? el("em", { className: `etiqueta${tarde ? " mal" : ""}`, textContent: cuando }) : null, mas);
 }
 function recordarle(c, d) {
@@ -314,9 +322,9 @@ const HOJAS_NEG = {
   },
   notas(d, recargar) {
     const campo = el("textarea", { rows: 2, placeholder: "Pedido de Ana: 2 tortas para el sábado", "aria-label": "Anotación nueva" });
-    const guardar = () => campo.value.trim() ? intentar(async () => { await post("/api/negocio/nota", { texto: campo.value }); campo.value = ""; recargar(); }) : campo.focus();
+    const guardar = () => campo.value.trim() ? intentar(async () => { if (/quiero pedir[\s\S]*•/i.test(campo.value)) aviso((await post("/api/negocio/escribir", { texto: campo.value })).texto, "ok"); else await post("/api/negocio/nota", { texto: campo.value }); campo.value = ""; recargar(); }) : campo.focus();
     campo.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guardar(); } };
-    return [el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar, d.hoy))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar. Si decís para qué día es, Timai lo ordena por fecha.")];
+    return [el("div", { className: "neg-nueva" }, campo, boton("Guardar", guardar, { clase: "btn primario" })), d.notas.length ? el("ul", { className: "lista neg-notas" }, d.notas.map((n) => filaNota(n, recargar, d.hoy))) : vacio("lapiz", "Sin anotaciones", "Escribí lo que no te querés olvidar, o pegá un pedido que te llegó por WhatsApp. Si decís para qué día es, Timai lo ordena por fecha.")];
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
