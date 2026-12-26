@@ -1098,7 +1098,7 @@ class Negocio:
             datos = {t: self.a._leer(f"SELECT {', '.join(cols)} FROM {t} ORDER BY id") for t, cols in TABLAS.items()}
         cfg = self.config.get("negocio")
         tmp = destino.with_suffix(".tmp")   # si se corta la luz en el medio, la copia anterior sigue entera
-        tmp.write_text(json.dumps({"timai": "negocio", "version": 1, "negocio": {k: cfg.get(k, "") for k in ("nombre", "rubro", "moneda", "whatsapp")}, "datos": datos}, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps({"timai": "negocio", "version": 1, "negocio": {k: cfg.get(k, "") for k in ("nombre", "rubro", "moneda", "whatsapp", "meta")}, "datos": datos}, ensure_ascii=False), encoding="utf-8")
         tmp.replace(destino)
 
     def pendiente(self):
@@ -1128,10 +1128,14 @@ class Negocio:
             for m in d["datos"]["neg_notas"]:
                 if m.get("para"):
                     date.fromisoformat(m["para"])
+                if m.get("hora") and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(m["hora"])):
+                    raise mala
             for m in d["datos"]["neg_contactos"]:
                 if m.get("cobrar"):
                     date.fromisoformat(m["cobrar"])
             nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda", "whatsapp") if k != "whatsapp" or d["negocio"].get(k)}   # las copias viejas no lo traen
+            if (meta := d["negocio"].get("meta")) and isinstance(meta, int) and not isinstance(meta, bool) and 0 < meta <= TOPE:
+                nuevo["meta"] = meta
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
             raise mala
         with self.a._lock:
@@ -1152,11 +1156,12 @@ class Negocio:
 
     # ---- personas
     def contactos(self):
-        return self.a._leer("""SELECT c.*,
-            COALESCE((SELECT SUM(CASE WHEN tipo='venta' AND fiado=1 THEN monto WHEN tipo='cobro' OR (tipo='devolucion' AND fiado=1) THEN -monto ELSE 0 END) FROM neg_movimientos WHERE contacto_id=c.id),0) AS me_debe,
-            COALESCE((SELECT SUM(CASE WHEN tipo='gasto' AND fiado=1 THEN monto WHEN tipo='pago' THEN -monto ELSE 0 END) FROM neg_movimientos WHERE contacto_id=c.id),0) AS le_debo,
-            (SELECT MAX(fecha) FROM neg_movimientos WHERE contacto_id=c.id) AS ultima
-            FROM neg_contactos c ORDER BY limpio(c.nombre)""")
+        return self.a._leer("""SELECT c.*, COALESCE(m.me_debe,0) AS me_debe, COALESCE(m.le_debo,0) AS le_debo, m.ultima
+            FROM neg_contactos c LEFT JOIN (SELECT contacto_id,
+                SUM(CASE WHEN tipo='venta' AND fiado=1 THEN monto WHEN tipo='cobro' OR (tipo='devolucion' AND fiado=1) THEN -monto ELSE 0 END) AS me_debe,
+                SUM(CASE WHEN tipo='gasto' AND fiado=1 THEN monto WHEN tipo='pago' THEN -monto ELSE 0 END) AS le_debo,
+                MAX(fecha) AS ultima FROM neg_movimientos WHERE contacto_id IS NOT NULL GROUP BY contacto_id) m ON m.contacto_id=c.id
+            ORDER BY limpio(c.nombre)""")
 
     def contacto(self, nombre):
         """El que se llama así. «María» encuentra a «María Pérez» solo si no hay otra María."""
