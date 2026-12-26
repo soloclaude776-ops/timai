@@ -190,7 +190,7 @@ def _renglones(texto):
     for i, x in enumerate(partes):
         if i == len(partes) - 1:   # el último puede venir con más cosas abajo (o pegadas, si se perdieron los renglones)
             t = list(_TOTAL.finditer(x))
-            corte = t[-1].start() if t else x.find("\n") if "\n" in x.strip() else len(x)
+            corte = t[0].start() if t else x.find("\n") if "\n" in x.strip() else len(x)
             if not t and "\n" in x.strip():
                 x = x.strip()
                 corte = x.find("\n")
@@ -222,9 +222,60 @@ def leer_pedido(texto):
     return {"que": "pedido_wa", "lista": lista, "total": total, "contacto": _limpiar(quien)[:60], "dicho": dicho[:400]}
 
 
+# ---- el pedido escrito a mano: «hola! me guardás 2 tortas y una docena de empanadas para el sábado?»
+_QUIERE = re.compile(r"(?<!\bno )(?<!\w)(?:quiero|quisiera|queria|querria|necesito|te encargo|encargo|encargarte|encargarle|pedirte|(?:me |nos )?(?:guardas|guardarias|reservas|anotas|apartas|preparas|separas|haces|harias|mandas|traes)|haceme|guardame|reservame|anotame|mandame|preparame|separame)"
+                     r"(?: (?:pedir(?:te|les?)?|encargar(?:te|les?)?|reservar(?:te)?|comprar(?:te)?|que me (?:guardes|hagas|reserves|prepares|mandes)))?:?\s+(?=(?:\d|(?:media|un|una|unos|unas|" + "|".join(CANT) + r")\b))")
+_NO_ES_PEDIDO = re.compile(r"\b(?:posts?|afiches?|carteles?|imagen(?:es)?|dibujos?|logos?|videos?|paginas?|textos?|ideas|historias?|guion|slogans?|eslogan|folletos?|presupuestos?|vend\w+|gast[eo]|cobre|me deben?)\b")
+_CADA_COSA = re.compile(r"(?:[;,\n]|\s+(?:y|e|mas|tambien)\s)\s*(?:y\s|e\s|tambien\s)?|\.\s+|[?!]+|\s\+\s")
+
+
+def cosas_pedidas(texto, neg, suelto=False):
+    """([(cantidad, qué, None)], [lo que tiene cantidad y no está en Productos]). Con `suelto`, «torta» solo es una torta."""
+    lista, dudas, p, ini = [], [], llano(texto), 0
+    for parte in [*(p[ini:(ini := m.end())][:-(m.end() - m.start())] for m in _CADA_COSA.finditer(p)), None]:
+        parte = re.sub(r"\s+", " ", p[ini:] if parte is None else parte).strip(" .:-")
+        c = re.match(r"(?:(?P<n>\d{1,3})(?![\d.,/:%])|(?P<c>" + "|".join(CANT) + r")\b)\s+(?P<q>.+)", parte)
+        media = re.match(r"(?:una )?(media docena de .+)", parte)
+        n, q = (1, media[1]) if media else (int(c["n"] or CANT[c["c"]]), c["q"]) if c else (1, parte) if suelto else (0, "")
+        if not n or not q or re.match(r"(?:de |a |y |hs\b|horas?|dias?|personas|minutos|semanas?|vez|veces|cuadras?)", q):
+            continue
+        palabras = q.split()[:9]
+        for k in range(len(palabras), 0, -1):   # del nombre más largo al más corto: «torta de chocolate para el sábado»
+            nombre = " ".join(palabras[:k]).strip(" ,.;")
+            if palabras[k - 1] in ("de", "con", "sin", "para", "el", "la"):
+                continue
+            prod, por = neg.del_pedido(nombre)
+            if prod:
+                lista.append((n, prod["nombre"] if por == 1 else re.match(r"(?:media )?docenas? de ", nombre)[0] + prod["nombre"], None))
+                break
+        else:
+            if c or media:
+                dudas.append(f"{n} {re.split(r' (?:para|por|que|si|gracias|a|con) ', q)[0][:40]}")
+    return lista, dudas
+
+
+def pedido_a_mano(texto, neg):
+    t = re.sub(r"[\u200b-\u200f\u202a-\u202e\ufeff]", "", str(texto or "")).replace("\xa0", " ").replace("\r", "").strip()
+    if not t or len(t) > 1500:
+        return None
+    prefijo = re.compile(r"(?m)^\[[^\]\n]{4,40}\] ?(?P<q>[^:\n]{1,60}): ?")
+    quien = prefijo.search(t)
+    quien = quien["q"].strip() if quien and len(re.sub(r"\D", "", quien["q"])) < 6 else ""
+    t = _a_cifras(prefijo.sub("", t))
+    m = _QUIERE.search(llano(t))
+    if not m or _NO_ES_PEDIDO.search(llano(t)):
+        return None
+    lista, dudas = cosas_pedidas(t[m.end():], neg)
+    if not lista:
+        return None
+    if f := _FIRMA.search(t):
+        quien = f["q"]
+    return {"que": "pedido_wa", "lista": lista, "total": None, "contacto": _limpiar(quien)[:60], "dicho": re.sub(r"\s+", " ", t)[:600], "dudas": dudas}
+
+
 def entender(texto, negocio, hoy=None):
     """Devuelve lo que hay que hacer, o None si no es una cuenta clara. `falta` avisa que hay que preguntar algo."""
-    if r := leer_pedido(texto):
+    if r := leer_pedido(texto) or pedido_a_mano(texto, negocio):
         return r
     o = re.sub(r"\s+", " ", texto or "").strip()
     pregunta = "?" in o or "¿" in o
@@ -1220,7 +1271,7 @@ class Negocio:
             return {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r), "ids": [x["id"] for x in r]}
         return self._movimiento(pedido)
 
-    def _del_pedido(self, nombre):
+    def del_pedido(self, nombre):
         """El producto con ese nombre justo; si no, el que se le parezca."""
         igual = next((p for p in self.productos() if llano(p["nombre"]) == llano(nombre)), None)
         return (igual, 1) if igual else self.producto(nombre)
@@ -1229,7 +1280,7 @@ class Negocio:
         """Lo guarda en Anotaciones con los precios de la lista propia: el mensaje lo pudo cambiar el cliente."""
         S, filas, suma, raros, poco = self.plata, [], 0, [], []
         for n, nombre, _ in x["lista"]:
-            p, por = self._del_pedido(nombre)
+            p, por = self.del_pedido(nombre)
             monto = p["precio"] * n * por if p else 0
             suma += monto
             filas.append(f"• {n} × {nombre}" + (f": {S(monto)}" if monto else ""))
@@ -1245,9 +1296,16 @@ class Negocio:
             t += f"\nOjo: no tengo precio para {', '.join(raros[:5])}."
         elif x["total"] is not None and x["total"] != suma:
             t += f"\nOjo: el mensaje dice {S(x['total'])} y con tus precios da {S(suma)}."
+        if x.get("dudas"):
+            t += f"\nEsto no está en Productos, así que no lo sumé: {', '.join(x['dudas'][:5])}."
         if poco:
             t += f"\nOjo, no te alcanza: {', '.join(poco[:5])}."
         return {"texto": t, "nota": nid, "pedido": {"contacto": quien, "para": para}}
+
+    def anotar_pedido(self, texto):
+        """Lo que se escribe en Anotaciones: si es el pedido de un cliente, con renglones y precios; si no, tal cual."""
+        r = leer_pedido(texto) or pedido_a_mano(texto, self)
+        return self._pedido_wa(r) if r else {"id": self.guardar_nota(texto)}
 
     def completar_pedido(self, id, contacto="", para=""):
         n, contacto = self.a._uno("SELECT * FROM neg_notas WHERE id=?", int(id)), _limpiar(str(contacto or ""))[:60]
@@ -1255,15 +1313,41 @@ class Negocio:
             raise ErrorNegocio("Ese pedido ya no está.")
         self.guardar_nota(re.sub(r"^[^\n]*", lambda _: f"Pedido de {contacto}" if contacto else "Pedido", n["texto"], count=1), int(id), para=para or "")
 
+    def _ordenar(self, texto):
+        """«Pedido de Ana: 2 tortas para el sábado» → el mismo pedido con renglones y precios. (texto, lo que no entendió)"""
+        if _renglones(texto):
+            return texto, []
+        m = re.match(r"(?i)\s*(?:pedido|encargo)s?\b(?:\s+(?:de|para)\s+(?P<q>[^:,\n\d]{2,40}?))?\s*(?::|,|\n|(?=\d))", texto)
+        lista, dudas = cosas_pedidas(_a_cifras(texto[m.end():]), self, True) if m else ([], [])
+        if not lista:
+            raise ErrorNegocio("No encontré qué productos son. Anotala desde Mi negocio, por ejemplo: «le vendí a Ana 2 tortas por 900».")
+        filas, suma = [], 0
+        for n, nombre, _ in lista:
+            p, por = self.del_pedido(nombre)
+            suma += (monto := p["precio"] * n * por)
+            filas.append(f"• {n} × {nombre}" + (f": {self.plata(monto)}" if monto else ""))
+        return "\n".join([f"Pedido de {_nombre(m['q'])}" if m["q"] else "Pedido", *filas, *([f"Total: {self.plata(suma)}"] if suma else []), "Dice: " + re.sub(r"\s+", " ", texto).replace("•", "-")[:600]]), dudas
+
+    def mirar_pedido(self, id):
+        """Lo que se va a anotar si se confirma la venta."""
+        n = self.a._uno("SELECT * FROM neg_notas WHERE id=?", int(id))
+        if not n:
+            raise ErrorNegocio("Ese pedido ya no está.")
+        texto, dudas = self._ordenar(n["texto"])
+        quien = re.match(r"Pedido de ([^\n]+)", texto)
+        filas = [x for x in texto.split("\n") if x.startswith(("•", "Total: "))]
+        return {"texto": "\n".join(filas + ([f"No está en Productos y no se suma: {', '.join(dudas)}."] if dudas else [])), "contacto": quien[1] if quien else ""}
+
     def vender_pedido(self, id, contacto="", fiado=0):
         """Pasa a la caja lo que se entregó: una venta por renglón, con el precio que quedó en el pedido."""
         with self.a._lock:   # dos toques seguidos no pueden anotarlo dos veces
             n = self.a._uno("SELECT * FROM neg_notas WHERE id=?", int(id))
-            r = _renglones(n["texto"]) if n else None
-            if not r:
-                raise ErrorNegocio("No entiendo los renglones de ese pedido. Tienen que quedar así: «• 2 × Torta: $900».")
+            if not n:
+                raise ErrorNegocio("Ese pedido ya no está.")
             if VENDIDO in n["texto"]:
                 raise ErrorNegocio("La venta de ese pedido ya está anotada.")
+            n["texto"] = self._ordenar(n["texto"])[0]
+            r = _renglones(n["texto"])
             sin = next((q for _, q, v in r[0] if not v), None)
             if sin:
                 raise ErrorNegocio(f"Falta el precio de «{sin}». Tocá Cambiar y ponelo así: «• 1 × {sin}: $900».")
@@ -1272,7 +1356,7 @@ class Negocio:
                 raise ErrorNegocio("¿A nombre de quién lo dejo fiado?")
             ids = []
             for cuantos, que, v in r[0]:
-                p, por = self._del_pedido(que)
+                p, por = self.del_pedido(que)
                 ids.append(self.anotar("venta", v, que, cuantos, contacto, fiado, "", p["id"] if p else None, cuantos * por if p else 0))
             self.a._hacer("UPDATE neg_notas SET texto=?, hecha=1 WHERE id=?", f"{n['texto'][:1980]}\n{VENDIDO}", n["id"])
         self._cambio()
