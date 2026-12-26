@@ -179,6 +179,7 @@ def _nombre(t):
 # ---- el pedido que arma el cliente en la página del negocio (web/pagina.js) y llega por WhatsApp
 VENDIDO = "Venta anotada."
 SIN_LISTA = "No está en Productos: "
+_DIAS_LARGOS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 _RENGLON = re.compile(r"(?P<n>\d{1,3}) ?[×x] ?(?P<que>\S.*?)(?:: ?(?:\$|US\$|€|R\$|₲|S/|Bs) ?(?P<v>\d[\d.]*(?:,\d\d)?))?", re.S)
 _TOTAL = re.compile(r"Total(?: sin contar lo que no tiene precio)?: ?(?:\$|US\$|€|R\$|₲|S/|Bs) ?(?P<v>\d{1,3}(?:\.\d{3})+(?:,\d\d)?|\d+(?:,\d\d)?)")
 _FIRMA = re.compile(r"\b(?:[Ss]oy|[Hh]abla|[Dd]e parte de|[Aa] nombre de) (?P<q>[A-ZÁÉÍÓÚÑ][\wáéíóúñü]+(?: [A-ZÁÉÍÓÚÑ][\wáéíóúñü]+)?)")
@@ -437,6 +438,12 @@ def _no_esta(quien):
 
 
 def _consulta(p, o, neg):
+    if re.fullmatch(r"(?:(?:decime |a ver )?(?:como|que tal) (?:vengo|venimos|voy|vamos|va el negocio|viene el negocio|viene el mes|va el mes)(?: (?:este|el) mes)?|(?:haceme |dame )?(?:el |un )?resumen(?: del mes| de este mes)?)", p):
+        return {"que": "vengo"}
+    if m := re.fullmatch(rf"(?:quiero (?:que )?)?(?:mi |la )?meta(?: (?:de ventas|del mes|mensual|por mes))*(?: (?:es|son|sea|de|vender)|:)* {_N.format('v')}(?: (?:pesos|por mes|al mes|este mes|cada mes))*", p):
+        return {"que": "meta", "monto": _valor(m)}
+    if re.fullmatch(r"(?:saca|borra|quita)(?:me)? (?:la |mi )?meta(?: del mes)?", p):
+        return {"que": "meta", "monto": ""}
     if re.fullmatch(rf"(?:decime )?cuanto (?:(?:llevo |he )?vendi(?:do|mos)?|gaste|gastamos|gane|ganamos|facture|facturamos|entro|me queda)(?: {_PERIODO})?", p):
         m = re.search(_PERIODO + "$", p)
         return {"que": "resumen", "periodo": _periodo_dicho(m["per"] if m else "")}
@@ -1092,13 +1099,73 @@ class Negocio:
             return h.replace(month=1, day=1), h, "Este año"
         return primero, h, "Este mes"
 
+    @property
+    def meta(self):
+        m = self.config.get("negocio").get("meta")
+        return m if isinstance(m, int) and not isinstance(m, bool) and 0 < m <= TOPE else 0
+
+    def poner_meta(self, monto):
+        """La meta de ventas de cada mes, escrita como un precio. Vacía o cero, se saca."""
+        v = a_centesimos(monto) if str(monto or "").strip() else 0
+        if not 0 <= v <= TOPE:
+            raise ErrorNegocio("Esa meta no parece un monto.")
+        self.config.actualizar({"negocio": {"meta": v}})
+        self._cambio()
+        return {"texto": f"Listo: tu meta es vender {self.plata(v)} por mes." if v else "Saqué la meta.", "meta": v}
+
+    def analisis(self, mes="", hoy=None):
+        """Lo que dicen los números del mes, en frases y sin IA. Solo se dice lo que tiene datos atrás."""
+        hoy, S = hoy or date.today(), self.plata
+        d = date(int(mes[:4]), int(mes[5:]), 1) if mes else hoy.replace(day=1)
+        fin = (d + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+        corre = d <= hoy <= fin
+        h, nombre = hoy if corre else fin, _MESES[d.month - 1]
+        ventas, r = self.totales(d.isoformat(), h.isoformat())["ventas"], []
+        antes = d - timedelta(days=1)
+        tope = antes if not corre or h == fin else antes.replace(day=min(h.day, antes.day))
+        previo = self.totales(antes.replace(day=1).isoformat(), tope.isoformat())["ventas"]
+        if previo > 0 and ventas > 0:
+            dif, cual = round((ventas - previo) * 100 / previo), _MESES[antes.month - 1]
+            igual = f"en {cual}" + (" a esta altura" if tope != antes else "")
+            r.append(["grafico", f"Vendiste casi lo mismo que {igual}." if abs(dif) < 3 else f"Vendiste más del doble que {igual}." if dif > 100 else f"Vendiste {abs(dif)}% {'más' if dif > 0 else 'menos'} que {igual}."])
+        if corre and 7 <= h.day <= fin.day - 2 and ventas > 0:
+            r.append(["reloj", f"Si seguís a este ritmo, cerrás {nombre} cerca de {S(round(ventas / h.day * fin.day / 10000) * 10000)}."])
+        # El mejor día de la semana: en promedio y con ocho semanas, para que un solo pedido grande no engañe
+        dias = {date.fromisoformat(f["fecha"]): f["v"] for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? AND fecha<=? GROUP BY fecha", (h - timedelta(days=55)).isoformat(), h.isoformat())}
+        if len(dias) >= 8 and (h - min(dias)).days >= 20:
+            todos = [min(dias) + timedelta(days=n) for n in range((h - min(dias)).days + 1)]
+            prom = sorted(((sum(max(dias.get(x, 0), 0) for x in todos if x.weekday() == k) / len([1 for x in todos if x.weekday() == k]), len([1 for x in dias if x.weekday() == k]), k) for k in range(7)), reverse=True)
+            if prom[0][1] >= 3 and prom[0][0] > prom[1][0] * 1.1:
+                r.append(["estrella", f"Tu mejor día es el {_DIAS_LARGOS[prom[0][2]]}: vendés {S(round(prom[0][0] / 100) * 100)} en promedio."])
+        ps = self.a._leer(f"""SELECT p.nombre, p.costo, SUM({NETO}) AS v, SUM(m.unidades) AS n FROM neg_movimientos m JOIN neg_productos p ON p.id=m.producto_id
+            WHERE m.tipo IN ('venta','devolucion') AND m.fecha>=? AND m.fecha<=? GROUP BY p.id HAVING v>0 ORDER BY v DESC""", d.isoformat(), h.isoformat())
+        if len(ps) > 1:
+            deja = sorted((x for x in ps if x["costo"]), key=lambda x: x["v"] - x["costo"] * (x["n"] or 0), reverse=True)
+            g = deja[0]["v"] - deja[0]["costo"] * (deja[0]["n"] or 0) if deja else 0
+            if g > 0 and len(deja) == len(ps):
+                r.append(["capas", f"Lo que más te dejó: {deja[0]['nombre']}, {S(g)} después del costo." if deja[0]["nombre"] == ps[0]["nombre"] else f"Lo que más vendiste fue {ps[0]['nombre']}, pero lo que más te dejó fue {deja[0]['nombre']}: {S(g)}."])
+            else:
+                r.append(["capas", f"Lo que más vendiste: {ps[0]['nombre']}, {S(ps[0]['v'])}." + ("" if deja and len(deja) == len(ps) else " Cargá lo que te cuesta cada producto y te digo cuál te deja más.")])
+        gasto = self.a._leer("SELECT que, SUM(monto) AS v, COUNT(*) AS n FROM neg_movimientos WHERE tipo='gasto' AND que<>'' AND fecha>=? AND fecha<=? GROUP BY limpio(que) ORDER BY v DESC LIMIT 2", d.isoformat(), h.isoformat())
+        if len(gasto) > 1:
+            r.append(["menos", f"En lo que más gastaste: {gasto[0]['que']}, {S(gasto[0]['v'])}."])
+        meta = None
+        if self.meta and (corre or ventas):
+            falta, quedan = self.meta - ventas, (fin - h).days + 1
+            meta = {"meta": self.meta, "va": ventas, "texto": ("¡Llegaste a la meta!" + (f" La pasaste por {S(-falta)}." if falta < 0 else "") if falta <= 0 else
+                    f"Te faltan {S(falta)}" + (f": son {S(-(-falta // quedan // 100) * 100)} por día hasta fin de mes." if quedan > 1 else " y es el último día del mes.") if corre else f"Faltaron {S(falta)} para la meta.")}
+        # Compró por lo menos dos días distintos y hace de uno a seis meses que no vuelve
+        quietos = [] if not corre else self.a._leer("""SELECT c.nombre, c.telefono, MAX(m.fecha) AS ultima FROM neg_movimientos m JOIN neg_contactos c ON c.id=m.contacto_id WHERE m.tipo='venta'
+            GROUP BY c.id HAVING COUNT(DISTINCT m.fecha)>=2 AND ultima<=? AND ultima>=? ORDER BY ultima DESC LIMIT 4""", (hoy - timedelta(days=30)).isoformat(), (hoy - timedelta(days=183)).isoformat())
+        return {"dice": r, "meta": meta, "quietos": [{**q, "dias": (hoy - date.fromisoformat(q["ultima"])).days} for q in quietos]}
+
     def foto(self, mes=""):
         """Todo lo que muestra la ventana, de una vez."""
         hoy = date.today()
         mes = mes if re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", mes or "") else hoy.isoformat()[:7]
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
-        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "hoy": hoy.isoformat(), "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
+        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
                 "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "notas": self.notas(),
                 "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
@@ -1156,6 +1223,11 @@ class Negocio:
         que, S = pedido["que"], self.plata
         if que == "falta":
             return {"texto": pedido["texto"], "falta": True}
+        if que == "meta":
+            return self.poner_meta(pedido["monto"])
+        if que == "vengo":
+            t, x = self.hacer({"que": "resumen", "periodo": "mes"})["texto"], self.analisis()
+            return {"texto": " ".join([t, *([x["meta"]["texto"]] if x["meta"] else []), *(f for _, f in x["dice"][:4])])}
         if que == "resumen":
             d, h, titulo = self.periodo(pedido["periodo"])
             t = self.totales(d.isoformat(), h.isoformat())
@@ -1347,7 +1419,7 @@ class Negocio:
         lista = _renglones(texto)[0]
         hola, suma, sin = f"¡Hola{' ' + quien.split()[0] if quien else ''}! ", sum(v or 0 for _, _, v in lista), any(not v for _, _, v in lista)
         dia = date.fromisoformat(para) if para and para >= date.today().isoformat() else None
-        cuando = f"Para el {('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo')[dia.weekday()]} {dia.day}/{dia.month}." if dia else ""
+        cuando = f"Para el {_DIAS_LARGOS[dia.weekday()]} {dia.day}/{dia.month}." if dia else ""
         tomado = [hola + "Te confirmo el pedido:", *(f"• {n} × {q}: " + (self.plata(v) if v else "te paso el precio") for n, q, v in lista)]
         tomado += [f"Total{' sin contar eso' if sin else ''}: {self.plata(suma)}"] if suma else []
         tomado += [x for x in (cuando, f"Esto no lo tengo: {falta}." if falta else "", "¡Gracias!") if x]

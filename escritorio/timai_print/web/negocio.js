@@ -3,7 +3,7 @@
 
 const MENU_EMPRESA = [["negocio", "Mi negocio", "inicio"], ["negocio/caja", "Caja", "grafico"], ["negocio/personas", "Clientes", "persona"], ["negocio/productos", "Productos", "capas"], ["negocio/notas", "Anotaciones", "lapiz"], ["negocio/crear", "Crear", "chispa"], ["chat", "Chat", "chat"]];
 // Ejemplos del cuadro de arriba: cada vez uno, para que se vea todo lo que entiende.
-const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "Ana me devolvió 1 torta"];
+const DECIR = ["Vendí 3 tortas a 450", "Gasté 900 en harina", "Ana me debe 890", "Pedido de Ana: 2 tortas para el sábado", "Vendí 2 tortas con 10% de descuento", "¿Cuánto vendí en noviembre?", "¿Qué es lo que más vendo?", "Subí todos los precios 10%", "¿Cuánto gasté en harina?", "Ya entregué el pedido de Ana", "Saqué 1000 para mí", "¿Cómo vengo este mes?", "Mi meta es vender 50000", "Ana me devolvió 1 torta"];
 const MONEDAS_NEG = [["$", "Pesos ($)"], ["US$", "Dólares (US$)"], ["€", "Euros (€)"], ["R$", "Reales (R$)"], ["₲", "Guaraníes (₲)"], ["S/", "Soles (S/)"], ["Bs", "Bolivianos (Bs)"]];
 // Lo que se puede pedir para el negocio. Queda escrito en el chat para cambiarlo antes de mandar; Timai ya sabe el nombre, qué hacés y los productos.
 const PEDIDO_PAGINA = "Haceme la página de mi negocio, con lo que vendo, los precios y un botón para escribirme.";
@@ -229,6 +229,24 @@ function cuadroAnotar(recargar) {
   return el("section", { className: "neg-anotar" }, el("form", { onsubmit: (e) => { e.preventDefault(); mandar(); } }, campo, mic, el("button", { className: "btn primario", textContent: "Anotar" })), dicho);
 }
 const cifra = (titulo, valor, sub, clase = "", ruta) => el(ruta ? "a" : "div", { className: "neg-cifra", ...(ruta ? { href: ruta } : {}) }, el("span", { textContent: titulo }), el("strong", { textContent: valor, className: clase }), sub ? el("small", { textContent: sub }) : null);
+// Cómo viene el mes: la meta, lo que dicen los números y a quién escribirle. Las frases las arma negocio.py, sin IA.
+async function ponerMeta(d, recargar) {
+  const r = await dialogo({ titulo: "Tu meta del mes", texto: "Cuánto querés vender por mes. Timai te dice cuánto te falta y cuánto es por día.", aceptar: "Guardar", campos: [{ id: "monto", etiqueta: "¿Cuánta plata?", tipo: "numero", valor: montoCampo(d.config.meta), ejemplo: "50.000", ayuda: "Dejalo vacío para sacarla." }] });
+  if (r) await intentar(async () => { aviso((await post("/api/negocio/meta", { monto: r.monto })).texto, "ok"); recargar(); });
+}
+function barraMeta(d, recargar) {
+  const m = d.analisis.meta; if (!m) return null;
+  const n = Math.min(100, Math.max(0, Math.round((m.va / m.meta) * 100)));
+  return el("div", { className: "neg-meta" }, el("div", {}, el("b", { textContent: `Meta: ${plataNeg(m.meta, d.config.moneda)}` }), el("span", { className: "tenue", textContent: `${n}%` }), botonIcono("lapiz", "Cambiar la meta", () => ponerMeta(d, recargar))), el("div", { className: "neg-meta-barra", role: "progressbar", "aria-label": "Meta del mes", "aria-valuenow": n, "aria-valuemin": 0, "aria-valuemax": 100 }, el("i", { style: { width: `${n}%` } })), el("p", { className: "tenue", textContent: m.texto }));
+}
+function comoVenis(d, recargar) {
+  const a = d.analisis, actual = d.mes === d.hoy.slice(0, 7), sinMeta = actual && !a.meta && d.total_mes.ventas > 0;
+  if (!a.dice.length && !a.meta && !a.quietos.length && !sinMeta) return null;
+  return el("section", { className: "tarjeta neg-vengo" }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: actual ? "Cómo venís" : "Cómo te fue" }), sinMeta ? boton("Poner una meta", () => ponerMeta(d, recargar), { ico: "bandera", clase: "btn chico" }) : null), barraMeta(d, recargar),
+    a.dice.length ? el("ul", {}, a.dice.map(([i, t]) => el("li", {}, icono(i, 18), el("span", { textContent: t })))) : null,
+    a.quietos.length ? el("div", {}, el("h3", { textContent: "Hace rato que no te compran" }), el("ul", {}, a.quietos.map((q) => el("li", {}, icono("persona", 18), el("span", { textContent: `${q.nombre}, hace ${q.dias < 60 ? `${q.dias} días` : `${Math.round(q.dias / 30)} meses`}` }), boton("Escribirle", () => volverA(q), { clase: "btn chico" }))))) : null);
+}
+const volverA = (q) => { const n = q.nombre.split(" ")[0]; mensajePara(`Escribirle a ${q.nombre}`, q.telefono, { "Saludar": `¡Hola ${n}! Hace un tiempo que no te veo por acá. ¿Cómo andás?`, "Contar algo nuevo": `¡Hola ${n}! ¿Cómo andás? Te escribo porque tengo cosas nuevas y me acordé de vos. ¿Te cuento?` }); };
 // Ventas de los últimos 14 días. Una sola serie: el título dice qué es y al pasar por un día se lee el valor.
 function barrasNeg(d) {
   const M = d.config.moneda, tope = Math.max(...d.dias.map(([, v]) => v), 1), dia = (f) => new Date(`${f}T12:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "numeric" });
@@ -287,6 +305,7 @@ const HOJAS_NEG = {
       el("div", { className: "ideas izquierda" }, ["Vendí 3 tortas a 450", "Gasté 800 en harina", "Le vendí a Ana 2 tortas por 900, fiado", "Ana me pagó 500", "Pedido de Ana: 2 tortas para el sábado"].map((x) => el("button", { type: "button", className: "ficha", textContent: x, onclick: () => { const c = $(".neg-anotar input"); c.value = x; c.focus(); } })))), caja, crear];
     return [el("div", { className: "neg-cifras" }, cifra("Vendiste hoy", plataNeg(h.ventas, M), h.gastos ? `Gastaste ${plataNeg(h.gastos, M)}` : "", "", "#/negocio/caja"), cifra("Vendiste este mes", plataNeg(t.ventas, M), `Gastaste ${plataNeg(t.gastos, M)}`, "", "#/negocio/caja"),
       cifra(t.queda < 0 ? "Vas abajo este mes" : "Te queda este mes", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien", "#/negocio/caja"), cifra("Te deben", plataNeg(d.me_deben, M), d.debo ? `Debés ${plataNeg(d.debo, M)}` : "", "", "#/negocio/personas")),
+      d.analisis.meta ? el("section", { className: "tarjeta" }, barraMeta(d, recargar)) : null,
       bajo.length ? el("a", { className: "neg-ojo", href: "#/negocio/productos" }, icono("capas", 17), el("span", { textContent: `Te falta reponer: ${bajo.slice(0, 4).map((p) => p.nombre).join(", ")}${bajo.length > 4 ? "…" : ""}` })) : null,
       el("div", { className: "dos-columnas" }, el("div", {}, barrasNeg(d), el("section", {}, el("h2", { textContent: "Lo último" }), d.movimientos.length ? listaMov(d.movimientos.slice(0, 6), d, recargar) : el("p", { className: "tenue", textContent: "Este mes todavía no anotaste nada." }))),
         el("div", {}, caja, notas.length ? el("section", { className: "tarjeta" }, el("h2", { textContent: "Para hacer" }), el("ul", { className: "lista neg-notas" }, notas.map((n) => filaNota(n, recargar, d.hoy)))) : null)), crear];
@@ -299,6 +318,7 @@ const HOJAS_NEG = {
       boton("Bajar para Excel", () => intentar(async () => descargar(`cuentas-${d.hoy}.csv`, await api("/api/negocio/planilla"), "text/csv;charset=utf-8")), { ico: "bajar" })),
     el("div", { className: "neg-mes" }, botonIcono("volver", "Mes anterior", () => mover(-1)), el("h2", { textContent: mesNeg(d.mes) }), sig),
     el("div", { className: "neg-cifras" }, cifra("Vendiste", plataNeg(t.ventas, M)), cifra("Gastaste", plataNeg(t.gastos, M)), cifra(t.queda < 0 ? "Vas abajo" : "Te queda", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien"), cifra("Plata que se movió", plataNeg(t.entro - t.salio, M), `Entró ${plataNeg(t.entro, M)}, salió ${plataNeg(t.salio, M)}${t.retiros > 0 ? `. Para vos: ${plataNeg(t.retiros, M)}` : ""}`)),
+    comoVenis(d, recargar),
     el("div", { className: "opciones" }, [["", "Todo"], ["entra", "Entra"], ["sale", "Sale"], ["fiado", "Fiado"]].map(([v, x]) => el("button", { type: "button", textContent: x, "aria-pressed": String(filtro === v), onclick: () => { estado.filtro = v; recargar(); } }))),
     l.length ? listaMov(l, d, recargar) : vacio("grafico", "Nada por acá", "Lo que anotes aparece en esta lista."),
     el("p", { className: "tenue neg-pie", textContent: "Lo fiado cuenta como venta, pero recién suma en «Plata que se movió» cuando te pagan. Lo que sacás para vos sale de la caja, pero no es un gasto del negocio. Estas cuentas son tuyas: no reemplazan la factura ni al contador." })];

@@ -211,7 +211,7 @@ def crear_rutas(nucleo):
                 "anotar": lambda: {"id": n.anotar_ficha(**d)},
                 "contacto": lambda: n.guardar_contacto(**d), "borrar-contacto": lambda: n.borrar_contacto(d["id"]), "producto": lambda: n.guardar_producto(**d),
                 "copiar": lambda: {"ruta": n.copiar(), "error": n.error_copia}, "recuperar": lambda: {"cuantos": n.recuperar(str(d.get("texto") or ""))},
-                "borrar-producto": lambda: n.borrar_producto(d["id"]), "nota": lambda: n.anotar_pedido(d["texto"]) if d.pop("pedido", 0) else {"id": n.guardar_nota(**d)}, "completar-pedido": lambda: n.completar_pedido(**d), "mirar-pedido": lambda: n.mirar_pedido(d["id"]), "vender-pedido": lambda: n.vender_pedido(**d), "borrar-nota": lambda: n.borrar_nota(d["id"])}.get(que)
+                "borrar-producto": lambda: n.borrar_producto(d["id"]), "nota": lambda: n.anotar_pedido(d["texto"]) if d.pop("pedido", 0) else {"id": n.guardar_nota(**d)}, "completar-pedido": lambda: n.completar_pedido(**d), "mirar-pedido": lambda: n.mirar_pedido(d["id"]), "vender-pedido": lambda: n.vender_pedido(**d), "borrar-nota": lambda: n.borrar_nota(d["id"]), "meta": lambda: n.poner_meta(d.get("monto"))}.get(que)
         if not hoja:
             return JSONResponse({"error": "No existe."}, 404)
 

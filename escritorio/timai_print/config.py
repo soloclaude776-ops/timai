@@ -84,6 +84,7 @@ POR_DEFECTO = {
         "whatsapp": "",      # como lo escribió; no va a la IA (ver negocio.con_numero)
         "moneda": "$",
         "avisar": "9",       # a qué hora avisar lo que hay que entregar ese día ("" = no avisar)
+        "meta": 0,           # cuánto quiere vender por mes, en centésimos (0 = sin meta)
         "avisado": "",       # el último día que ya se revisó, para no avisar dos veces
     },
     "navegador": {

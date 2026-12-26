@@ -790,6 +790,7 @@ def desktop():
     ], "Miralo por dentro", " pantallas")
     cuerpo += galeria([
         ("img/app-empresa.webp", "El inicio del modo Empresa: ventas del día y del mes, lo que te deben, un gráfico y los pedidos para entregar", "Tus números de un vistazo"),
+        ("img/app-mes.webp", "La Caja con la meta del mes, cuánto falta, el mejor día, lo que más deja y los clientes que hace rato no compran", "Cómo venís: tu meta y lo que dicen tus números"),
         ("img/app-crear.webp", "La parte Crear del modo Empresa: posts, promos, eslogan, lista de precios, presupuesto y más", "Crear: ideas y textos para tu negocio"),
         ("img/app-mipagina.webp", "Tres estilos de página para un negocio inventado, con botones para elegir cantidades y pedir por WhatsApp", "Tu página: el cliente arma el pedido y te llega por WhatsApp"),
     ], "Modo Empresa: para llevar tu negocio", " pantallas").replace("</h2>", "</h2>\n    <p class=\"nota-empresa\">Un menú más simple, pensado para el que vende. Escribís como hablás y Timai lo anota y hace las cuentas.</p>", 1)
@@ -800,6 +801,8 @@ def desktop():
         ("Lo tuyo, aparte", "«Saqué 1000 para mí» sale de la caja sin mezclarse con los gastos del negocio. Así ves cuánto ganás de verdad. Las devoluciones también se restan solas."),
         ("Pedidos con aviso", "«Pedido de Ana: 2 tortas para el sábado» queda agendado. A las 9, o a la hora que elijas, Timai te dice qué entregar hoy y qué quedó atrasado. Tiene que estar abierto."),
         ("Quién te debe", "Cada cliente con lo suyo. Te deja escrito el mensaje para recordárselo, y lo mandás vos."),
+        ("Cómo venís", "Ponés una meta y Timai te dice cuánto te falta y cuánto es por día. También cuál es tu mejor día, qué producto te deja más y si vas mejor que el mes pasado. Lo calcula en tu PC, sin IA."),
+        ("Clientes que no volvieron", "Te muestra quién te compraba y hace más de un mes que no aparece, con un mensaje ya escrito para saludar. Lo mandás vos."),
         ("Le preguntás y contesta", "«¿Cuánto vendí en noviembre?», «¿cuánto gasté en harina?», «¿qué es lo que más vendo?». Contesta con tus números, sin usar IA."),
         ("Productos", "Precio, costo y cuántos te quedan. Te dice cuánto te deja cada venta. «Subí todos los precios 10%» y listo: si te arrepentís, vuelven como estaban."),
         ("Precios y promos", "Ponés cuánto te cuesta y Timai te saca el precio. Antes de lanzar una promo ves si ganás o perdés."),
@@ -817,7 +820,7 @@ def desktop():
     <h2 class="titulo">Lo que hace</h2>
     {funciones([
         ("Modo Empresa", "Ventas, gastos, deudas, productos y pedidos, escribiendo como hablás. Y todo lo que necesitás para mostrar lo que hacés."),
-        ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio."),
+        ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Le decís «explicame con un dibujo el ciclo del agua» y te arma una lámina. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio."),
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
         ("Tareas programadas", "El clima cada mañana, avisarte si se cae tu página, noticias o un recordatorio. Corren en nuestro servidor y te avisan al celular."),
