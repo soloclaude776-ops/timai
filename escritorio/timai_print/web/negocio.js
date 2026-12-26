@@ -24,6 +24,7 @@ const CREAR = [
   ["Para mostrar", [
     ["globo", "Una página", "pagina"],
     ["tabla", "Lista de precios", "lista"],
+    ["celular", "Cartel con código QR", "qr"],
     ["imagen", "Un afiche", "#/diseno"],
     ["archivo", "Un presupuesto", "presupuesto"]]],
   ["Para pensar", [
@@ -216,6 +217,7 @@ function cuadroAnotar(recargar) {
     const texto = pegado && plano(pegado) === campo.value.trim() ? pegado : campo.value.trim();
     if (!texto) return campo.focus();
     if (/^¿?\s*qu[eé] (publico|posteo|subo|puedo publicar|puedo subir)( (hoy|esta semana|en (las )?redes|en instagram|a instagram))*\s*\??$/i.test(texto)) { campo.value = ""; return intentar(async () => semanaPosts(await api("/api/negocio"), recargar)); }
+    if (/^(?:hac[eé](?:me|r)?|arm[aá](?:me|r)?|quiero|necesito)?\s*(?:un |el |mi )?(?:(?:cartel|afiche|imagen) con )?(?:c[oó]digo )?qr(?: (?:para|de|con) (?:mi |el )?(?:whatsapp|negocio|local|instagram|p[aá]gina|men[uú]))?\s*$/i.test(texto)) { campo.value = ""; return intentar(async () => placaRedes(await api("/api/negocio"), null, "qr")); }
     return intentar(async () => {
       const r = await post("/api/negocio/escribir", { texto });
       if (r.chat) return alChat(r.chat);
@@ -333,7 +335,7 @@ const HOJAS_NEG = {
     const M = d.config.moneda, t = d.total_mes, h = d.total_hoy, bajo = d.productos.filter((p) => p.stock != null && p.stock <= (p.minimo || 0)), notas = d.notas.filter((n) => !n.hecha).slice(0, 5), pagan = d.contactos.filter((c) => c.me_debe > 0 && c.cobrar && c.cobrar <= d.hoy), vencen = d.fijos.filter((f) => !f.pagado && f.vence && Date.parse(f.vence) - Date.parse(d.hoy) <= 2 * 864e5);
     const [idea, pedido] = IDEAS_NEG[Math.floor(Date.parse(d.hoy) / 864e5) % IDEAS_NEG.length];
     const caja = el("section", { className: "tarjeta neg-idea" }, el("h2", {}, icono("foco", 19), el("span", { textContent: "Una idea para hoy" })), el("p", { textContent: idea }), boton("Hacerla con Timai", () => alChat(pedido), { ico: "chispa" }));
-    const crear = el("section", {}, el("h2", { textContent: "Crear" }), el("div", { className: "neg-crear" }, [CREAR[0][1][0], CREAR[0][1][1], CREAR[0][1][2], CREAR[0][1][4], CREAR[2][1][0], CREAR[2][1][3]].map((x) => botonCrear(x, d)), el("a", { className: "btn", href: "#/negocio/crear", textContent: "Ver todo" })));
+    const crear = el("section", {}, el("h2", { textContent: "Crear" }), el("div", { className: "neg-crear" }, [CREAR[0][1][0], CREAR[0][1][1], CREAR[0][1][2], CREAR[0][1][4], CREAR[2][1][0], CREAR[2][1][4]].map((x) => botonCrear(x, d)), el("a", { className: "btn", href: "#/negocio/crear", textContent: "Ver todo" })));
     if (!d.hay_algo) return [el("section", { className: "tarjeta neg-empezar" }, el("h2", { textContent: "Anotá como hablás" }), el("p", { className: "tenue", textContent: "Escribilo arriba o decilo con el micrófono. Timai hace las cuentas." }),
       el("div", { className: "ideas izquierda" }, ["Vendí 3 tortas a 450", "Gasté 800 en harina", "Le vendí a Ana 2 tortas por 900, fiado", "Ana me pagó 500", "Pedido de Ana: 2 tortas para el sábado"].map((x) => el("button", { type: "button", className: "ficha", textContent: x, onclick: () => { const c = $(".neg-anotar input"); c.value = x; c.focus(); } })))), caja, crear];
     return [el("div", { className: "neg-cifras" }, cifra("Vendiste hoy", plataNeg(h.ventas, M), h.gastos ? `Gastaste ${plataNeg(h.gastos, M)}` : "", "", "#/negocio/caja"), cifra("Vendiste este mes", plataNeg(t.ventas, M), `Gastaste ${plataNeg(t.gastos, M)}`, "", "#/negocio/caja"),
@@ -393,7 +395,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "promo" ? armarPromo(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "qr" ? placaRedes(d, null, "qr") : que === "promo" ? armarPromo(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Turnos, pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
 
 Vistas.negocio = {
