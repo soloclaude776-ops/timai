@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, n
 CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
   stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
+CREATE TABLE IF NOT EXISTS neg_arqueos(id INTEGER PRIMARY KEY AUTOINCREMENT, monto INTEGER NOT NULL, debia INTEGER, creado REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, monto INTEGER NOT NULL,
   que TEXT DEFAULT '', cantidad REAL, unidades REAL DEFAULT 0, contacto_id INTEGER, producto_id INTEGER, fiado INTEGER DEFAULT 0,
   fecha TEXT NOT NULL, creado REAL, medio TEXT DEFAULT '');
@@ -44,6 +45,7 @@ MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
 TABLAS = {
     "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str},
     "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str},
+    "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
     "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
     "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float, "medio": str},
     "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str, "hora": str},
@@ -352,6 +354,8 @@ def entender(texto, negocio, hoy=None):
     if not o or len(o) > 300:
         return None
     o = _a_cifras(re.sub(rf"(?i)(?:\b({'|'.join(CANT)}))? ?\bpor ciento\b", lambda m: (corto(CANT[m[1].lower()]) if m[1] else "") + "%", o))   # si no, «ciento» se lee 100
+    if not pregunta and (r := _de_caja(llano(o), negocio)):
+        return r
     dia = date.today().isoformat()   # el total del día, cuando ya hay ventas anotadas, las contaría dos veces
     if re.match(r"(?:hoy )?(?:hice|hicimos|facture) \$?\d[\d.,]*(?: ?mil| lucas?| pesos)?$|(?:(?:la )?caja (?:de hoy )?(?:fue|son|dio|cerro)|(?:hoy )?cerre (?:el dia|la caja|hoy) (?:con|en)|ventas? (?:del dia|de hoy|total(?:es)?)(?: de)? \$?\d|hoy (?:vendi|vendimos) \$?\d[\d.,]*(?: ?mil| lucas?| pesos)? (?:en total|en todo el dia)$)", llano(o)) and (ya := negocio.totales(dia, dia)["ventas"]) > 0:
         return {"que": "falta", "texto": f"Hoy ya tenés ventas anotadas por {negocio.plata(ya)}. Para no sumarlas dos veces, anotá solo lo que falta: «vendí 500»."}
@@ -663,6 +667,30 @@ def _sin_comas(o, neg):
     return re.sub(r"(?i)(?<=[^\W\d]) (?:\d{1,3}|una?) (?P<q>[^\W\d]{3,})", coma, o)
 
 
+_EN_CAJA = r"(?:en (?:la )?caja(?: chica)?|en efectivo|de caja|de cambio|de fondo)"
+_CONTE = re.compile("|".join((
+    rf"(?:hoy )?(?:ya )?(?:conte|contamos|hay|tengo|tenemos|quedan?|quedaron|quedo|me quedan?) {_N.format('v')} {_EN_CAJA}(?: ahora| hoy)?",
+    rf"(?:hoy )?(?:arranque|arrancamos|arranco|empece|empezamos|empiezo|abri|abrimos|abro) (?:el dia |la caja |hoy )?con {_N.format('w')}(?: {_EN_CAJA})?",
+    rf"(?:ahora )?en (?:la )?caja (?:hay|tengo|tenemos|quedan?|quedaron|quedo|conte) {_N.format('x')}(?: ahora| hoy)?",
+    rf"(?:conte|contamos) (?:la )?caja(?:,|:| y)? (?:hay |tengo |son |da |dio )?{_N.format('y')}")))
+_CERRE_CAJA = re.compile(rf"(?:hoy )?(?:ya )?(?:cerre|cerramos) (?:la )?caja (?:con|en) {_N.format('v')}")
+_FALTA_CAJA = re.compile(rf"(?:me |nos )?(?:faltan?|sobran?|sobraron|faltaron) (?:{_N.format('v')}|plata) (?:en|de) (?:la )?caja")
+
+
+def _de_caja(p, neg):
+    """Contar la plata que hay: «conté 5400 en la caja»."""
+    if m := _CONTE.fullmatch(p):
+        return {"que": "conte", "monto": round(_valor(m, next(g for g in "vwxy" if m[g])) * 100)}
+    if (m := _CERRE_CAJA.fullmatch(p)) and neg.efectivo():   # puede ser lo que vendió o lo que contó: se pregunta
+        n = corto(_valor(m))
+        return {"que": "falta", "texto": f"¿{neg.plata(round(_valor(m) * 100))} es lo que contaste en la caja o lo que vendiste hoy?", "opciones": [{"texto": "Lo que conté", "frase": f"conté {n} en la caja"}, {"texto": "Lo que vendí", "frase": f"hoy hice {n}"}]}
+    if p == "ajustar la caja":
+        return {"que": "ajustar_caja"}
+    if _FALTA_CAJA.fullmatch(p) or re.fullmatch(r"(?:quiero |voy a |hacer (?:el )?)?(?:cerrar|cierre de|arqueo de|arqueo|contar|abrir)(?: la)?(?: caja)?", p) and ("caja" in p or "arqueo" in p):
+        return {"que": "falta", "texto": "Contá la plata que hay y decime, por ejemplo: «conté 5400 en la caja»."}
+    return None
+
+
 def _una(o, neg):
     p, medio = llano(o), ""
     if m := _MEDIO.search(p):
@@ -758,7 +786,11 @@ def _consulta(p, o, neg):
             return {**antes, "periodo": _periodo_dicho(m["per"])}
         if clave == "contacto" and (m := re.fullmatch(r"y (?:a |de |el de |la de )?(?P<c>[^\d$,]{2,40})", p)) and (c := neg.contacto(o[m.start("c"):m.end("c")])):
             return {**{k: v for k, v in antes.items() if k != "poner"}, "contacto": c["id"]}
-    if m := re.fullmatch(rf"cuant[oa] (?:plata )?(?:me |nos )?(?:entro|vendi|vendimos|cobre|cobramos|pagaron|tengo) {_COMO}(?: {_PERIODO})?", p):
+    if m := re.fullmatch(rf"cuant[oa] (?:plata )?(?:me |nos )?(?:entro|vendi|vendimos|cobre|cobramos|pagaron|tengo) (?:{_COMO}(?: {_PERIODO})?|{_PERIODO.replace("?P<per>", "?P<per2>")} {_COMO.replace("?P<ef>", "?P<ef2>").replace("?P<co>", "?P<co2>").replace("?P<medio>", "?P<medio2>")})", p):
+        if m["per2"]:   # «¿cuánto vendí hoy en efectivo?»
+            m = {"ef": m["ef2"], "co": m["co2"], "medio": m["medio2"], "per": m["per2"]}
+        elif m["ef"] and not m["per"] and " tengo " in p:   # «¿cuánto tengo en efectivo?» es lo que hay
+            return {"que": "caja"}
         return {"que": "por_medio", "medio": _cual_medio(m), "periodo": _periodo_dicho(m["per"])}
     if re.fullmatch(r"(?:quien(?:es)?) (?:es |son )?(?:el que |la que |los que )?(?:mas )?(?:me|nos) (?:deben?|pagan?|tienen? que pagar)(?: mas| hoy| manana| (?:en )?esta semana)?|cuanto (?:me|nos) deben? (?:en total|todos|entre todos)|cuanto tengo (?:para|por|que) cobrar", p):
         return {"que": "deben"}
@@ -821,7 +853,7 @@ def _consulta(p, o, neg):
         return {"que": "fijos"}
     if re.fullmatch(r"cual (?:es|fue) (?:mi|el) (?:mejor dia|dia que mas vend[io])|que dias? (?:vendi|vendo|se vende) mas", p):
         return {"que": "mejor_dia"}
-    if re.fullmatch(r"cuant[oa] (?:plata )?(?:tengo|hay)(?: en (?:la )?caja)?|como (?:esta|viene) la caja", p):
+    if re.fullmatch(r"cuant[oa] (?:plata |efectivo )?(?:me queda|tengo|hay|(?:tendria|deberia|tiene|tenia) (?:que )?(?:haber|tener))(?: (?:en (?:la )?caja|en efectivo))?(?: ahora)?|como (?:esta|viene) la caja", p):
         return {"que": "caja"}
     if m := re.fullmatch(r"(?:ya )?(?P<v>entregue|entregamos|cancela|cancelar|cancele|cancelo|borra|borrar)(?:le)? (?:lo|el pedido|el encargo|los pedidos) (?:de |del |a )(?:la |el )?(?P<c>[^\d]{2,40})", p):
         return {"que": "cerrar_pedido", "de": _nombre(o[m.start("c"):m.end("c")]), "entregado": m["v"].startswith("entreg")}
@@ -1547,7 +1579,7 @@ class Negocio:
             d = json.loads(texto)
             if d["timai"] != "negocio" or d["version"] != 1:
                 raise mala
-            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in (d["datos"].get(t, []) if t in ("neg_fijos", "neg_insumos") else d["datos"][t])] for t, cols in TABLAS.items()}   # las copias viejas no traen los gastos fijos ni las recetas
+            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in (d["datos"].get(t, []) if t in ("neg_fijos", "neg_insumos", "neg_arqueos") else d["datos"][t])] for t, cols in TABLAS.items()}   # las copias viejas no traen los gastos fijos ni las recetas
             hay = {int(x["id"]) for x in d["datos"].get("neg_insumos", [])}
             for x in d["datos"].get("neg_insumos", []):
                 if not str(x["nombre"]).strip() or not 0 <= int(x["precio"] or 0) <= TOPE or not 0 < float(x["trae"]) < 1e9 or x["unidad"] not in UNIDADES:
@@ -1568,6 +1600,9 @@ class Negocio:
                     raise mala
             for m in d["datos"].get("neg_fijos", []):
                 if not str(m["que"]).strip() or not 0 < int(m["monto"]) <= TOPE or not 0 <= int(m["dia"] or 0) <= 31:
+                    raise mala
+            for m in d["datos"].get("neg_arqueos", []):
+                if not 0 <= int(m["monto"]) <= TOPE or not 0 < float(m["creado"]) < 1e11:
                     raise mala
             for m in d["datos"]["neg_contactos"]:
                 if m.get("cobrar"):
@@ -1917,6 +1952,51 @@ class Negocio:
         self._cambio()
 
     # ---- cuentas
+    # ---- la plata que hay en la caja
+    def efectivo(self):
+        """Lo que tendría que haber: el último conteo más lo que se movió en efectivo desde ahí. None si nunca contó."""
+        q = self.a._uno("SELECT * FROM neg_arqueos ORDER BY creado DESC, id DESC LIMIT 1")
+        if not q:
+            return None
+        dia = date.fromtimestamp(q["creado"]).isoformat()
+        # Lo que se anota después pero es de un día anterior ya estaba (o ya faltaba) cuando contó.
+        f = self.a._uno("""SELECT COALESCE(SUM(CASE WHEN tipo IN ('venta','cobro','aporte') THEN monto END),0) AS entro, COALESCE(SUM(CASE WHEN tipo IN ('gasto','pago','retiro','devolucion') THEN monto END),0) AS salio,
+            COALESCE(SUM(COALESCE(medio,'')='' AND tipo IN ('venta','cobro','gasto','pago')),0) AS sin FROM neg_movimientos
+            WHERE creado>? AND fecha>=? AND fecha<=? AND COALESCE(medio,'') IN ('','efectivo') AND NOT (fiado=1 AND tipo IN ('venta','gasto','devolucion'))""", q["creado"], dia, date.today().isoformat())
+        return {"hay": q["monto"] + f["entro"] - f["salio"], "contado": q["monto"], "dia": dia, "entro": f["entro"], "salio": f["salio"], "sin": f["sin"]}
+
+    def contar_caja(self, monto, ajustar=False):
+        monto = int(monto)
+        if not 0 <= monto <= TOPE:
+            raise ErrorNegocio("Ese monto no me cierra. Revisalo.")
+        S = self.plata
+        with self.a._lock:
+            antes = self.efectivo()
+            self.a._hacer("INSERT INTO neg_arqueos(monto, debia, creado) VALUES(?,?,?)", monto, antes["hay"] if antes else None, time.time())
+        self._cambio()
+        if not antes:
+            return {"texto": f"Anotado: hay {S(monto)} en la caja. Desde acá te llevo la cuenta con lo que anotes en efectivo.", "falta": 0}
+        falta = antes["hay"] - monto
+        if not falta:
+            return {"texto": f"Anotado: hay {S(monto)} en la caja. Da justo.", "falta": 0}
+        t = f"Anotado: hay {S(monto)} en la caja. Tenía que haber {S(antes['hay'])}: {'faltan' if falta > 0 else 'sobran'} {S(abs(falta))}."
+        if ajustar:
+            return {"texto": f"{t} {self.ajustar_caja()}", "falta": falta}
+        return {"texto": t, "falta": falta, "opciones": [{"texto": f"Anotar {S(abs(falta))} como {'gasto' if falta > 0 else 'venta'}", "frase": "ajustar la caja"}]}
+
+    def ajustar_caja(self):
+        """La diferencia del último conteo queda como gasto o como venta. Lleva la hora de antes del conteo, así no se descuenta dos veces."""
+        with self.a._lock:
+            q = self.a._uno("SELECT * FROM neg_arqueos ORDER BY creado DESC, id DESC LIMIT 1")
+            falta = q["debia"] - q["monto"] if q and q["debia"] is not None else 0
+            if not falta:
+                return "No hay ninguna diferencia para anotar."
+            mid = self.anotar("gasto" if falta > 0 else "venta", abs(falta), "faltante de caja" if falta > 0 else "sobrante de caja", medio="efectivo")
+            self.a._hacer("UPDATE neg_movimientos SET creado=? WHERE id=?", q["creado"] - 0.001, mid)
+            self.a._hacer("UPDATE neg_arqueos SET debia=monto WHERE id=?", q["id"])
+        self._cambio()
+        return f"La diferencia quedó como {'gasto' if falta > 0 else 'venta'}."
+
     def totales(self, desde, hasta):
         f = self.a._uno("""SELECT COALESCE(SUM(CASE tipo WHEN 'venta' THEN monto WHEN 'devolucion' THEN -monto END),0) AS ventas, COALESCE(SUM(CASE WHEN tipo='gasto' THEN monto END),0) AS gastos,
             COALESCE(SUM(CASE WHEN (tipo='venta' AND fiado=0) OR tipo IN ('cobro','aporte') THEN monto END),0) AS entro,
@@ -2028,7 +2108,7 @@ class Negocio:
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
         return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
-                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy),
+                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy), "efectivo": self.efectivo(),
                 "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas) OR EXISTS(SELECT 1 FROM neg_fijos)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
 
@@ -2207,9 +2287,17 @@ class Negocio:
             f = self.a._uno(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') GROUP BY fecha ORDER BY v DESC LIMIT 1")
             return {"texto": f"El día que más vendiste fue {dia_dicho(f['fecha'])}: {S(f['v'])}." + next((" " + t for _, t in self.analisis()["dice"] if t.startswith("Tu mejor día")), "") if f and f["v"] > 0 else "Todavía no hay ventas anotadas."}
         if que == "caja":
+            if e := self.efectivo():
+                pasa = " y ".join(x for x in (f"entró {S(e['entro'])}" if e["entro"] else "", f"salió {S(e['salio'])}" if e["salio"] else "") if x)
+                return {"texto": f"En la caja tendría que haber {S(e['hay'])}. Contaste {S(e['contado'])} {dia_dicho(e['dia'])}" + (f" y desde entonces {pasa} en efectivo." if pasa else " y desde entonces no se movió.") + (" Cuento como efectivo lo que no dice cómo se pagó." if e["sin"] else "")}
             d, h, _ = self.periodo("mes")
             t = self.totales(d.isoformat(), h.isoformat())
-            return {"texto": f"Este mes entró {S(t['entro'])} y salió {S(t['salio'])}: {S(t['entro'] - t['salio'])} de diferencia. No sé cuánta plata tenías de antes."}
+            return {"texto": f"Este mes entró {S(t['entro'])} y salió {S(t['salio'])}: {S(t['entro'] - t['salio'])} de diferencia. No sé cuánta plata tenías de antes. Contala y decime «conté 5400 en la caja»: desde ahí te llevo la cuenta."}
+        if que == "conte":
+            r = self.contar_caja(pedido["monto"])
+            return {k: v for k, v in r.items() if k in ("texto", "opciones")}
+        if que == "ajustar_caja":
+            return {"texto": self.ajustar_caja()}
         if que == "cerrar_pedido":
             de = llano(pedido["de"])
             l = self._turnos_de(pedido["de"]) if pedido.get("turno") else [x for x in self.notas() if not x["hecha"] and re.search(rf"(?<!\w){re.escape(de)}(?!\w)", llano(x["texto"]))]
@@ -2321,6 +2409,11 @@ class Negocio:
         if que == "deshacer":
             u = self.a._uno("SELECT * FROM neg_movimientos WHERE ?='' OR tipo=? ORDER BY id DESC LIMIT 1", pedido["tipo"], pedido["tipo"])
             nota = self.a._uno("SELECT * FROM neg_notas ORDER BY id DESC LIMIT 1") if pedido.get("notas") else None
+            q = self.a._uno("SELECT * FROM neg_arqueos ORDER BY creado DESC, id DESC LIMIT 1") if pedido.get("notas") else None
+            if q and q["creado"] > max((x["creado"] or 0 for x in (u, nota) if x), default=0):
+                self.a._hacer("DELETE FROM neg_arqueos WHERE id=?", q["id"])
+                self._cambio()
+                return {"texto": f"Borré el conteo de la caja ({S(q['monto'])})."}
             if nota and nota["creado"] and (not u or nota["creado"] > (u["creado"] or 0)):
                 self.borrar_nota(nota["id"])
                 return {"texto": f"Borré la anotación «{nota['texto'][:120]}»."}
