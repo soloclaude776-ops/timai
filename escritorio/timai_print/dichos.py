@@ -5,6 +5,7 @@ entender() devuelve un pedido (dict), la misma frase dicha de una forma que el r
 import re
 from datetime import date, timedelta
 
+from . import lista
 from . import negocio as N
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
@@ -32,6 +33,8 @@ def _n(t):
 
 def entender(p, o, neg, hoy, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
+    if r := lista.entender(p, o, neg, pregunta):
+        return r
     # ---- preguntas
     if m := _MAS_VENDI.fullmatch(p):
         return {"que": "mas_vendido", "periodo": N._periodo_dicho(m["per"])}
@@ -198,6 +201,8 @@ def _ultima(neg):
 
 def hacer(neg, d):
     S, que = neg.plata, d["que"]
+    if que == "lista":
+        return lista.hacer(neg, d)
     if que == "ultimo_pago":
         c = next(c for c in neg.contactos() if c["id"] == d["contacto"])
         x = next((x for x in neg.movimientos(contacto=c["id"]) if x["tipo"] == "cobro"), None)
@@ -261,4 +266,4 @@ def hacer(neg, d):
         return {"texto": f"Corregido: {N._LA.get(u['tipo'], 'el ' + u['tipo'])} de {S(u['monto'])} es de {c['nombre']}{f', no de {antes}' if antes else ''}." + (f" {c['nombre']} te debe {S(c['me_debe'])}." if c["me_debe"] > 0 else "")}
 
 
-QUE = ("ultimo_pago", "falta_para", "atrasados", "a_quien_recordar", "borrar_una", "vendio_y_queda", "eran", "fue_de")
+QUE = ("ultimo_pago", "falta_para", "atrasados", "a_quien_recordar", "borrar_una", "vendio_y_queda", "eran", "fue_de", "lista")

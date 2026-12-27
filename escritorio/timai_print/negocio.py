@@ -2763,7 +2763,7 @@ class Negocio:
             r, xs = json.loads(p["receta"]), {x["id"]: x for x in self.insumos()}
             veces = pedido["cuantas"] / r["salen"]
             total = sum(self._parte(xs[i], c, u) * veces for i, c, u in r["partes"])
-            return {"texto": f"Para {corto(pedido['cuantas'])} de «{p['nombre']}» necesitás:\n" + "\n".join(f"• {xs[i]['nombre']}: {_medida(c * veces, u)}" for i, c, u in r["partes"]) + (f"\nSon {S(round(total))} de materiales." if round(total) else "")}
+            return {"texto": f"Para {corto(pedido['cuantas'])} de «{p['nombre']}» necesitás:\n" + "\n".join(f"• {xs[i]['nombre']}: {_medida(c * veces, u)}" for i, c, u in r["partes"]) + (f"\nSon {S(round(total))} de materiales." if round(total) else ""), "opciones": [{"texto": "Sumar a mi lista de compras", "frase": "agregá " + ", ".join(f"{_medida(c * veces, u)} de {xs[i]['nombre']}" if u != "u" else f"{_medida(c * veces, u)} {xs[i]['nombre']}" for i, c, u in r["partes"]) + " a la lista de compras"}]}
         if que == "poner_costo":
             if next(p for p in self.productos() if p["id"] == pedido["producto"])["receta"]:
                 return {"texto": "Ese costo sale de lo que lleva. Cambialo en Productos, en los puntitos, «Qué lleva».", "falta": True}
@@ -2822,9 +2822,13 @@ class Negocio:
             if any(x.get("fiado") and not x.get("contacto") for x in pedido["lista"]):
                 return {"texto": "¿A nombre de quién lo dejo fiado?", "falta": True}
             r = [self._movimiento(x) for x in pedido["lista"]]
+            vuelto += self._de_la_lista(pedido["lista"], r)
             return self._con_costos(pedido["lista"], {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r) + vuelto, "ids": [x["id"] for x in r]})
         r = self._movimiento(pedido)
-        return self._con_costos([pedido], {**r, "texto": r["texto"] + vuelto})
+        return self._con_costos([pedido], {**r, "texto": r["texto"] + vuelto + self._de_la_lista([pedido], [r])})
+
+    def _de_la_lista(self, pedidos, hechos):
+        return "".join(lista.comprado(self, x.get("detalle", "")) for x, r in zip(pedidos, hechos) if x["tipo"] == "gasto" and not r.get("falta"))
 
     # ---- gastos fijos
     def fijos(self, hoy=None):
@@ -3139,4 +3143,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cumples, dichos, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cumples, dichos, lista, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
