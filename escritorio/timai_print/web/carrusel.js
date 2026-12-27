@@ -96,7 +96,7 @@ function carrusel(d, tema = "") {
   const png = (k) => new Promise((ok, mal) => { const c = document.createElement("canvas"); dibujarHoja(c, hojas, k, color, forma); c.toBlob((b) => (b ? ok(b) : mal(new Error("No pude armar la imagen."))), "image/png"); });
   const bBajar = boton("Bajar todas", () => intentar(async () => {
     if (bajando) return; if (hojas.length < 3) return aviso("Sumá por lo menos un producto o un renglón.", "alerta");
-    bajando = true; bBajar.disabled = true;
+    bajando = true; bBajar.disabled = true; aviso("Si la ventana pregunta por varias descargas, tocá Permitir.");
     try {
       for (let k = 0; k < hojas.length && lienzo.isConnected; k++) { nombrar(bBajar, `Bajando ${k + 1} de ${hojas.length}`); descargar(`carrusel-${String(k + 1).padStart(2, "0")}.png`, await png(k)); await new Promise((ok) => setTimeout(ok, 450)); }
       aviso("Listo. En Instagram elegí todas juntas, en orden.", "ok");

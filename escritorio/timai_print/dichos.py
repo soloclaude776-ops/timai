@@ -49,6 +49,13 @@ def entender(p, o, neg, hoy, pregunta):
         return {"que": "atrasados", "dias": n * (1 if not m["u"] else 7 if m["u"].startswith("sem") else 30 if m["u"].startswith("mes") else 1)}
     if (m := re.fullmatch(r"cuant[oa]s? (?P<q>[^\d$,]{2,50}?) (?:tengo que|tendria que|debo|necesito|hay que) vender para (?:pagar|cubrir) (?:el |la |los |las )(?P<f>[^\d$,]{2,40})", p)) and (f := neg.fijo(m["f"])):
         return f"cuántas {de(m, 'q')} tengo que vender para ganar {N.corto(f['monto'] / 100)}"
+    if re.fullmatch(r"cuant[oa]s? clientes tengo", p):
+        n = len(neg.contactos())
+        return _dice(f"Tenés {n} {'persona anotada' if n == 1 else 'personas anotadas'} en Clientes." if n else "Todavía no anotaste clientes. Se suman solos cuando escribís, por ejemplo: «le vendí a Ana 2 tortas por 900».")
+    if re.fullmatch(r"(?:cuant[oa]|que) (?:stock|mercaderia) (?:me queda|tengo|hay)|cuant[oa] (?:plata |dinero )?(?:tengo|hay) en (?:mercaderia|stock|productos)|cuanto vale (?:mi|la|el) (?:mercaderia|stock)|(?:mi |el )?stock|que me queda", p):
+        return _mercaderia(neg)
+    if m := re.fullmatch(rf"(?:estoy|estare|tengo) libre (?P<d>hoy|manana|pasado manana|(?:el |este )(?:{'|'.join(N._DIAS)}))(?: (?:a las|a la|de|por la) .{{1,20}})?", p):
+        return "qué tengo " + de(m, "d")
     if pregunta:
         return None
     # ---- correcciones
@@ -81,6 +88,27 @@ def entender(p, o, neg, hoy, pregunta):
         v = neg.totales(hoy.isoformat(), hoy.isoformat())["ventas"]
         return _dice(f"Hoy tenés ventas anotadas por {neg.plata(v)}. Si alguna está mal, tocá los tres puntitos en Caja." if v > 0 else "Está bien, hoy queda en cero. No hace falta anotar nada.")
     # ---- cuentas dichas de otra forma
+    if m := re.fullmatch(r"(?P<a>.*\b(?:cobre|cobramos|vendi|vendimos)\b.*\d.*?),? (?:con (?:el )?envio(?: incluido)?|envio incluido)", p):
+        return de(m, "a")
+    if m := re.fullmatch(rf"(?P<a>(?:le |les )?vend(?:i|imos) .+?),? (?:y|mas|con|,) (?:los )?{_V}(?: pesos)? (?:de|del|por el|por) envio", p):
+        return f"{de(m, 'a')} con envío {N.corto(N._valor(m))}"
+    if m := re.fullmatch(rf"(?P<a>(?:le |les )?vend(?:i|imos) .+?),? (?:y|pero|,) ?(?:me )?(?:cobraron|descontaron|sacaron|quedaron con) {_V}(?: pesos)? (?:de|por|para) (?:la )?comision(?P<x> de [^\d$,]{{2,30}})?", p):
+        donde = re.search(r" (?:por|en) (mercado libre|mercadolibre|facebook|marketplace|instagram|pedidos ?ya|rappi)\b", m["a"])
+        a = de(m, "a")
+        r = N.entender(a[:donde.start()] + a[donde.end():] if donde else a, neg, hoy)
+        if r and r["que"] == "movimiento" and r["tipo"] == "venta":
+            return {"que": "varios", "lista": [r, {"que": "movimiento", "tipo": "gasto", "monto": round(N._valor(m) * 100), "detalle": "comisión" + (" de " + a[donde.start(1):donde.end(1)] if donde else de(m, "x") if m["x"] else ""), **({"fecha": r["fecha"]} if r.get("fecha") else {})}]}
+    if m := re.fullmatch(rf"(?:me |nos )?(?:dieron|dejaron|dio|dejo)(?: una)? (?:{_V}(?: pesos)? de propina|propina de {N._N.format('w')}(?: pesos)?)|propinas?:? (?:de )?{N._N.format('z')}(?: pesos)?", p):
+        return f"vendí propina por {N.corto(N._valor(m, 'v' if m['v'] else 'w' if m['w'] else 'z'))}"
+    if (m := re.fullmatch(rf"(?:me (?:lleve|comi|tome|quede con)|nos (?:llevamos|comimos)|use|usamos|consumi) (?P<x>{_K} [^\d$,]{{2,50}}?)(?: (?:para (?:mi|casa|nosotros|la casa|la familia|el negocio|probar)|en casa))?", p)) and _es(neg, m["x"]):
+        return "regalé " + de(m, "x")
+    if m := re.fullmatch(rf"{_C} (?:ya )?(?:paso a (?:buscar|retirar|levantar)|retiro|vino a buscar|vino por|se llevo|busco|levanto) (?:el |la |los |las |su |sus )(?P<x>[^\d$,]{{2,50}})", p):
+        c = de(m, "c")
+        if any(not n["hecha"] and re.match(r"(?:pedido|encargo)\b", N.llano(n["texto"])) and re.search(rf"\b{re.escape(m['c'])}\b", N.llano(n["texto"])) for n in neg.notas()):
+            return "entregué lo de " + c
+    if m := re.fullmatch(rf"{_C} (?:trabajo|hizo|me trabajo) (?P<h>\d{{1,2}}(?:[.,]5)?) horas? a {_V}(?: pesos)?(?: (?:la hora|por hora|cada una))?", p):
+        total, c = round(N.numero(m["h"]) * N._valor(m) * 100), de(m, "c")
+        return _falta(f"Son {neg.plata(total)}. ¿Ya le pagaste a {c}?", opciones=[{"texto": "Sí, le pagué", "frase": f"le pagué {N.corto(total / 100)} a {c} por {m['h']} horas"}, {"texto": "Todavía no", "frase": f"le debo {N.corto(total / 100)} a {c} por {m['h']} horas"}])
     if m := re.fullmatch(rf"(?:hice|hicimos|fui a hacer) (?:las |unas |la )?compras?(?: (?:por|y gaste|y fueron|de))?,? {_V}(?: pesos)?|(?:las )?compras (?:me |nos )?(?:fueron|salieron|costaron) {N._N.format('w')}(?: pesos)?", p):
         return f"gasté {N.corto(N._valor(m) if m['v'] else N._valor(m, 'w'))} en compras"
     if (m := _ENTREGA.fullmatch(p)) and _es(neg, m["x"]):
@@ -122,6 +150,16 @@ def entender(p, o, neg, hoy, pregunta):
     if re.fullmatch(r"(?:mandale|mandales|mandar|manda|escribile|escribiles|avisale|avisales|recordale|recordales|recorda)(?:le|les)? ?(?:un |el )?(?:mensaje |recordatorio |aviso |whatsapp )?(?:a )?(?:todos |todas )?(?:a )?(?:los|las) que (?:me |nos )?deben", p):
         return {"que": "a_quien_recordar"}
     return None
+
+
+
+def _mercaderia(neg):
+    l = [p for p in neg.productos() if p["stock"] is not None and p["stock"] > 0]
+    if not l:
+        return _dice("No sé cuánto tenés. Decime, por ejemplo: «quedan 12 tortas», y desde ahí lo llevo solo.")
+    S, venta, costo, sin = neg.plata, sum(p["stock"] * p["precio"] for p in l), sum(p["stock"] * p["costo"] for p in l), sum(not p["costo"] for p in l)
+    t = "Te queda:\n" + "\n".join(f"• {p['nombre']}: {N.corto(p['stock'])}" for p in l[:15]) + (f"\nY {len(l) - 15} más." if len(l) > 15 else "")
+    return _dice(t + (f"\nVendiendo todo entran {S(round(venta))}." if venta else "") + (f" Te costó {S(round(costo))}{', sin contar ' + str(sin) + ' que no tienen costo' if sin else ''}." if costo else ""))
 
 
 def _es(neg, x):

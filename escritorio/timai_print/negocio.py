@@ -1175,11 +1175,11 @@ def _producto(p, o, neg):
     if (m := re.fullmatch(r"(?:saca|sacar|sacame|borra|borrar|borrame|elimina|eliminar|quita|quitar) (?:el producto |el |la |los |las )?(?P<que>[^\d$]+?)(?P<l> de (?:la lista|los productos|mis productos|productos))?", p)) and (m["l"] or p.split()[1:3] == ["el", "producto"]):
         prod, por = neg.producto(m["que"])
         return {"que": "sacar_producto", "producto": prod["id"]} if prod and por == 1 else {"que": "falta", "texto": f"No encontré «{_limpiar(o[m.start('que'):m.end('que')])}» en Productos."}
-    if m := re.fullmatch(r"(?:me |nos )?(?P<v>quedan?|hay|tengo|entraron|llegaron|hice|hicimos) (?P<n>\d+(?:[.,]\d{1,3})?|" + "|".join(CANT) + r") (?P<que>.+?)(?: en stock| mas)?", p):
+    if m := re.fullmatch(r"(?:me |nos )?(?P<v>quedan?|hay|tengo|entraron|llegaron|hice|hicimos|hornee|repuse|repusimos|amase|cocine|prepare|cosi|teji|arme) (?P<n>\d+(?:[.,]\d{1,3})?|" + "|".join(CANT) + r") (?P<que>.+?)(?: en stock| mas)?", p):
         prod, por = neg.producto(m["que"])
         if prod and (prod["stock"] is not None or m["v"] in ("queda", "quedan")):
             n = (CANT.get(m["n"]) or numero(m["n"])) * por
-            return {"que": "poner_stock", "producto": prod["id"], "stock": n, "sumar": m["v"] in ("entraron", "llegaron", "hice", "hicimos")}
+            return {"que": "poner_stock", "producto": prod["id"], "stock": n, "sumar": m["v"] not in ("queda", "quedan", "hay", "tengo")}
     if m := re.fullmatch(r"(?:le |les )?(?:regale|regalamos|perdi|perdimos|tire|tiramos|se (?:me |nos )?(?:rompio|rompieron|cayo|cayeron|quemo|quemaron|vencio|vencieron|echo a perder|echaron a perder|pudrio|pudrieron)) (?P<n>\d+(?:[.,]\d{1,3})?|" + "|".join(CANT) + r") (?P<que>.+?)(?:,? (?:que|porque) .+| a [^\d]+| (?:vencid|rot|pasad|quemad)[oa]s?)?", p):
         prod, por = neg.producto(m["que"])
         if prod and prod["stock"] is not None:
@@ -3018,6 +3018,10 @@ class Negocio:
         if x.get("fiado") and not x.get("contacto"):
             return {"texto": "¿A quién se lo fiaste? Decime, por ejemplo: «le vendí 2 tortas a María por 900, fiado»." if tipo == "venta" else "¿A quién se lo debés? Decime, por ejemplo: «le debo 900 a Pedro por harina».", "falta": True}
         fecha = x.get("fecha") or date.today().isoformat()
+        if tipo == "gasto" and (repuso := self._para_revender(x)):   # compró lo mismo que vende: suma a lo que tiene
+            x = {**x, "producto": repuso[0]["id"], "unidades": -repuso[1]}
+        else:
+            repuso = None
         if tipo == "devolucion" and c and c["me_debe"] > 0 and not x.get("en_mano"):   # lo tenía fiado: baja lo que debe, no sale plata
             x = {**x, "fiado": 1}
         mid = self.anotar(tipo, x["monto"], x.get("detalle", ""), x.get("cantidad"), x.get("contacto", ""), x.get("fiado", 0), fecha, x.get("producto"), x.get("unidades", 0), x.get("medio", ""))
@@ -3049,6 +3053,7 @@ class Negocio:
         else:
             t = f"Anotado: {'cobraste' if x.get('horas') else 'vendiste' if tipo == 'venta' else 'gastaste'} {(cosa + (', ' if x.get('unitario') else ' por ')) if cosa and tipo == 'venta' else ''}{monto}{f' en {cosa}' if cosa and tipo == 'gasto' else ''}{f' ({c_n})' if (c_n := c['nombre'] if c else '') else ''}."
         t += f" Fue {MEDIOS[x['medio']]}." if x.get("medio") and not x.get("fiado") and tipo in ("venta", "cobro", "gasto", "pago") else ""
+        t = t.replace("vendiste propina por", "propina de") if q == "propina" else t
         ids = [mid]
         if (plan := x.get("cuotas")) and c and x.get("fiado") and tipo == "venta":
             cobros = self.poner_cuotas(mid, plan["n"], plan["cada"], plan["desde"], plan["ya"])
@@ -3065,7 +3070,14 @@ class Negocio:
         if fecha != date.today().isoformat():
             d = date.fromisoformat(fecha)
             t += f" Con fecha {d.day}/{d.month}."
-        if x.get("producto"):
+        if repuso:
+            p, n = repuso
+            cada = round(x["monto"] / n / 100) * 100 or round(x["monto"] / n)
+            t += f" De «{p['nombre']}» ahora te quedan {corto(p['stock'] + n)}."
+            if abs(cada - p["costo"]) >= max(1, p["costo"] * 0.01):
+                t += f" Te salió {S(cada)} cada uno" + (f" y tenías anotado {S(p['costo'])}." if p["costo"] else ".")
+                return {"texto": t, "id": mid, "opciones": [{"texto": f"Poner {S(cada)} de costo", "frase": f"{p['nombre']} me cuesta {corto(cada / 100)}"}]}
+        elif x.get("producto"):
             p = next((p for p in self.productos() if p["id"] == x["producto"]), None)
             if p and self._raiz(re.sub(r"(?i)^(media )?docenas? de ", "", q)) != self._raiz(p["nombre"]):   # dijo «tortas»: que vea cuál tomé
                 t += f" Usé el precio de «{p['nombre']}»." if x.get("de_lista") else f" {'Volvió a' if tipo == 'devolucion' else 'Lo desconté de'} «{p['nombre']}»." if p["stock"] is not None and x.get("unidades") else ""
@@ -3079,6 +3091,15 @@ class Negocio:
             return ""
         x, hoy = l[0], date.today().isoformat()
         return f" {'Queda 1 cuota' if len(l) == 1 else f'Quedan {len(l)} cuotas'}: la {x['n']} de {x['de']} es de {self.plata(x['monto'])}, {'vencida, era para ' if x['fecha'] < hoy else 'para '}{dia_dicho(x['fecha'])}."
+
+    def _para_revender(self, x):
+        """«Compré 20 alfajores» cuando los alfajores están en Productos y lleva la cuenta: (el producto, cuántas). Si es de una receta, no."""
+        if not x.get("cantidad") or x.get("producto") or not x.get("detalle") or comprado(x["cantidad"], x["detalle"], self):
+            return None
+        p, por = self.producto(x["detalle"])
+        dicho = self._raiz(re.sub(r"(?i)^(?:media )?docenas? de ", "", x["detalle"])).split()
+        nombre = self._raiz(p["nombre"]).split() if p else []
+        return (p, x["cantidad"] * por) if p and p["stock"] is not None and not p.get("unidad") and dicho and dicho[0] == nombre[0] and set(dicho) <= set(nombre) else None
 
     def _con_costos(self, lista, r):
         """Compró algo que está en una receta y le salió distinto: ofrece actualizar los costos."""
