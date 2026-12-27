@@ -9,7 +9,8 @@ import json
 
 from PIL import Image, ImageDraw, ImageFont
 
-from armar_redes import ACENTO, BORDE, CARBON, CREMA, F, FIN, FONDO, H, LOGO, M, SALIDA, SUPERFICIE, TENUE, W, _lineas, _texto, _titulo
+from armar_redes import ACENTO, BORDE, CARBON, CREMA, F, FONDO, H, LOGO, M, SALIDA, SUPERFICIE, TENUE, W, _lineas, _texto, _titulo
+from textos_redes import armar
 
 VERDE = (15, 118, 110)
 # etiqueta, tapa, bajada, [(título, texto o [líneas de código])], cierre, texto de la publicación, hashtags
@@ -170,7 +171,7 @@ def main():
         ims = [tapa(etiqueta, titulo, bajada, len(hojas)), *(hoja(i, len(hojas), *h) for i, h in enumerate(hojas, 1)), cierre(fin)]
         for i, im in enumerate(ims, 1):
             im.save(dir_ / f"{i}.jpg", quality=88, optimize=True)
-        lista.append({"id": n, "imagenes": [f"/redes/carrusel-{n}/{i}.jpg" for i in range(1, len(ims) + 1)], "titulo": titulo, "texto": f"{texto}{FIN}\n\n#Timai {marcas}"})
+        lista.append({"id": n, "imagenes": [f"/redes/carrusel-{n}/{i}.jpg" for i in range(1, len(ims) + 1)], "titulo": titulo, "texto": armar(texto, marcas)})
     (SALIDA / "carruseles.json").write_text(json.dumps(lista, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(len(lista), "carruseles")
 

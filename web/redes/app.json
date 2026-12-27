@@ -1,0 +1,65 @@
+[
+ {
+  "id": "app-1",
+  "imagen": "/redes/app-1.jpg",
+  "titulo": "¿Quién te debe plata?",
+  "texto": "Probalo gratis en timaitec.com\n\nLe preguntás «¿quién me debe?» y te dice quién y cuánto. Nada de buscar en el cuaderno ni en los chats.\n\nLo que anotás queda en tu computadora.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #Uruguay #Negocios",
+  "alt": "¿Quién te debe plata? La app Timai contesta: te deben 2.990 pesos, Ana 1.780, Carla 890 y Bruno 320."
+ },
+ {
+  "id": "app-2",
+  "imagen": "/redes/app-2.jpg",
+  "titulo": "Dejá el cuaderno.",
+  "texto": "Probalo gratis en timaitec.com\n\nEscribís «le vendí 2 tortas a Ana, fiado» y listo: Timai busca el precio, hace la cuenta y lo anota.\n\n¿Te equivocaste? Tocás Deshacer.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #Uruguay #Ventas",
+  "alt": "Dejá el cuaderno. La app Timai anota una venta: Ana te debe 1.780 pesos."
+ },
+ {
+  "id": "app-3",
+  "imagen": "/redes/app-3.jpg",
+  "titulo": "¿La caja no te da?",
+  "texto": "Probalo gratis en timaitec.com\n\nContás la plata, ponés el número y Timai te dice si falta, si sobra y cuánto.\n\nTambién podés contar por billetes.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #Uruguay #Negocios",
+  "alt": "¿La caja no te da? La app Timai cuenta la caja: faltan 150 pesos."
+ },
+ {
+  "id": "app-4",
+  "imagen": "/redes/app-4.jpg",
+  "titulo": "¿Cuánto te cuesta hacer esa torta?",
+  "texto": "Probalo gratis en timaitec.com\n\nPonés qué lleva, cuánto te lleva hacerla y cuánto vale tu hora. Timai te dice lo que te cuesta y lo que te deja.\n\nCapaz que la estás vendiendo barata.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #Pasteleria #Uruguay",
+  "alt": "¿Cuánto te cuesta hacer esa torta? La app Timai calcula: la torta cuesta 566 pesos y vendida a 890 deja 324."
+ },
+ {
+  "id": "app-5",
+  "imagen": "/redes/app-5.jpg",
+  "titulo": "Un sorteo, en un minuto.",
+  "texto": "Probalo gratis en timaitec.com\n\nPegás los nombres, tocás Sortear y ya tenés quién ganó, un suplente y la imagen para publicar.\n\n¿Qué sortearías vos?\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Sorteo #Emprendedores #Uruguay",
+  "alt": "Un sorteo, en un minuto. La app Timai muestra quién ganó un sorteo: Elena Castro."
+ },
+ {
+  "id": "app-6",
+  "imagen": "/redes/app-6.jpg",
+  "titulo": "¿No sabés qué publicar?",
+  "texto": "Probalo gratis en timaitec.com\n\nTimai te da tres ideas para la semana con lo que vos vendés, y el texto ya empezado.\n\nVos ponés la foto.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #RedesSociales #Uruguay",
+  "alt": "¿No sabés qué publicar? La app Timai propone tres ideas para publicar en la semana."
+ },
+ {
+  "id": "app-7",
+  "imagen": "/redes/app-7.jpg",
+  "titulo": "Tu imagen para vender, sin diseñar.",
+  "texto": "Probalo gratis en timaitec.com\n\nElegís el producto y sale la imagen con el nombre, el precio y tu marca. ¿No te gusta? Tocás Otra idea.\n\nTe la bajás y la publicás.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #Diseño #Uruguay",
+  "alt": "Tu imagen para vender, sin diseñar. Tres imágenes de alfajores a 95 pesos hechas con Timai."
+ },
+ {
+  "id": "app-8",
+  "imagen": "/redes/app-8.jpg",
+  "titulo": "Un cartel y ya te encuentran.",
+  "texto": "Probalo gratis en timaitec.com\n\nUn cartel con código QR para el mostrador, la vidriera o el paquete. Lo escanean y te escriben.\n\nProbá con este: te lleva a nuestra página.\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #QR #Uruguay",
+  "alt": "Un cartel y ya te encuentran. Un cartel con código QR que lleva a timaitec.com."
+ },
+ {
+  "id": "video-1",
+  "imagen": "",
+  "titulo": "¿Vendés algo? Mirá esto.",
+  "texto": "Probalo gratis en timaitec.com\n\nAnotás las ventas como hablás, sabés quién te debe, te arma la imagen para vender y hasta te hace el sorteo.\n\nTodo lo que ves es la app andando.\n\n¿Qué le agregarías?\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta.\n\n#Timai #Emprendedores #Uruguay #Negocios #InteligenciaArtificial",
+  "alt": ""
+ }
+]

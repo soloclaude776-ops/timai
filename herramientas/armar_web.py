@@ -794,7 +794,7 @@ def desktop():
         ("img/app-recibo.webp", "Un recibo de Timai con el nombre del negocio, el monto y lo que queda pendiente", "El recibo de un pago, listo para mandar."),
         ("img/app-receta.webp", "Qué lleva una torta: harina, huevos y chocolate, con lo que cuesta cada cosa y cuánto deja", "Lo que lleva cada producto y cuánto te deja."),
         ("img/app-etiquetas.webp", "Una hoja de etiquetas de precio lista para imprimir y cortar", "Etiquetas de precio para imprimir y cortar"),
-        ("img/app-qr.webp", "Un cartel con código QR que lleva al WhatsApp del negocio, listo para imprimir", "Un cartel con QR para el mostrador"),
+        ("img/app-qr.webp", "Un cartel con código QR para que te encuentren, listo para imprimir", "Un cartel con QR para el mostrador"),
         ("img/app-fijos.webp", "La caja del mes con los gastos fijos, cuáles ya se pagaron y cuáles faltan", "Los gastos fijos: qué pagaste y qué falta"),
         ("img/app-caja.webp", "Contar la caja por billetes: hay $4.130 y Timai avisa que faltan $150", "Contar la caja y ver si da"),
         ("img/app-sorteo.webp", "Un sorteo con siete participantes, quién ganó y botones para hacer la imagen y copiar el texto", "Un sorteo, del anuncio a quién ganó"),

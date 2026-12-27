@@ -68,7 +68,11 @@ async function api(ruta, opciones = {}) {
 }
 const post = (ruta, cuerpo) => api(ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo || {}) });
 // Hace algo y, si falla, muestra el motivo en vez de romperse en silencio.
-async function intentar(fn) { try { return await fn(); } catch (e) { aviso(e.message, "error"); } }
+async function intentar(fn) { try { return await fn(); } catch (e) {
+  // Una falla nuestra no se cuenta en inglés: queda en la consola y acá va algo que se entienda.
+  const nuestra = e instanceof TypeError || e instanceof ReferenceError || e instanceof SyntaxError; if (nuestra) console.error(e);
+  aviso(nuestra ? "Algo no anduvo. Probá de nuevo." : e.message, "error");
+} }
 
 function aviso(texto, nivel = "info", notificar = false) {
   const n = el("div", { className: `aviso ${nivel}`, textContent: texto, onclick: () => n.remove() });

@@ -73,7 +73,7 @@ function unProyecto(raiz, pid) {
     const pintarCharlas = (l) => charlas.replaceChildren(...(l.length ? l.map((c) => el("li", {}, icono("chat", 17), el("a", { href: `#/chat/${c.id}`, textContent: c.titulo }), el("small", { className: "tenue", textContent: hace(c.tocado) }))) : [el("li", { className: "tenue", textContent: "Todavía no charlaron de esto. Escribí arriba para empezar." })]));
     pintarCharlas(d.charlas);
 
-    const inst = el("textarea", { rows: 6, value: p.instrucciones || "", placeholder: "Lo que Timai tiene que tener en cuenta siempre en este proyecto." });
+    const inst = el("textarea", { "aria-label": "Instrucciones del proyecto", rows: 6, value: p.instrucciones || "", placeholder: "Lo que Timai tiene que tener en cuenta siempre en este proyecto." });
     const guardar = boton("Guardar", () => intentar(async () => { await cambiar({ instrucciones: inst.value }); guardar.disabled = true; aviso("Guardado.", "ok"); }), { clase: "btn chico primario" });
     guardar.disabled = true;
     inst.oninput = () => (guardar.disabled = inst.value === p.instrucciones);

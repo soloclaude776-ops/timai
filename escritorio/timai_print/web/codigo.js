@@ -204,13 +204,15 @@ function taller(raiz, pid, cid) {
     bSenalar.hidden = bGrande.hidden = m !== "vista";
     if (m === "vista") probar(); else { prueba.removeAttribute("src"); servido = ""; quejas.hidden = true; }
   }
+  let relojPrueba = 0;
   function probar() {
     if (modo !== "vista") return;
     const p = paginaDePrueba();
     if (!p) return ponerModo("codigo");
     quejas.hidden = true;
     servido = vista + p.split("/").map(encodeURIComponent).join("/");
-    prueba.src = `${servido}?t=${Date.now()}`;
+    clearTimeout(relojPrueba);   // al abrir un proyecto llegan dos pedidos seguidos: se carga una sola vez
+    relojPrueba = setTimeout(() => { if (modo === "vista") prueba.src = `${servido}?t=${Date.now()}`; }, 150);
   }
   const oir = (ev) => {
     if (ev.source !== prueba.contentWindow) return;

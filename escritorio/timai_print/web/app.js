@@ -66,7 +66,7 @@ function ponerModo(modo) {
 }
 function pintarPie() {
   const r = app.cuenta;
-  $("#btn-cuenta").replaceChildren(icono("ajustes"), el("span", {}, el("b", { textContent: "Ajustes" }), el("small", { textContent: r?.vinculado ? r.email : "Sin cuenta" })));
+  $("#btn-cuenta").setAttribute("aria-label", "Ajustes"); $("#btn-cuenta").replaceChildren(icono("ajustes"), el("span", {}, el("b", { textContent: "Ajustes" }), el("small", { textContent: r?.vinculado ? r.email : "Sin cuenta" })));
 }
 // Las charlas, juntas por fecha. Muestra 50 y las demás se piden.
 let cuantasCharlas = 50;

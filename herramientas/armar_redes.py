@@ -19,7 +19,7 @@ W, H, M = 1080, 1350, 72
 FONDO, SUPERFICIE, BORDE = (20, 22, 25), (35, 39, 43), (52, 58, 63)
 CREMA, TENUE, ACENTO, CARBON = (244, 243, 239), (168, 173, 177), (45, 212, 191), (20, 22, 25)
 F = "C:/Windows/Fonts/"
-FIN = "\n\nTimai es un agente de IA hecho en Uruguay. Gratis durante la beta: timaitec.com"
+from textos_redes import armar
 
 # (tipo, etiqueta, título, título en color, contenido, texto de la publicación, hashtags)
 #   charla: [(quién, texto)…] · puntos: [texto…] · codigo: «líneas» · foto: (archivo, epígrafe)
@@ -235,7 +235,7 @@ def main():
     for n, (tipo, etiqueta, a, b, contenido, texto, marcas) in enumerate(POSTS, 1):
         dibujar(tipo, etiqueta, a, b, contenido).save(SALIDA / f"{n:02d}.jpg", quality=88, optimize=True)
         dice = " ".join(x[1] for x in contenido) if tipo == "charla" else contenido[1] if tipo == "foto" else " ".join(x for x in contenido if x)
-        lista.append({"id": n, "imagen": f"/redes/{n:02d}.jpg", "titulo": f"{a} {b}", "texto": f"{texto}{FIN}\n\n#Timai {marcas}", "alt": f"{a} {b} {dice}"[:900]})
+        lista.append({"id": n, "imagen": f"/redes/{n:02d}.jpg", "titulo": f"{a} {b}", "texto": armar(texto, marcas), "alt": f"{a} {b} {dice}"[:900]})
     (RAIZ / "relay" / "app" / "redes.json").write_text(json.dumps(lista, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(len(lista), "publicaciones,", sum(x.stat().st_size for x in SALIDA.glob("*.jpg")) // 1024, "KB")
 

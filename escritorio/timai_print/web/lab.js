@@ -61,10 +61,11 @@ Vistas.imagenes = {
     const mirar = () => intentar(async () => {
       const x = (await api("/api/ecosistema")).funciones.find((y) => y.id === "imagenes");
       crear.disabled = !x.conectada;
-      estado.replaceChildren(x.conectada ? "" : el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: "Todavía está en el laboratorio" }), el("p", { textContent: `La pantalla ya está lista. Falta ${x.falta[0].toLowerCase()}${x.falta.slice(1)} Mientras tanto, en Diseño podés usar tus fotos.` })), botonAvisame(x)));
+      const mia = app.cuenta?.vinculado;
+      estado.replaceChildren(x.conectada ? "" : el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: mia ? "Ahora no se puede dibujar" : "Dibujar viene con tu cuenta" }), el("p", { textContent: mia ? "Probá en un rato. Mientras tanto, en Diseño podés usar tus fotos." : "Entrá con tu cuenta de Timai y lo tenés acá, gratis. Mientras tanto, en Diseño podés usar tus fotos." })), mia ? null : boton("Entrar", () => entrarCuenta(), { clase: "btn primario" })));
     });
     mirar();
-    return { alEvento(tipo) { if (tipo === "funciones") mirar(); } };
+    return { alEvento(tipo) { if (tipo === "funciones" || tipo === "cuenta") mirar(); } };
   },
 };
 

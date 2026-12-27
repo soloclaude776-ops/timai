@@ -59,7 +59,7 @@ try {
     a.slice(b.length).forEach((y) => y.remove());
   };
   const estilos = [];
-  // Acompaña lo que se va escribiendo, salvo que la persona se haya puesto a mirar otra parte.
+  /* Acompaña lo que se va escribiendo, salvo que la persona se haya puesto a mirar otra parte. */
   let acompaña = true;
   ["wheel", "touchmove", "keydown", "pointerdown"].forEach((t) => addEventListener(t, () => { acompaña = false; setTimeout(() => { acompaña = innerHeight + scrollY > document.documentElement.scrollHeight - 80; }, 400); }, { passive: true }));
   const vivo = (html) => {
