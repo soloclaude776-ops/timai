@@ -779,7 +779,45 @@ def _no_esta(quien):
 SIGUEN = {"resumen": "periodo", "sumar": "periodo", "por_medio": "periodo", "gane_con": "periodo", "saldo": "contacto", "compras": "contacto", "telefono": "contacto"}
 
 
+_VENDI = r"(?:llevo vendido|he vendido|vendi|vendimos|estoy vendiendo|vendo|hice|facture)"
+
+
+def _historia(p, o, neg):
+    """Preguntas que miran para atrás: quién dejó de comprar, el mejor mes, un tiempo contra otro."""
+    if m := (re.fullmatch(r"(?:que |cuales? |los )?(?:quien(?:es)?|clientes?)(?: que| son los que)? (?:(?:hace (?:mucho|rato|tiempo|un tiempo|bastante)(?: tiempo)?|hace (?P<n>\d{1,3}) dias|hace (?P<u>un|dos|tres) mes(?:es)?) que )?(?:ya )?no (?:me |nos )?(?:compran?|compraron|compro|vuelven?|volvieron|volvio|vienen?|vinieron|vino|aparecen?)(?: mas)?(?: hace (?:mucho|rato|tiempo|un tiempo|bastante)(?: tiempo)?| hace (?P<n2>\d{1,3}) dias| hace (?P<u2>un|dos|tres) mes(?:es)?)?", p)
+              or re.fullmatch(r"a quien(?:es)? (?:hace (?:mucho|rato|tiempo) que )?no (?:le|les) (?:vendo|vendi|vendimos)(?: nada)?(?: hace (?:(?:mucho|rato|tiempo)|(?P<n>\d{1,3}) dias|(?P<u>un|dos|tres) mes(?:es)?))?(?P<n2>)(?P<u2>)", p)):
+        n, u = m["n"] or m["n2"], m["u"] or m["u2"]
+        return {"que": "no_vuelven", "dias": max(int(n), 1) if n else {"un": 30, "dos": 60, "tres": 90}.get(u, 30)}
+    if m := (re.fullmatch(r"(?:cuando|que dia) (?:fue )?(?:la )?ultima (?:vez|compra)(?: que)? (?:me |nos |le |les )?(?:compro |vino |vendi |vendimos |de )?(?:a |al )?(?P<c>[^\d$,]{2,40})", p) or re.fullmatch(r"(?:cuando|que dia|hace cuanto(?: que)?) (?:fue que )?(?:no )?(?:me |nos )?(?:compro|compra)(?: por ultima vez)? (?P<c>[^\d$,]{2,40}?)(?: por ultima vez)?", p)):
+        c = neg.contacto(o[m.start("c"):m.end("c")])
+        return {"que": "ultima_compra", "contacto": c["id"]} if c else _no_esta(o[m.start("c"):m.end("c")])
+    if m := re.fullmatch(r"que (?:es lo que )?(?:(?:me |nos )?(?:compra|lleva|pide) (?:siempre|mas|seguido|casi siempre|normalmente)|(?:siempre|casi siempre|normalmente) (?:me |nos )?(?:compra|lleva|pide)|suele (?:comprar|llevar|pedir)) (?P<c>[^\d$,]{2,40})", p):
+        c = neg.contacto(o[m.start("c"):m.end("c")])
+        return {"que": "habitual", "contacto": c["id"]} if c else _no_esta(o[m.start("c"):m.end("c")])
+    if re.fullmatch(r"(?:cual (?:es|fue) )?(?:mi|el) mejor mes(?: de ventas| del ano)?|(?:cual (?:es|fue) (?:el )?|en que |que )mes (?:en )?(?:el )?(?:que )?(?:mas (?:vendi|vendimos)|(?:vendi|vendimos) mas)", p):
+        return {"que": "mejor_mes"}
+    if re.fullmatch(r"(?:que|cuales?|cual) (?:es |son )?(?:los |el |lo que )?(?:productos? )?(?:que )?(?:(?:casi )?no (?:se venden?|vendo|vendi|estoy vendiendo|sale|salen)(?: nunca| nada)?|(?:menos (?:se venden?|vendo|vendi)|(?:se venden?|vendo|vendi) menos))", p) and neg.productos():
+        return {"que": "no_se_vende"}
+    if m := re.fullmatch(rf"en que (?:es lo que )?(?:mas (?:gasto|gaste|gastamos|se (?:me )?va la plata)|(?:gasto|gaste|gastamos|se (?:me )?va) (?:mas|(?:mas )?la plata|mas plata))(?: {_PERIODO})?", p):
+        return {"que": "gasto_mas", "periodo": _periodo_dicho(m["per"])}
+    if m := re.fullmatch(rf"cuanto {_VENDI}(?: {_PERIODO})? (?:en promedio(?: por dia)?|(?:por dia|por dia en promedio)|de promedio(?: por dia)?)|cual es mi promedio(?: de ventas)?(?: por dia)?|(?:cuanto vendo|promedio de ventas) por dia", p):
+        return {"que": "promedio", "periodo": _periodo_dicho(m["per"])}
+    if m := re.fullmatch(rf"(?:estoy vendiendo|{_VENDI}|vengo|vamos|voy) (?:mas|menos|mejor|peor)(?: o (?:menos|mas|peor|mejor))?(?: (?:este mes|esta semana|hoy))? que (?P<con>ayer|(?:en |la )?(?:semana pasada|pasada)|(?:en )?el (?:mes )?pasado)", p):
+        c = "ayer" if m["con"] == "ayer" else "semana" if "pasada" in m["con"] else "mes"
+        return {"que": "comparar", "con": "semana" if "esta semana" in p else c}
+    if m := re.fullmatch(rf"cuanto (?P<v>vendi|vendimos|gaste|gastamos) (?:entre )?(?P<l>.+ y .+)", p):
+        partes = [x.strip() for x in m["l"].split(" y ")]
+        partes = [("la semana pasada" if x in ("la pasada", "la anterior") else "el mes pasado" if x in ("el pasado", "el anterior") else x) for x in partes]
+        if 2 <= len(partes) <= 4 and all(re.fullmatch(_PERIODO, x) for x in partes):
+            return {"que": "juntos", "campo": "ventas" if m["v"][0] == "v" else "gastos", "periodos": [_periodo_dicho(x) for x in partes]}
+    if m := re.fullmatch(r"(?P<c>[^\d$,]{2,40}?) (?:ya )?(?:me |nos )pago (?:una|la|otra|la primera|la segunda|la ultima) cuota", p):
+        return {"que": "falta", "texto": f"¿De cuánto fue la cuota? Decime, por ejemplo: «{_nombre(o[m.start('c'):m.end('c')])} me pagó 500»."}
+    return None
+
+
 def _consulta(p, o, neg):
+    if r := _historia(p, o, neg):
+        return r
     antes, cuando = neg.ultima
     if p.startswith("y ") and time.time() - cuando < 600 and (clave := SIGUEN.get(antes.get("que"))):   # «¿y ayer?», «¿y Bruno?»: la misma pregunta de recién
         if clave == "periodo" and (m := re.fullmatch(rf"y {_PERIODO}", p)):
@@ -2227,6 +2265,8 @@ class Negocio:
             l = [m for m in self.movimientos(d.isoformat(), h.isoformat(), pedido["contacto"], 1_000_000) if (m["tipo"] == pedido["tipo"] or (m["tipo"], pedido["tipo"]) == ("devolucion", "venta")) and busca <= set(self._raiz(f"{m['que'] or ''} {nombres.get(m['producto_id'], '')}").split())]
             verbo, quien = ("vendiste", "gastaste")[pedido["tipo"] == "gasto"], next((f" a {c['nombre']}" for c in self.contactos() if c["id"] == pedido["contacto"]), "")
             cosa = f" {'en' if pedido['tipo'] == 'gasto' else 'de'} {pedido['cosa']}" if busca else ""
+            if not l and " y " in pedido["cosa"]:   # «¿cuánto vendí de tortas y alfajores?»: cada cosa por separado
+                return {"texto": " ".join(self.hacer({**pedido, "cosa": x.strip()})["texto"] for x in pedido["cosa"].split(" y ")[:4] if x.strip())}
             if not l:
                 return {"texto": f"{titulo} no hay nada anotado{cosa}{quien}."}
             signo = lambda m: -1 if m["tipo"] == "devolucion" else 1
@@ -2286,6 +2326,88 @@ class Negocio:
         if que == "mejor_dia":
             f = self.a._uno(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') GROUP BY fecha ORDER BY v DESC LIMIT 1")
             return {"texto": f"El día que más vendiste fue {dia_dicho(f['fecha'])}: {S(f['v'])}." + next((" " + t for _, t in self.analisis()["dice"] if t.startswith("Tu mejor día")), "") if f and f["v"] > 0 else "Todavía no hay ventas anotadas."}
+        if que == "no_vuelven":
+            hoy = date.today()
+            l = self.a._leer("SELECT c.nombre, c.telefono, MAX(m.fecha) AS u FROM neg_movimientos m JOIN neg_contactos c ON c.id=m.contacto_id WHERE m.tipo='venta' GROUP BY c.id ORDER BY u")
+            if not l:
+                return {"texto": "Todavía no anotaste a quién le vendés. Decime, por ejemplo: «le vendí 2 tortas a Ana»."}
+            viejos = [(x["nombre"], (hoy - date.fromisoformat(x["u"])).days) for x in l if (hoy - date.fromisoformat(x["u"])).days >= pedido["dias"]]
+            if not viejos:
+                return {"texto": f"Todos tus clientes te compraron en los últimos {pedido['dias']} días."}
+            return {"texto": f"Hace {pedido['dias']} días o más que no te {'compra' if len(viejos) == 1 else 'compran'}:\n" + "\n".join(f"• {n}: {d} días" for n, d in sorted(viejos, key=lambda x: x[1])[:10]) + (f"\nY {len(viejos) - 10} más." if len(viejos) > 10 else "") + "\nPodés escribirles un saludo y contarles algo nuevo."}
+        if que in ("ultima_compra", "habitual"):
+            c, l = de(), [m for m in self.movimientos(contacto=pedido["contacto"], limite=1_000_000) if m["tipo"] == "venta"]
+            if not l:
+                return {"texto": f"{c['nombre']} todavía no te compró nada."}
+            cosa = lambda m: " ".join(t for t in (corto(m["cantidad"]) if m["cantidad"] else "", m["que"] or "") if t)
+            if que == "ultima_compra":
+                m, dias = l[0], (date.today() - date.fromisoformat(l[0]["fecha"])).days
+                return {"texto": f"La última vez que te compró {c['nombre']} fue {dia_dicho(m['fecha'])}{f', hace {dias} días' if dias > 1 else ''}: {cosa(m) + ', ' if m['que'] else ''}{S(m['monto'])}."}
+            suma, nombres = {}, {p["id"]: p["nombre"] for p in self.productos()}
+            for m in l:
+                if nom := nombres.get(m["producto_id"]) or m["que"]:
+                    suma.setdefault(self._raiz(nom), [nom, set()])[1].add(m["fecha"])
+            orden = sorted(suma.values(), key=lambda x: -len(x[1]))[:4]
+            if not orden:
+                return {"texto": f"{c['nombre']} te compró {len(l)} {'vez' if len(l) == 1 else 'veces'}, pero sin anotar qué."}
+            return {"texto": f"Lo que más te compra {c['nombre']}:\n" + "\n".join(f"• {n[:1].upper() + n[1:]}: {len(v)} {'día' if len(v) == 1 else 'días'}" for n, v in orden)}
+        if que == "mejor_mes":
+            l = self.a._leer(f"SELECT substr(fecha,1,7) AS mes, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') GROUP BY mes HAVING v>0 ORDER BY v DESC LIMIT 4")
+            if not l:
+                return {"texto": "Todavía no hay ventas anotadas."}
+            ahora = date.today().isoformat()[:7]
+            nom = lambda x: _MESES[int(x["mes"][5:]) - 1] + ("" if x["mes"][:4] == ahora[:4] else f" de {x['mes'][:4]}")
+            va = " y todavía no terminó" if l[0]["mes"] == ahora else ""
+            if len(l) == 1:
+                return {"texto": f"Por ahora solo hay ventas en {nom(l[0])}: {S(l[0]['v'])}{va}."}
+            return {"texto": f"Tu mejor mes fue {nom(l[0])}: vendiste {S(l[0]['v'])}{va}.\nLe siguen:\n" + "\n".join(f"• {nom(x).capitalize()}: {S(x['v'])}" for x in l[1:])}
+        if que == "no_se_vende":
+            desde = (date.today() - timedelta(days=30)).isoformat()
+            v = {f["p"]: f["u"] for f in self.a._leer("SELECT producto_id AS p, MAX(fecha) AS u FROM neg_movimientos WHERE tipo='venta' AND producto_id IS NOT NULL GROUP BY producto_id")}
+            l = sorted((p for p in self.productos() if v.get(p["id"], "") < desde), key=lambda p: v.get(p["id"], ""))
+            if not l:
+                return {"texto": "Todos tus productos se vendieron en los últimos 30 días."}
+            return {"texto": "Lo que no se vendió en los últimos 30 días:\n" + "\n".join(f"• {p['nombre']}: " + (f"la última fue {dia_dicho(v[p['id']])}" if p["id"] in v else "sin ventas anotadas") for p in l[:10]) + (f"\nY {len(l) - 10} más." if len(l) > 10 else "")}
+        if que == "gasto_mas":
+            d, h, titulo = self.periodo(pedido["periodo"])
+            l = self.a._leer("SELECT que, SUM(monto) AS v FROM neg_movimientos WHERE tipo='gasto' AND fecha>=? AND fecha<=? GROUP BY limpio(que) ORDER BY v DESC", d.isoformat(), h.isoformat())
+            if not l:
+                return {"texto": f"{titulo} no hay gastos anotados."}
+            todo = sum(x["v"] for x in l)
+            return {"texto": f"{titulo} gastaste {S(todo)}:\n" + "\n".join(f"• {(x['que'] or 'sin detalle')[:1].upper()}{(x['que'] or 'sin detalle')[1:]}: {S(x['v'])}" + (f" ({round(x['v'] * 100 / todo)}%)" if len(l) > 1 else "") for x in l[:5]) + (f"\nY {len(l) - 5} más." if len(l) > 5 else "")}
+        if que == "promedio":
+            d, h, titulo = self.periodo(pedido["periodo"])
+            f = self.a._uno(f"SELECT COALESCE(SUM({NETO}),0) AS v, COUNT(DISTINCT CASE WHEN tipo='venta' THEN fecha END) AS dias, MIN(fecha) AS primero FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? AND fecha<=?", d.isoformat(), h.isoformat())
+            if f["v"] <= 0 or not f["dias"]:
+                return {"texto": f"{titulo} todavía no hay ventas anotadas."}
+            arranco = self.a._uno("SELECT MIN(fecha) AS f FROM neg_movimientos")["f"]   # antes de empezar a anotar no son días sin vender
+            n, de_corrido = f["dias"], (min(h, date.today()) - max(d, date.fromisoformat(arranco))).days + 1
+            return {"texto": f"{titulo} vendiste {S(f['v'])} en {n} {'día' if n == 1 else 'días'} con ventas: {S(round(f['v'] / n / 100) * 100)} por día." + (f" Contando todos los días, {S(round(f['v'] / de_corrido / 100) * 100)}." if de_corrido > n else "")}
+        if que == "comparar":
+            hoy = date.today()
+            if pedido["con"] == "ayer":
+                a, b, ti, tj = (hoy, hoy), (hoy - timedelta(days=1),) * 2, "Hoy", "ayer"
+            elif pedido["con"] == "semana":
+                lunes = hoy - timedelta(days=hoy.weekday())
+                a, b, ti, tj = (lunes, hoy), (lunes - timedelta(days=7), hoy - timedelta(days=7)), "Esta semana", "la semana pasada a esta altura"
+            else:
+                fin = hoy.replace(day=1) - timedelta(days=1)
+                b = (fin.replace(day=1), fin.replace(day=min(hoy.day, fin.day)))
+                a, ti, tj = (hoy.replace(day=1), hoy), "Este mes", "el mes pasado" + (" a esta altura" if b[1] != fin else "")
+            x, y = (self.totales(d.isoformat(), h.isoformat())["ventas"] for d, h in (a, b))
+            if x <= 0 and y <= 0:
+                return {"texto": f"No hay ventas anotadas ni {ti.lower()} ni {tj}."}
+            if y <= 0 or x <= 0:
+                return {"texto": f"{ti} vendiste {S(x)}. {tj[:1].upper()}{tj[1:]}, {S(y)}."}
+            dif = round((x - y) * 100 / y)
+            return {"texto": f"{'Casi lo mismo' if abs(dif) < 3 else 'Sí, vendiste más' if x > y else 'No, vendiste menos'}. {ti} van {S(x)} y {tj} eran {S(y)}" + ("." if abs(dif) < 3 else f": {S(abs(x - y))} {'más' if x > y else 'menos'}.")}
+        if que == "juntos":
+            ts, campo = [self.periodo(x) for x in pedido["periodos"]], pedido["campo"]
+            ts = [(d, h, t, self.totales(d.isoformat(), h.isoformat())[campo]) for d, h, t in ts]
+            orden = sorted(ts, key=lambda x: x[0])
+            pisan = any(a[1] >= b[0] for a, b in zip(orden, orden[1:]))
+            verbo = "vendiste" if campo == "ventas" else "gastaste"
+            return {"texto": ("" if pisan else f"En total {verbo} {S(sum(x[3] for x in ts))}. ") + ". ".join(f"{t} {S(v)}" if not pisan else f"{t} {verbo} {S(v)}" for _, _, t, v in ts) + "."}
         if que == "caja":
             if e := self.efectivo():
                 pasa = " y ".join(x for x in (f"entró {S(e['entro'])}" if e["entro"] else "", f"salió {S(e['salio'])}" if e["salio"] else "") if x)
