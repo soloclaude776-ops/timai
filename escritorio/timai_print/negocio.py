@@ -371,6 +371,8 @@ def entender(texto, negocio, hoy=None):
     o = _a_cifras(re.sub(rf"(?i)(?:\b({'|'.join(CANT)}))? ?\bpor ciento\b", lambda m: (corto(CANT[m[1].lower()]) if m[1] else "") + "%", o))   # si no, «ciento» se lee 100
     if not pregunta and (r := _de_caja(llano(o), negocio)):
         return r
+    if not pregunta and (r := repartidos.entender(llano(o), o, negocio, hoy or date.today())):
+        return r
     if r := senas.entender(llano(o), o, negocio, pregunta) or (pedido_a_mano(texto, negocio) if de_otro else None):
         return r
     dia = date.today().isoformat()   # el total del día, cuando ya hay ventas anotadas, las contaría dos veces
@@ -2427,6 +2429,8 @@ class Negocio:
             return medidas.guardar(self, pedido)
         if que == "senas":
             return senas.hacer(self, pedido)
+        if que == "repartido":
+            return repartidos.hacer(self, pedido)
         if que == "cumple":
             return cumples.anotar(self, pedido)
         if que == "ver_meta":
@@ -2777,8 +2781,10 @@ class Negocio:
                 return {"texto": f"Borré la anotación «{nota['texto'][:120]}»."}
             if not u:
                 return {"texto": "No hay nada para borrar."}
-            self.borrar(u["id"])
-            return {"texto": f"Borré {_LA.get(u['tipo'], 'el ' + u['tipo'])} de {S(u['monto'])}{' («' + u['que'] + '»)' if u['que'] else ''}."}
+            otros = repartidos.juntos(self, u)   # un pago mitad en efectivo y mitad por transferencia se borra entero
+            for x in [*otros, u]:
+                self.borrar(x["id"])
+            return {"texto": f"Borré {_LA.get(u['tipo'], 'el ' + u['tipo'])} de {S(u['monto'] + sum(x['monto'] for x in otros))}{' («' + u['que'] + '»)' if u['que'] else ''}."}
         vuelto = "" if "vuelto" not in pedido else f" Vuelto: {S(pedido['vuelto'])}." if pedido["vuelto"] else " Pagó justo, no hay vuelto."
         if que == "varios":
             if any(x.get("fiado") and not x.get("contacto") for x in pedido["lista"]):
@@ -3079,4 +3085,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cumples, medidas, oficios, planes, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cumples, medidas, oficios, planes, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
