@@ -6,7 +6,7 @@ const ESTILOS_PAGINA = [["toldo", "Toldo"], ["vidriera", "Vidriera"], ["carta", 
 
 const CSS_PAGINA = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--fondo);color:var(--tinta);font:17px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;padding-bottom:110px}
 h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}main,header{width:min(100% - 40px,980px);margin-inline:auto}h1{line-height:1.02;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
-.frase{text-wrap:pretty}.foto{display:block;width:100%;object-fit:cover}li b,.precio{font-weight:700}.precio{white-space:nowrap}
+.frase{text-wrap:pretty}.foto{display:block;width:100%;object-fit:cover}li b,.precio{font-weight:700}.precio{white-space:nowrap}.trato{display:inline-block;margin-left:10px;padding:2px 9px;border-radius:99px;background:var(--detalle);color:var(--sobre);font:700 13px/1.5 "Segoe UI",system-ui,sans-serif;white-space:nowrap}
 .cant{display:inline-flex;align-items:center;gap:4px}.cant button{width:44px;height:44px;border-radius:50%;border:2px solid currentColor;background:none;color:inherit;font-family:inherit;font-size:26px;font-weight:600;line-height:1;padding:0 0 3px;cursor:pointer;touch-action:manipulation}.cant output{min-width:30px;text-align:center;font-weight:700}.cant [data-d="-1"]:disabled{opacity:.3;cursor:default}
 .pedir{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:16px 26px;border-radius:40px;background:var(--detalle);color:var(--sobre);font-weight:700;font-size:18px;text-align:center;text-decoration:none;box-shadow:0 0 0 4px var(--fondo),0 10px 30px rgba(0,0,0,.28)}
 button:focus-visible,a:focus-visible{outline:3px solid var(--tinta);outline-offset:3px}footer{width:min(100% - 40px,980px);margin:44px auto 0;font-size:15px}
@@ -19,7 +19,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--tinta);outline-offs
 // Lo que corre en la página publicada: sumar, restar y escribir el pedido.
 const JS_PAGINA = `(()=>{const D=JSON.parse(document.getElementById("datos").textContent),n=D.p.map(()=>0),a=document.querySelector(".pedir"),
 $=(c)=>{const r=c%100;return D.m+(D.m==="$"?"":" ")+String(Math.floor(c/100)).replace(/\\B(?=(\\d{3})+$)/g,".")+(r?","+String(r).padStart(2,"0"):"")};
-const ver=()=>{const l=D.p.map((p,i)=>[p,n[i]]).filter((x)=>x[1]),t=l.reduce((s,x)=>s+x[0][1]*x[1],0),falta=l.some((x)=>!x[0][1]);
+const ver=()=>{const l=D.p.map((p,i)=>[p,n[i]]).filter((x)=>x[1]),t=l.reduce((s,x)=>{const c=x[0][3]||0,k=c?Math.floor(x[1]/c):0;return s+k*(x[0][4]||0)+x[0][1]*(x[1]-k*c)},0),falta=l.some((x)=>!x[0][1]);
 a.textContent=l.length?"Pedir por WhatsApp"+(t?" · "+$(t):""):"Escribinos por WhatsApp";
 a.href="https://wa.me/"+D.w+"?text="+encodeURIComponent(l.length?"Hola, quiero pedir:\\n"+l.map((x)=>"• "+x[1]+" × "+x[0][0]).join("\\n")+(t?"\\n"+(falta?"Total sin contar lo que no tiene precio: ":"Total: ")+$(t):""):"Hola, quería hacer una consulta.")};
 document.querySelectorAll("li").forEach((li,i)=>{const o=li.querySelector("output"),b=li.querySelectorAll("button");b.forEach((x)=>{x.onclick=()=>{n[i]=Math.min(99,Math.max(0,n[i]+Number(x.dataset.d)));o.textContent=n[i];b[0].disabled=!n[i];ver()}})});ver()})()`;
@@ -35,7 +35,7 @@ function paginaNegocio(p) {
 <meta name="description" content="${e([p.frase, p.donde].filter(Boolean).join(". "))}"><meta property="og:title" content="${e(quien)}"><meta property="og:description" content="${e(p.frase)}"><meta name="theme-color" content="${fondo}"><link rel="icon" href="${icono}">
 <style>:root{--fondo:${fondo};--tinta:${tinta};--detalle:${detalle};--sobre:${sobre}}${CSS_PAGINA}</style></head>
 <body class="${p.estilo}"><header><h1>${e(quien)}</h1>${p.frase ? `<p class="frase">${e(p.frase)}</p>` : ""}</header>
-<main>${p.foto ? `<img class="foto" src="${e(p.foto)}" alt="">` : ""}<ul>${p.productos.map(([n, c, por = ""]) => `<li><b>${e(n)}</b>${p.estilo === "carta" ? "<i></i>" : ""}<span class="precio">${c ? e(plataNeg(c, p.moneda) + por) : "Consultar"}</span>${cant(n)}</li>`).join("")}</ul></main>
+<main>${p.foto ? `<img class="foto" src="${e(p.foto)}" alt="">` : ""}<ul>${p.productos.map(([n, c, por = "", , , trato = ""]) => `<li><b>${e(n)}${trato ? `<small class="trato">${e(trato)}</small>` : ""}</b>${p.estilo === "carta" ? "<i></i>" : ""}<span class="precio">${c ? e(plataNeg(c, p.moneda) + por) : "Consultar"}</span>${cant(n)}</li>`).join("")}</ul></main>
 ${p.donde ? `<footer>${e(p.donde)}</footer>` : ""}${p.whatsapp ? `<a class="pedir" target="_blank" rel="noopener" href="https://wa.me/${e(p.whatsapp)}">Escribinos por WhatsApp</a><script type="application/json" id="datos">${datos}</` + `script><script>${JS_PAGINA}</` + `script>` : ""}</body></html>`;
 }
 
@@ -44,7 +44,7 @@ function paginaDe(d) {
   let antes = {}; try { antes = JSON.parse(localStorage.getItem("timai-pagina-negocio")) || {}; } catch { /* se empieza de cero */ }
   const uno = (v, max) => (Number.isInteger(v) && v >= 0 && v < max ? v : 0), sacados = new Set(Array.isArray(antes.sacados) ? antes.sacados : []);
   const rubro = d.config.rubro || "", p = { frase: antes.frase ?? rubro.charAt(0).toUpperCase() + rubro.slice(1), donde: antes.donde ?? "", color: uno(antes.color, COLORES_PLACA.length), estilo: ESTILOS_PAGINA.some(([v]) => v === antes.estilo) ? antes.estilo : "toldo", foto: "" };
-  const armada = () => paginaNegocio({ ...p, nombre: d.config.nombre, moneda: d.config.moneda, whatsapp: telefonoWa(d.config.whatsapp), productos: d.productos.filter((x) => !sacados.has(x.id)).map((x) => [x.nombre, x.precio || 0, PRECIO_POR[x.unidad] || ""]) });
+  const armada = () => paginaNegocio({ ...p, nombre: d.config.nombre, moneda: d.config.moneda, whatsapp: telefonoWa(d.config.whatsapp), productos: d.productos.filter((x) => !sacados.has(x.id)).map((x) => [x.nombre, x.precio || 0, PRECIO_POR[x.unidad] || "", ...(promoDe(x, d.config.moneda) ? [x.promo_n, x.promo_precio, promoDe(x, d.config.moneda)] : [])]) });
   const vista = el("iframe", { className: "pagina-vista", title: "Así se ve en el celular" }); vista.setAttribute("sandbox", "allow-scripts");
   let reloj; const pintar = (ya) => { clearTimeout(reloj); reloj = setTimeout(() => { vista.srcdoc = armada(); }, ya === true ? 0 : 350); try { localStorage.setItem("timai-pagina-negocio", JSON.stringify({ frase: p.frase, donde: p.donde, color: p.color, estilo: p.estilo, sacados: [...sacados] })); } catch { /* no se guarda, nada más */ } };
   const campo = (t, k, ayuda, max) => { const i = el("input", { value: p[k], placeholder: ayuda, maxLength: max, oninput: () => { p[k] = i.value.trim(); pintar(); } }); return el("label", { className: "campo" }, el("span", { textContent: t }), i); };

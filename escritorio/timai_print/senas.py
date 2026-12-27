@@ -67,7 +67,7 @@ def _cosas(neg, q, encargo=False):
         r = []
         for n, nombre, _ in lista:
             pr, por = neg.del_pedido(nombre)
-            r.append((n, nombre, (pr["precio"] if pr else 0) * n * por))
+            r.append((n, nombre, round(N.promos.vale(pr, n * por)) if pr else 0))
         if total and len(r) == 1:
             r = [(r[0][0], r[0][1], total * r[0][0] if cada else total)]
         if not total or len(r) == 1 or sum(x[2] for x in r) == total:
