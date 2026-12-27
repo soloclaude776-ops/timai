@@ -305,3 +305,5 @@ table.cuenta { width: 100%; border-collapse: collapse; } .cuenta th, .cuenta td 
 .neg-cuotas li{display:flex;gap:14px;padding:5px 0;font-variant-numeric:tabular-nums}
 .neg-cuotas li b{margin-left:auto}
 .neg-cuotas .vencida span:nth-child(2){font-weight:600}
+.volver-lista{max-height:46vh;overflow:auto}
+.campo[hidden]{display:none}

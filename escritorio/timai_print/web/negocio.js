@@ -15,6 +15,7 @@ const CREAR = [
     ["seguir", "Un video corto", "Haceme el guion de un video de 20 segundos para mostrar mi negocio: qué se ve, qué digo y qué dice el texto en pantalla."],
     ["estrella", "Armar una promo", "promo"],
     ["bandera", "Un sorteo", "sorteo"],
+    ["persona", "Traelos de vuelta", "volver"],
     ["idea", "Ideas de promos", "Inventame 3 promos originales con mis productos. Contame qué lleva cada una y por qué va a gustar."],
     ["chat", "Un mensaje a clientes", "Escribime un mensaje de WhatsApp corto y amable para contarles a mis clientes que "]]],
   ["Tu marca", [
@@ -105,12 +106,19 @@ async function formMovimiento(d, tipo, m = {}, recargar) {
     { id: "monto", etiqueta: "¿Cuánta plata?", tipo: "numero", valor: montoCampo(m.monto), ejemplo: "1.350" },
     { id: "detalle", etiqueta: tipo === "venta" ? "¿Qué vendiste?" : tipo === "gasto" ? "¿En qué?" : "Detalle", valor: m.cantidad ? `${cuantoNeg(m.cantidad)} ${m.que}`.trim() : m.que, ejemplo: tipo === "venta" ? "3 tortas" : "Opcional", lista: tipo === "venta" ? listaDe(d.productos) : null },
     !mia && { id: "contacto", etiqueta: tipo === "venta" || tipo === "cobro" || tipo === "devolucion" || tipo === "aporte" ? "¿Quién?" : "¿A quién?", valor: m.contacto, ejemplo: fiable || tipo === "devolucion" ? "Opcional" : "Nombre", lista: listaDe(d.contactos) },
-    fiable && { id: "fiado", etiqueta: "¿Ya se pagó?", tipo: "elegir", valor: m.fiado ? "1" : "", opciones: [["", "Sí"], ["1", tipo === "venta" ? "No, me lo debe" : "No, lo debo"]] },
+    fiable && { id: "fiado", etiqueta: "¿Ya se pagó?", tipo: "elegir", valor: m.fiado ? "1" : "", opciones: [["", "Sí"], ["1", tipo === "venta" ? "No, me lo debe" : "No, lo debo"], ...(tipo === "venta" ? [["cuotas", "En cuotas"]] : [])] },
     !mia && !presto && tipo !== "devolucion" && { id: "medio", etiqueta: "¿Cómo se pagó?", tipo: "elegir", valor: m.medio || "", opciones: MEDIOS_NEG },
     { id: "fecha", etiqueta: "Fecha", tipo: "fecha", valor: m.fecha || d.hoy }].filter(Boolean) });
   if (!r) return;
+  const enCuotas = r.fiado === "cuotas";
+  if (enCuotas && !r.contacto) return aviso("Para venderlo en cuotas, poné a quién.", "alerta");
+  const q = enCuotas && await dialogo({ titulo: `Cuotas de ${r.contacto}`, aceptar: "Guardar", campos: [{ id: "n", etiqueta: "¿Cuántas cuotas?", tipo: "numero", valor: "3" }, { id: "cada", etiqueta: "¿Cada cuánto paga?", tipo: "elegir", valor: "mes", opciones: [["mes", "Una por mes"], ["quincena", "Cada 15 días"], ["semana", "Una por semana"]] },
+    { id: "ya", etiqueta: "¿Ya pagó la primera?", tipo: "elegir", valor: "", opciones: [["", "No"], ["1", "Sí"]] }, { id: "desde", etiqueta: "¿Qué día vence la primera?", tipo: "fecha", valor: "", ayuda: "Si lo dejás vacío, la primera vence un mes después de la venta (o a los 15 días, o a la semana)." }] });
+  if (enCuotas && !q) return;
+  if (enCuotas && !(/^\d{1,2}$/.test(q.n) && +q.n >= 2)) return aviso("Las cuotas van de 2 a 99.", "alerta");
   await intentar(async () => {
-    await post(`/api/negocio/${m.id ? "cambiar" : "anotar"}`, { ...(m.id ? { id: m.id } : { tipo }), monto: r.monto, detalle: r.detalle, contacto: r.contacto || "", fiado: r.fiado ? 1 : 0, fecha: r.fecha, medio: r.medio || "" });
+    const hecho = await post(`/api/negocio/${m.id ? "cambiar" : "anotar"}`, { ...(m.id ? { id: m.id } : { tipo }), monto: r.monto, detalle: r.detalle, contacto: r.contacto || "", fiado: r.fiado ? 1 : 0, fecha: r.fecha, medio: r.medio || "" });
+    if (q) await post("/api/negocio/cuotas", { id: m.id || hecho.id, n: +q.n, cada: q.cada, desde: q.ya ? "" : q.desde, ya: !!q.ya });
     aviso("Anotado.", "ok"); recargar();
   });
 }
@@ -241,7 +249,7 @@ function cuadroAnotar(recargar) {
       if (!r.falta) campo.value = "";
       const deshacer = async () => { await intentar(async () => { if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); else if (r.fijo) await post("/api/negocio/borrar-fijo", { id: r.fijo }); else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = plano(texto); contestar("Listo, lo saqué."); recargar(); }); };
       const quien = async () => { const x = await dialogo({ titulo: "El pedido", aceptar: "Guardar", campos: [{ id: "contacto", etiqueta: "¿De quién es?", valor: r.pedido.contacto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: r.pedido.para }] }); if (x) await intentar(async () => { await post("/api/negocio/completar-pedido", { id: r.nota, contacto: x.contacto || "", para: x.para || "" }); r.pedido = { contacto: x.contacto || "", para: x.para || "" }; aviso("Guardado.", "ok"); recargar(); }); };
-      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.id && / te pagó /.test(r.texto) ? boton("Hacer el recibo", () => intentar(async () => { const d = await api("/api/negocio"); recibo(d, d.movimientos.find((m) => m.id === r.id)); }), { ico: "archivo", clase: "btn chico" }) : "", r.id || r.ids || r.nota || r.fijo ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
+      contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.volver ? boton("Escribirles", () => intentar(async () => traerlos(await api("/api/negocio"))), { ico: "enviar", clase: "btn chico" }) : "", r.id && / te pagó /.test(r.texto) ? boton("Hacer el recibo", () => intentar(async () => { const d = await api("/api/negocio"); recibo(d, d.movimientos.find((m) => m.id === r.id)); }), { ico: "archivo", clase: "btn chico" }) : "", r.id || r.ids || r.nota || r.fijo ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : "");
       if (r.opciones) dicho.firstElementChild.after(...r.opciones.map((x) => boton(x.texto, () => intentar(async () => { if (x.insumos) { const c = (await post("/api/negocio/insumos", { lista: x.insumos })).cambios; contestar(["Listo, actualicé tus costos.", ...c.map((t) => `• ${t}`)].join("\n")); return recargar(); } if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); campo.value = x.frase; await mandar(); }), { clase: "btn chico" })));
       if (r.sacar) dicho.append(boton("Sacarlo", () => intentar(async () => { await post("/api/negocio/borrar-producto", { id: r.sacar }); campo.value = ""; contestar("Listo, lo saqué de Productos."); recargar(); }), { clase: "btn chico" }));
       recargar();
@@ -273,7 +281,6 @@ function comoVenis(d, recargar) {
     a.dice.length ? el("ul", {}, a.dice.map(([i, t]) => el("li", {}, icono(i, 18), el("span", { textContent: t })))) : null,
     a.quietos.length ? el("div", {}, el("h3", { textContent: "Hace rato que no te compran" }), el("ul", {}, a.quietos.map((q) => el("li", {}, icono("persona", 18), el("span", { textContent: `${q.nombre}, hace ${q.dias < 60 ? `${q.dias} días` : `${Math.round(q.dias / 30)} meses`}` }), boton("Escribirle", () => volverA(q), { clase: "btn chico" }))))) : null);
 }
-const volverA = (q) => { const n = q.nombre.split(" ")[0]; mensajePara(`Escribirle a ${q.nombre}`, q.telefono, { "Saludar": `¡Hola ${n}! Hace un tiempo que no te veo por acá. ¿Cómo andás?`, "Contar algo nuevo": `¡Hola ${n}! ¿Cómo andás? Te escribo porque tengo cosas nuevas y me acordé de vos. ¿Te cuento?` }); };
 // Ventas de los últimos 14 días. Una sola serie: el título dice qué es y al pasar por un día se lee el valor.
 function barrasNeg(d) {
   const M = d.config.moneda, tope = Math.max(...d.dias.map(([, v]) => v), 1), dia = (f) => new Date(`${f}T12:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "numeric" });
@@ -418,7 +425,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "qr" ? placaRedes(d, null, "qr") : que === "etiquetas" ? etiquetas(d) : que === "recibo" ? recibo(d) : que === "promo" ? armarPromo(d) : que === "sorteo" ? sorteo(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "qr" ? placaRedes(d, null, "qr") : que === "etiquetas" ? etiquetas(d) : que === "recibo" ? recibo(d) : que === "promo" ? armarPromo(d) : que === "sorteo" ? sorteo(d) : que === "volver" ? traerlos(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Turnos, pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
 
 Vistas.negocio = {

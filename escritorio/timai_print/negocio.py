@@ -2213,9 +2213,44 @@ class Negocio:
             meta = {"meta": self.meta, "va": ventas, "texto": ("¡Llegaste a la meta!" + (f" La pasaste por {S(-falta)}." if falta < 0 else "") if falta <= 0 else
                     f"Te faltan {S(falta)}" + (f": son {S(-(-falta // quedan // 100) * 100)} por día hasta fin de mes." if quedan > 1 else " y es el último día del mes.") if corre else f"Faltaron {S(falta)} para la meta.")}
         # Compró por lo menos dos días distintos y hace de uno a seis meses que no vuelve
-        quietos = [] if not corre else self.a._leer("""SELECT c.nombre, c.telefono, MAX(m.fecha) AS ultima FROM neg_movimientos m JOIN neg_contactos c ON c.id=m.contacto_id WHERE m.tipo='venta'
-            GROUP BY c.id HAVING COUNT(DISTINCT m.fecha)>=2 AND ultima<=? AND ultima>=? ORDER BY ultima DESC LIMIT 4""", (hoy - timedelta(days=30)).isoformat(), (hoy - timedelta(days=183)).isoformat())
-        return {"dice": r, "meta": meta, "quietos": [{**q, "dias": (hoy - date.fromisoformat(q["ultima"])).days} for q in quietos]}
+        return {"dice": r, "meta": meta, "quietos": self.quietos(hoy, 2, 183, 4) if corre else []}
+
+    def quietos(self, hoy=None, veces=1, hasta=730, limite=40):
+        """Los que hace un mes o más que no compran, con lo que más llevaban. Primero el más reciente: es el más fácil de traer."""
+        hoy, debe = hoy or date.today(), {c["id"]: c["me_debe"] for c in self.contactos()}
+        l = self.a._leer("""SELECT c.id, c.nombre, c.telefono, MAX(m.fecha) AS ultima FROM neg_movimientos m JOIN neg_contactos c ON c.id=m.contacto_id WHERE m.tipo='venta'
+            GROUP BY c.id HAVING COUNT(DISTINCT m.fecha)>=? AND ultima<=? AND ultima>=? ORDER BY ultima DESC LIMIT ?""", veces, (hoy - timedelta(days=30)).isoformat(), (hoy - timedelta(days=hasta)).isoformat(), limite)
+        for q in l:
+            q.update(dias=(hoy - date.fromisoformat(q["ultima"])).days, me_debe=debe.get(q["id"], 0), que=next((n for n, _ in self.suele(q["id"])), ""))
+        return l
+
+    def suele(self, contacto):
+        """[(qué, en cuántos días)], de lo que más lleva a lo que menos."""
+        suma, nombres = {}, {p["id"]: p["nombre"] for p in self.productos()}
+        for m in self.a._leer("SELECT producto_id, que, fecha FROM neg_movimientos WHERE tipo='venta' AND contacto_id=? ORDER BY fecha DESC, id DESC", contacto):
+            if nom := nombres.get(m["producto_id"]) or m["que"]:
+                suma.setdefault(self._raiz(nom), [nom, set()])[1].add(m["fecha"])
+        return [(n, len(v)) for n, v in sorted(suma.values(), key=lambda x: -len(x[1]))]
+
+    def poner_cuotas(self, id, n, cada="mes", desde="", ya=False):
+        """El plan de una venta que quedó debiendo. Devuelve los cobros que anotó: la primera, si ya la pagó."""
+        n = int(n)
+        if not 2 <= n <= 99 or cada not in CADA:
+            raise ErrorNegocio("Las cuotas van de 2 a 99.")
+        m = self.a._uno("SELECT m.*, c.nombre FROM neg_movimientos m JOIN neg_contactos c ON c.id=m.contacto_id WHERE m.id=? AND m.tipo='venta' AND m.fiado=1", int(id))
+        if not m:
+            raise ErrorNegocio("Para ponerla en cuotas tiene que ser una venta que te deben.")
+        dia = date.fromisoformat(m["fecha"])
+        primera = una_fecha(desde) if desde else (dia if ya else _pasos(dia, cada, 1)).isoformat()
+        with self.a._lock:
+            self.a._hacer("DELETE FROM neg_cuotas WHERE movimiento_id=?", m["id"])
+            self.a._hacer("INSERT INTO neg_cuotas(movimiento_id, n, cada, primera) VALUES(?,?,?,?)", m["id"], n, cada, primera)
+            self.a._hacer("UPDATE neg_contactos SET cobrar='' WHERE id=?", m["contacto_id"])
+        self._cambio()
+        if not ya:
+            return []
+        suya = next((k["monto"] for k in self.contacto(m["nombre"])["cuotas"] if k["fecha"] == primera and k["de"] == n), 0)
+        return [(self.anotar("cobro", suya, "", None, m["nombre"], 0, m["fecha"]), suya)] if suya else []
 
     def _por_medio(self, desde, hasta):
         return self.a._leer("""SELECT COALESCE(medio,'') AS medio, SUM(monto) AS v FROM neg_movimientos WHERE ((tipo='venta' AND fiado=0) OR tipo='cobro') AND fecha>=? AND fecha<=?
@@ -2416,7 +2451,7 @@ class Negocio:
             viejos = [(x["nombre"], (hoy - date.fromisoformat(x["u"])).days) for x in l if (hoy - date.fromisoformat(x["u"])).days >= pedido["dias"]]
             if not viejos:
                 return {"texto": f"Todos tus clientes te compraron en los últimos {pedido['dias']} días."}
-            return {"texto": f"Hace {pedido['dias']} días o más que no te {'compra' if len(viejos) == 1 else 'compran'}:\n" + "\n".join(f"• {n}: {d} días" for n, d in sorted(viejos, key=lambda x: x[1])[:10]) + (f"\nY {len(viejos) - 10} más." if len(viejos) > 10 else "") + "\nPodés escribirles un saludo y contarles algo nuevo."}
+            return {"texto": f"Hace {pedido['dias']} días o más que no te {'compra' if len(viejos) == 1 else 'compran'}:\n" + "\n".join(f"• {n}: {d} días" for n, d in sorted(viejos, key=lambda x: x[1])[:10]) + (f"\nY {len(viejos) - 10} más." if len(viejos) > 10 else "") + "\nPodés escribirles: te armo el mensaje.", "volver": True}
         if que in ("ultima_compra", "habitual"):
             c, l = de(), [m for m in self.movimientos(contacto=pedido["contacto"], limite=1_000_000) if m["tipo"] == "venta"]
             if not l:
@@ -2425,14 +2460,10 @@ class Negocio:
             if que == "ultima_compra":
                 m, dias = l[0], (date.today() - date.fromisoformat(l[0]["fecha"])).days
                 return {"texto": f"La última vez que te compró {c['nombre']} fue {dia_dicho(m['fecha'])}{f', hace {dias} días' if dias > 1 else ''}: {cosa(m) + ', ' if m['que'] else ''}{S(m['monto'])}."}
-            suma, nombres = {}, {p["id"]: p["nombre"] for p in self.productos()}
-            for m in l:
-                if nom := nombres.get(m["producto_id"]) or m["que"]:
-                    suma.setdefault(self._raiz(nom), [nom, set()])[1].add(m["fecha"])
-            orden = sorted(suma.values(), key=lambda x: -len(x[1]))[:4]
+            orden = self.suele(c["id"])[:4]
             if not orden:
                 return {"texto": f"{c['nombre']} te compró {len(l)} {'vez' if len(l) == 1 else 'veces'}, pero sin anotar qué."}
-            return {"texto": f"Lo que más te compra {c['nombre']}:\n" + "\n".join(f"• {n[:1].upper() + n[1:]}: {len(v)} {'día' if len(v) == 1 else 'días'}" for n, v in orden)}
+            return {"texto": f"Lo que más te compra {c['nombre']}:\n" + "\n".join(f"• {n[:1].upper() + n[1:]}: {v} {'día' if v == 1 else 'días'}" for n, v in orden)}
         if que == "mejor_mes":
             l = self.a._leer(f"SELECT substr(fecha,1,7) AS mes, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') GROUP BY mes HAVING v>0 ORDER BY v DESC LIMIT 4")
             if not l:
@@ -2855,15 +2886,10 @@ class Negocio:
         t += f" Fue {MEDIOS[x['medio']]}." if x.get("medio") and not x.get("fiado") and tipo in ("venta", "cobro", "gasto", "pago") else ""
         ids = [mid]
         if (plan := x.get("cuotas")) and c and x.get("fiado") and tipo == "venta":
-            hoy = date.fromisoformat(fecha)
-            primera = plan["desde"] or (hoy if plan["ya"] else _pasos(hoy, plan["cada"], 1)).isoformat()
-            self.a._hacer("INSERT INTO neg_cuotas(movimiento_id, n, cada, primera) VALUES(?,?,?,?)", mid, plan["n"], plan["cada"], primera)
-            self.poner_cobrar(c["id"])
+            cobros = self.poner_cuotas(mid, plan["n"], plan["cada"], plan["desde"], plan["ya"])
             c = self.contacto(x["contacto"])
-            if plan["ya"]:
-                suya = next(k for k in c["cuotas"] if k["fecha"] == primera and k["de"] == plan["n"])["monto"]
-                ids.append(self.anotar("cobro", suya, "", None, c["nombre"], 0, fecha))
-                c = self.contacto(x["contacto"])
+            for otro, suya in cobros:
+                ids.append(otro)
                 t = f"Anotado: {c['nombre']} te compró {cosa + ' por ' if cosa else ''}{monto} y ya pagó la primera cuota, {S(suya)}. Te debe {S(c['me_debe'])}."
             t += self._que_cuotas(c)
         if x.get("cobrar") and c and c["me_debe"] > 0:
