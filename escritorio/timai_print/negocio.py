@@ -359,7 +359,8 @@ def pedido_a_mano(texto, neg):
 
 def entender(texto, negocio, hoy=None):
     """Devuelve lo que hay que hacer, o None si no es una cuenta clara. `falta` avisa que hay que preguntar algo."""
-    if r := leer_pedido(texto) or pedido_a_mano(texto, negocio):
+    de_otro = senas.encarga(texto)   # «Ana me encargó 2 tortas» lo escribe quien vende, no el cliente
+    if r := leer_pedido(texto) or (None if de_otro else pedido_a_mano(texto, negocio)):
         return r
     o = re.sub(r"\s+", " ", texto or "").strip()
     pregunta = "?" in o or "¿" in o
@@ -369,6 +370,8 @@ def entender(texto, negocio, hoy=None):
         return None
     o = _a_cifras(re.sub(rf"(?i)(?:\b({'|'.join(CANT)}))? ?\bpor ciento\b", lambda m: (corto(CANT[m[1].lower()]) if m[1] else "") + "%", o))   # si no, «ciento» se lee 100
     if not pregunta and (r := _de_caja(llano(o), negocio)):
+        return r
+    if r := senas.entender(llano(o), o, negocio, pregunta) or (pedido_a_mano(texto, negocio) if de_otro else None):
         return r
     dia = date.today().isoformat()   # el total del día, cuando ya hay ventas anotadas, las contaría dos veces
     if re.match(r"(?:hoy )?(?:hice|hicimos|facture) \$?\d[\d.,]*(?: ?mil| lucas?| pesos)?$|(?:(?:la )?caja (?:de hoy )?(?:fue|son|dio|cerro)|(?:hoy )?cerre (?:el dia|la caja|hoy) (?:con|en)|ventas? (?:del dia|de hoy|total(?:es)?)(?: de)? \$?\d|hoy (?:vendi|vendimos) \$?\d[\d.,]*(?: ?mil| lucas?| pesos)? (?:en total|en todo el dia)$)", llano(o)) and (ya := negocio.totales(dia, dia)["ventas"]) > 0:
@@ -2358,7 +2361,7 @@ class Negocio:
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
         return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
                 "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy), "efectivo": self.efectivo(),
-                "me_deben": sum(max(c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas) OR EXISTS(SELECT 1 FROM neg_fijos)")),
+                "me_deben": sum(max(c["me_debe"], 0) for c in cs), "senas": sum(max(-c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas) OR EXISTS(SELECT 1 FROM neg_fijos)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
 
     def planilla(self):
@@ -2422,6 +2425,8 @@ class Negocio:
             return {"texto": f"Agregué a {pedido['nombre']} a Clientes{', con su teléfono' if pedido['telefono'] else ''}."}
         if que == "unidad":
             return medidas.guardar(self, pedido)
+        if que == "senas":
+            return senas.hacer(self, pedido)
         if que == "cumple":
             return cumples.anotar(self, pedido)
         if que == "ver_meta":
@@ -2654,6 +2659,9 @@ class Negocio:
             if len(l) != 1:
                 return {"texto": f"No encontré un turno de {pedido['de']}." if not l and pedido.get("turno") else f"No encontré un pedido de {pedido['de']} sin entregar." if not l else f"Hay {len(l)} anotaciones con {pedido['de']}. Marcá la que va en Anotaciones.", "falta": True}
             self.guardar_nota(id=l[0]["id"], hecha=True)
+            quien, sena = senas.de_la_nota(self, l[0]["texto"]) if pedido["entregado"] and VENDIDO not in l[0]["texto"] else ("", 0)
+            if sena and (falta := senas._total(l[0]["texto"]) - sena) > 0:
+                return {"texto": f"Listo, taché el pedido de {quien}. Dejó {S(sena)} de seña y falta cobrar {S(falta)}. ¿Te lo pagó?", "opciones": [{"texto": "Sí, ya pagó", "frase": f"{quien} me pagó el resto"}, {"texto": "Me lo debe", "frase": f"{quien} me debe el resto"}]}
             return {"texto": f"Listo, taché: «{l[0]['texto'][:120]}»." + (" Si falta anotar la plata, escribila como una venta." if pedido["entregado"] and "\n• " not in l[0]["texto"] else " Para sumar la plata: Anotaciones, los tres puntos del pedido y «Anotar la venta»." if pedido["entregado"] and VENDIDO not in l[0]["texto"] else "")}
         if que == "pedido_wa":
             return self._pedido_wa(pedido)
@@ -2911,10 +2919,13 @@ class Negocio:
         filas = [x for x in texto.split("\n") if x.startswith(("•", "Total: "))]
         falta = ", ".join(dudas) or next((x[len(SIN_LISTA):] for x in texto.split("\n") if x.startswith(SIN_LISTA)), "")
         c = self.contacto(quien[1]) if quien else None
-        return {"texto": "\n".join(filas + ([f"No está en Productos y no se suma: {falta}."] if falta else [])), "contacto": quien[1] if quien else "", "telefono": c["telefono"] if c else "",
-                "respuestas": self._respuestas(texto, quien[1] if quien else "", n["para"], falta)}
+        sena, total = senas.de_la_nota(self, texto)[1], sum(v or 0 for _, _, v in _renglones(texto)[0])
+        if sena:
+            filas += [f"Seña: {self.plata(sena)}", f"Falta cobrar: {self.plata(max(0, total - sena))}"]
+        return {"sena": sena, "texto": "\n".join(filas + ([f"No está en Productos y no se suma: {falta}."] if falta else [])), "contacto": quien[1] if quien else "", "telefono": c["telefono"] if c else "",
+                "respuestas": self._respuestas(texto, quien[1] if quien else "", n["para"], falta, sena)}
 
-    def _respuestas(self, texto, quien, para, falta):
+    def _respuestas(self, texto, quien, para, falta, sena=0):
         """Lo que se le puede contestar al cliente: que se tomó el pedido y que está listo. Lo manda la persona, no Timai."""
         lista = _renglones(texto)[0]
         hola, suma, sin = f"¡Hola{' ' + quien.split()[0] if quien else ''}! ", sum(v or 0 for _, _, v in lista), any(not v for _, _, v in lista)
@@ -2922,11 +2933,12 @@ class Negocio:
         cuando = f"Para el {_DIAS_LARGOS[dia.weekday()]} {dia.day}/{dia.month}." if dia else ""
         tomado = [hola + "Te confirmo el pedido:", *(f"• {n} × {q}: " + (self.plata(v) if v else "te paso el precio") for n, q, v in lista)]
         tomado += [f"Total{' sin contar eso' if sin else ''}: {self.plata(suma)}"] if suma else []
-        tomado += [x for x in (cuando, f"Esto no lo tengo: {falta}." if falta else "", "¡Gracias!") if x]
-        listo = [hola + "Ya está listo tu pedido:", *(f"• {n} × {q}" for n, q, _ in lista), *([f"Son {self.plata(suma)}."] if suma and not sin else []), "Avisame y coordinamos la entrega."]
+        queda = f"Dejaste {self.plata(sena)} de seña" + (f", quedan {self.plata(suma - sena)}." if suma > sena and not sin else ".") if sena else ""
+        tomado += [x for x in (queda, cuando, f"Esto no lo tengo: {falta}." if falta else "", "¡Gracias!") if x]
+        listo = [hola + "Ya está listo tu pedido:", *(f"• {n} × {q}" for n, q, _ in lista), *([f"Son {self.plata(suma)}."] if suma and not sin else []), *([queda] if queda else []), "Avisame y coordinamos la entrega."]
         return {"tomado": "\n".join(tomado), "listo": "\n".join(listo)}
 
-    def vender_pedido(self, id, contacto="", fiado=0):
+    def vender_pedido(self, id, contacto="", fiado=0, medio=""):
         """Pasa a la caja lo que se entregó: una venta por renglón, con el precio que quedó en el pedido."""
         with self.a._lock:   # dos toques seguidos no pueden anotarlo dos veces
             n = self.a._uno("SELECT * FROM neg_notas WHERE id=?", int(id))
@@ -2939,15 +2951,22 @@ class Negocio:
             sin = next((q for _, q, v in r[0] if not v), None)
             if sin:
                 raise ErrorNegocio(f"Falta el precio de «{sin}». Tocá Cambiar y ponelo así: «• 1 × {sin}: $900».")
-            contacto = str(contacto or "").strip()
+            de, sena = senas.de_la_nota(self, n["texto"])
+            contacto = str(contacto or "").strip() or de
             if fiado and not contacto:
                 raise ErrorNegocio("¿A nombre de quién lo dejo fiado?")
             ids = []
+            sena = sena if llano(contacto) == llano(de) else 0   # la seña es de quien hizo el pedido
             for cuantos, que, v in r[0]:
                 p, por = self.del_pedido(que)
-                ids.append(self.anotar("venta", v, que, cuantos, contacto, fiado, "", p["id"] if p else None, cuantos * por if p else 0))
+                ids.append(self.anotar("venta", v, que, cuantos, contacto, 1 if sena else fiado, "", p["id"] if p else None, cuantos * por if p else 0, medio))
+            falta = max(0, sum(v for _, _, v in r[0]) - sena)
+            if sena and falta and not fiado:   # la venta entera menos la seña: lo que falta entra ahora
+                ids.append(self.anotar("cobro", falta, "", None, contacto, medio=medio))
             self.a._hacer("UPDATE neg_notas SET texto=?, hecha=1 WHERE id=?", f"{n['texto'][:1980]}\n{VENDIDO}", n["id"])
         self._cambio()
+        if sena:
+            return {"texto": f"Anotado: vendiste {self.plata(sum(v for _, _, v in r[0]))} a {contacto}. Ya había dejado {self.plata(sena)} de seña" + ("." if not falta else f" y te debe {self.plata(falta)}." if fiado else f" y ahora te pagó {self.plata(falta)}."), "ids": ids}
         return {"texto": f"Anotado: {self.plata(sum(v for _, _, v in r[0]))}" + (f", fiado a {contacto}." if fiado else " en la caja."), "ids": ids}
 
     def _movimiento(self, x):
@@ -3060,4 +3079,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cumples, medidas, oficios, planes  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cumples, medidas, oficios, planes, senas  # noqa: E402 — usa lo de arriba, por eso va al final
