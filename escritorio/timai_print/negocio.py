@@ -371,6 +371,9 @@ def entender(texto, negocio, hoy=None):
     o = _a_cifras(re.sub(rf"(?i)(?:\b({'|'.join(CANT)}))? ?\bpor ciento\b", lambda m: (corto(CANT[m[1].lower()]) if m[1] else "") + "%", o))   # si no, «ciento» se lee 100
     if not pregunta and (r := _de_caja(llano(o), negocio)):
         return r
+    if (r := dichos.entender(llano(o), o, negocio, hoy or date.today(), pregunta)) and isinstance(r, dict):
+        return r
+    o = r or o
     if r := promos.entender(llano(o), o, negocio, pregunta):
         return r
     if not pregunta and (r := repartidos.entender(llano(o), o, negocio, hoy or date.today())):
@@ -1032,7 +1035,7 @@ def _consulta(p, o, neg):
         return {"que": "precios", "por": numero(m["n"]) * (-1 if m["v"].startswith("baj") else 1)} if neg.productos() else None
     if re.fullmatch(r"(?:volve|volver|deja|devolve|deshace) (?:a )?(?:los )?precios(?: como estaban| de antes| anteriores)?", p):
         return {"que": "precios", "por": None}
-    if (m := re.fullmatch(rf"(?:(?:no,|no no,?|perdon,?|uy,?|ay,?) )?(?:me (?:equivoque|confundi)[,.]? )?(?:(?:en realidad|corregi(?:r|me)?(?: lo ultimo)?|corregilo|corrige)[,:]? )?(?:eran?|son|fue|fueron) {_N.format('v')}(?P<cu> cada un[oa]| c/u)?(?:,? (?:y )?no (?:de )?\$?\d[\d.,]*)?", p)) and not re.match(r"(?:era|son|fue)", p) or (
+    if (m := re.fullmatch(rf"(?:(?:no,|no no,?|perdon,?|uy,?|ay,?) )?(?:me (?:equivoque|confundi)[,.]? )?(?:(?:en realidad|corregi(?:r|me)?(?: lo ultimo)?|corregilo|corrige)[,:]? )?(?:eran?|son|fue|fueron) {_N.format('v')}(?P<cu> cada un[oa]| c/u)?(?:,? (?:y )?no (?:de )?\$?\d[\d.,]*)?", p)) and not re.match(r"(?:era|son|fue)\b", p) or (
             m := re.fullmatch(rf"(?:cambia|cambiar|cambiame|corregi|corregir|corregime|pone|deja) (?:lo ultimo|el ultimo(?: gasto| cobro| pago| movimiento)?|la ultima(?: venta| compra| cuenta)?)(?: a| en| por|:)? {_N.format('v')}(?P<cu> cada un[oa]| c/u)?", p)):
         return {"que": "corregir", "monto": round(_valor(m) * 100), "cada": bool(m["cu"]), "claro": bool(re.search(r"\$|pesos|mil\b|lucas?\b", m[0]))}
     if re.match(r"(?:no, )?me (?:equivoque|confundi)\b", p):
@@ -2449,6 +2452,8 @@ class Negocio:
             return medidas.guardar(self, pedido)
         if que == "senas":
             return senas.hacer(self, pedido)
+        if que in dichos.QUE:
+            return dichos.hacer(self, pedido)
         if que in ("poner_promo", "promos"):
             return promos.hacer(self, pedido)
         if que == "repartido":
@@ -2522,12 +2527,13 @@ class Negocio:
             return {"texto": f"{titulo} {verbo} {S(sum(m['monto'] * signo(m) for m in l))}{cosa}{quien}" + (f" ({corto(n)} en total)" if n else "") + (f", en {len(l)} veces." if len(l) > 1 else ".")}
         if que == "mas_vendido":
             suma, nombres = {}, {p["id"]: p["nombre"] for p in self.productos()}
-            for m in self.movimientos((date.today() - timedelta(days=60)).isoformat()):
+            d, h, titulo = self.periodo(pedido["periodo"]) if pedido.get("periodo") else (date.today() - timedelta(days=60), date.max, "")
+            for m in self.movimientos(d.isoformat(), h.isoformat()):
                 if m["tipo"] in ("venta", "devolucion") and (nom := nombres.get(m["producto_id"]) or m["que"]):
                     k = self._raiz(nom)
                     suma[k] = (suma.get(k, (nom, 0))[0], suma.get(k, (nom, 0))[1] + (m["monto"] if m["tipo"] == "venta" else -m["monto"]))
             l = sorted((x for x in suma.values() if x[1] > 0), key=lambda x: -x[1])[:5]
-            return {"texto": "Lo que más vendiste en 60 días:\n" + "\n".join(f"• {n[:1].upper() + n[1:]}: {S(v)}" for n, v in l) if l else "Todavía no hay ventas con el nombre de lo que vendiste."}
+            return {"texto": (f"Lo que más vendiste ({titulo[:1].lower() + titulo[1:]}):\n" if titulo else "Lo que más vendiste en 60 días:\n") + "\n".join(f"• {n[:1].upper() + n[1:]}: {S(v)}" for n, v in l) if l else f"{titulo} no hay ventas anotadas con el nombre de lo que vendiste." if titulo else "Todavía no hay ventas con el nombre de lo que vendiste."}
         if que == "fijo":
             estaba = self.fijo(pedido["nombre"])
             fid = self.guardar_fijo(que=pedido["nombre"], monto=pedido["monto"], dia=pedido["dia"])
@@ -2787,7 +2793,7 @@ class Negocio:
                 return {"texto": "Lo último fueron varias cuentas juntas. Tocá los tres puntitos de la que está mal y cambiala.", "falta": True}
             n, monto = u["cantidad"] or 1, pedido["monto"]
             if n != 1 and monto < u["monto"] / 5 and not pedido["cada"] and not pedido["claro"]:   # «eran 3»: ¿tres tortas o tres pesos?
-                return {"texto": "¿Cambió la cantidad o la plata? Si es la plata, decime el total: «eran 600 pesos». Si es la cantidad, escribí «borrá lo último» y anotalo de nuevo.", "falta": True}
+                return {"texto": "¿Cambió la cantidad o la plata? Si es la plata, decime el total: «eran 600 pesos». Si es la cantidad, escribí «borrá lo último» y anotalo de nuevo.", "falta": True, **({"opciones": [{"texto": f"Son {corto(monto / 100)} {u['que']}", "frase": f"eran {corto(monto / 100)} {u['que']}"}]} if u["que"] and monto % 100 == 0 else {})}
             monto = round(monto * n) if pedido["cada"] else monto
             if not 0 < monto <= TOPE:
                 raise ErrorNegocio("El monto tiene que ser mayor que cero.")
@@ -3112,4 +3118,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cumples, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cumples, dichos, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
