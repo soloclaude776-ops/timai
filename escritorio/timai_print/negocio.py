@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
-  nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '');
+  nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '', cumple TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
   stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
@@ -44,7 +44,7 @@ NETO = "CASE tipo WHEN 'venta' THEN monto WHEN 'devolucion' THEN -monto ELSE 0 E
 MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
 # Lo que va en una copia de seguridad: tabla → columnas y de qué clase es cada una.
 TABLAS = {
-    "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str},
+    "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str, "cumple": str},
     "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str},
     "neg_cuotas": {"id": int, "movimiento_id": int, "n": int, "cada": str, "primera": str},
     "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
@@ -379,7 +379,7 @@ def entender(texto, negocio, hoy=None):
         o = "vendí " + o
     o = _seguidas(o)
     p = llano(o)
-    r = _mostrador(p, o, negocio, pregunta) or _pago_cuota(p, o, negocio, pregunta) or _consulta(p, o, negocio)
+    r = cumples.entender(p, o, negocio, pregunta) or _mostrador(p, o, negocio, pregunta) or _pago_cuota(p, o, negocio, pregunta) or _consulta(p, o, negocio)
     if r:
         return r
     if not pregunta and (r := _ya_no_debe(p, o, negocio)):
@@ -1591,7 +1591,7 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
-            for tabla, col in (("neg_contactos", "cobrar"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta")):   # venía de una versión de antes
+            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta")):   # venía de una versión de antes
                 if not any(c[1] == col for c in almacen._db.execute(f"PRAGMA table_info({tabla})")):
                     almacen._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} TEXT DEFAULT ''")
             if not any(c[1] == "para" for c in almacen._db.execute("PRAGMA table_info(neg_notas)")):   # venía de la 0.7.7 o antes
@@ -1639,10 +1639,11 @@ class Negocio:
         ayer = {(ahora.date() - timedelta(days=n)).isoformat() for n in (1, 7)}   # lo que no pagó se recuerda al otro día y a la semana, no todos los días
         pagan = [x for x in self.contactos() if x["me_debe"] > 0 and x["cobrar"] and (x["cobrar"] == hoy or x["cobrar"] in ayer)]
         vencen = [f for f in self.fijos(ahora.date()) if f["vence"] and not f["pagado"] and (f["vence"] == hoy or f["vence"] in ayer)]
-        if not l and not pagan and not vencen and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
+        cumplen = cumples.de_hoy(self, ahora.date())
+        if not l and not pagan and not vencen and not cumplen and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
             return ""   # nunca anotó un pedido con fecha: ni se toca la configuración
         self.config.actualizar({"negocio": {"avisado": hoy}})
-        if not l and not pagan and not vencen:
+        if not l and not pagan and not vencen and not cumplen:
             return ""
         de_hoy, tarde = [x for x in l if x["para"] == hoy], [x for x in l if x["para"] < hoy]
         corta = lambda x: (x["texto"].replace("\n• ", ", ").replace(", ", ": ", 1) if "\n• " in x["texto"] else x["texto"]).split("\n")[0][:90]
@@ -1655,6 +1656,8 @@ class Negocio:
         for lista, frase in (([f for f in vencen if f["vence"] == hoy], "Hoy vence"), ([f for f in vencen if f["vence"] < hoy], "Falta pagar")):
             if lista:
                 partes.append(f"{frase}: " + ", ".join(f"{f['que'].lower()} ({self.plata(f['monto'])})" for f in lista[:4]) + ".")
+        if cumplen:
+            partes.append(f"Hoy {'cumple' if len(cumplen) == 1 else 'cumplen'} años " + ", ".join(c["nombre"] for c in cumplen[:4]) + (f" y {len(cumplen) - 4} más" if len(cumplen) > 4 else "") + ": tenés el saludo listo en Inicio.")
         texto = " ".join(partes)
         if self.eventos:
             self.eventos.publicar("recordatorio", {"id": f"entregas-{hoy}", "texto": texto, "tipo": "recordatorio", "cuando": ahora.timestamp(), "tarde": "", "dicho": True, "solo_pc": True})
@@ -1765,6 +1768,8 @@ class Negocio:
             for m in d["datos"]["neg_contactos"]:
                 if m.get("cobrar"):
                     date.fromisoformat(m["cobrar"])
+                if m.get("cumple") and not cumples.vale(str(m["cumple"])):
+                    raise mala
             nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda", "whatsapp") if k != "whatsapp" or d["negocio"].get(k)}   # las copias viejas no lo traen
             if (meta := d["negocio"].get("meta")) and isinstance(meta, int) and not isinstance(meta, bool) and 0 < meta <= TOPE:
                 nuevo["meta"] = meta
@@ -1846,19 +1851,22 @@ class Negocio:
         self.a._hacer("UPDATE neg_contactos SET cobrar=? WHERE id=?", una_fecha(dia) if dia else "", int(id))
         self._cambio()
 
-    def guardar_contacto(self, id=None, nombre="", telefono="", nota="", cobrar=None):
+    def guardar_contacto(self, id=None, nombre="", telefono="", nota="", cobrar=None, cumple=None):
         nombre = _limpiar(str(nombre))[:60]
         if not nombre:
             raise ErrorNegocio("Falta el nombre.")
         if any(llano(c["nombre"]) == llano(nombre) and c["id"] != id for c in self.contactos()):
             raise ErrorNegocio(f"Ya tenés a «{nombre}» en la lista.")
+        cumple = None if cumple is None else cumples.leer(cumple)
         tel, nota = re.sub(r"[^\d+ ()-]", "", str(telefono))[:30], str(nota).strip()[:500]
         if id:
             self.a._hacer("UPDATE neg_contactos SET nombre=?, telefono=?, nota=? WHERE id=?", nombre, tel, nota, int(id))
             if cobrar is not None:
                 self.poner_cobrar(id, cobrar)
         else:
-            self.a._hacer("INSERT INTO neg_contactos(nombre, telefono, nota, creado) VALUES(?,?,?,?)", nombre, tel, nota, time.time())
+            id = self.a._hacer("INSERT INTO neg_contactos(nombre, telefono, nota, creado) VALUES(?,?,?,?)", nombre, tel, nota, time.time())
+        if cumple is not None:
+            self.a._hacer("UPDATE neg_contactos SET cumple=? WHERE id=?", cumple, int(id))
         self._cambio()
 
     def borrar_contacto(self, id):
@@ -2397,6 +2405,8 @@ class Negocio:
         if que == "cliente_nuevo":
             self.guardar_contacto(None, pedido["nombre"], pedido["telefono"])
             return {"texto": f"Agregué a {pedido['nombre']} a Clientes{', con su teléfono' if pedido['telefono'] else ''}."}
+        if que == "cumple":
+            return cumples.anotar(self, pedido)
         if que == "ver_meta":
             return {"texto": x["texto"] if (x := self.analisis()["meta"]) else "Todavía no pusiste una meta. Decime, por ejemplo: «mi meta es vender 50000 por mes»."}
         if que == "promesa":
@@ -3032,4 +3042,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import planes  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cumples, planes  # noqa: E402 — usa lo de arriba, por eso va al final

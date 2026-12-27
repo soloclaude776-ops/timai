@@ -5,6 +5,9 @@ const diaISO = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2,
 const sumarDias = (iso, n) => { const [a, m, d] = iso.split("-").map(Number); return diaISO(new Date(a, m - 1, d + n)); };
 const lunesDe = (iso) => { const [a, m, d] = iso.split("-").map(Number); return sumarDias(iso, -((new Date(a, m - 1, d).getDay() + 6) % 7)); };
 
+/** ¿Cumple ese día? El 29 de febrero se festeja el 28 si ese año no tiene 29. */
+const esCumple = (c, dia) => !!c.cumple && (c.cumple === dia.slice(5) || (c.cumple === "02-29" && dia.slice(5) === "02-28" && new Date(+dia.slice(0, 4), 2, 0).getDate() === 28));
+
 /** d: lo de /api/negocio. Devuelve {dias: [{dia, cosas}], antes}: cada cosa es {clase, texto, hora, tarde, nota|contacto|fijo}. */
 function agendaDe(d, lunes) {
   const M = d.config.moneda, dias = Array.from({ length: 7 }, (_, i) => ({ dia: sumarDias(lunes, i), cosas: [] })), antes = [], fin = dias[6].dia, esta = lunes <= d.hoy && d.hoy <= fin;
@@ -16,6 +19,7 @@ function agendaDe(d, lunes) {
   for (const n of d.notas) if (n.para) poner(n.para, { clase: "nota", texto: n.texto.replace(/:\n• /g, ": ").replace(/\n• /g, ", ").replace(/\n+/g, " "), hora: n.hora || "", hecha: !!n.hecha, nota: n });
   for (const c of d.contactos) for (const x of c.cobrar_dicho ? [] : c.cuotas || []) poner(x.fecha, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(x.monto, M)} (cuota ${x.n} de ${x.de})`, hora: "", contacto: c });
   for (const c of d.contactos) if (c.cobrar && c.me_debe > 0 && (c.cobrar_dicho || !(c.cuotas || []).length)) poner(c.cobrar, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(c.me_debe, M)}`, hora: "", contacto: c });
+  for (const x of dias) for (const c of d.contactos) if (esCumple(c, x.dia)) x.cosas.push({ clase: "cumple", texto: `Cumple años ${c.nombre}`, hora: "", contacto: c });
   for (const { dia } of dias) {
     const [a, m, n] = dia.split("-").map(Number), ultimo = new Date(a, m, 0).getDate(), mes = dia.slice(0, 7), este = d.hoy.slice(0, 7);
     if (mes < este) continue;   // de los meses que pasaron no se sabe si se pagó
@@ -49,7 +53,7 @@ function vistaSemana(d, recargar, estado) {
       return li;
     }
     const texto = c.dia ? `${c.contacto.nombre} te iba a pagar ${plataNeg(c.contacto.me_debe, d.config.moneda)}` : c.texto;
-    const dot = icono(c.hecha ? "tilde" : c.contacto ? "persona" : "grafico");
+    const dot = icono(c.hecha ? "tilde" : c.clase === "cumple" ? "corazon" : c.contacto ? "persona" : "grafico");
     return el("li", { className: clase }, dot, el("button", { type: "button", onclick: () => ir(c.contacto ? "#/negocio/personas" : "#/negocio/caja") }, el("span", { textContent: texto + (c.fijo && c.hecha ? " (pago)" : "") })));
   };
   const agregar = (dia) => intentar(async () => {

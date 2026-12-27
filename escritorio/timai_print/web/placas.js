@@ -143,7 +143,7 @@ function placaRedes(d, promo, tipo = "") {
       armarDonde(); return enlazar();
     }
     if (p.tipo === "frase") {
-      p.titulo = "Hoy abrimos hasta las 20"; p.precio = p.bajada = "";
+      if (!promo) { p.titulo = "Hoy abrimos hasta las 20"; p.precio = p.bajada = ""; }
       datos.replaceChildren(campo("Qué dice", "titulo", "Hoy abrimos hasta las 20", true), campo("Más chico, abajo", "bajada", "Ejemplo: te esperamos", true), campo("Abajo de todo", "pie", "Tu negocio o cómo pedirte"));
       return pintar();
     }
@@ -167,7 +167,7 @@ function placaRedes(d, promo, tipo = "") {
   const png = () => new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No pude armar la imagen."))), "image/png"));
   const caja = el("dialog", { className: "cuadro ancho placa" }), cerrar = () => { caja.close(); caja.remove(); };
   const nombre = () => `${(p.titulo || "placa").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "placa"}.png`;
-  caja.append(marcoNeg(el("h2", { textContent: tipo === "qr" ? "Cartel con código QR" : "Imagen para redes" }), el("div", { className: "placa-partes" }, el("div", { className: "placa-controles" }, tipos, datos, bloque, colores, formas, elegir([["post", "Publicación"], ["historia", "Historia"]], "medida")), lienzo),
+  caja.append(marcoNeg(el("h2", { textContent: promo?.ventana ? promo.ventana : tipo === "qr" ? "Cartel con código QR" : "Imagen para redes" }), el("div", { className: "placa-partes" }, el("div", { className: "placa-controles" }, tipos, datos, bloque, colores, formas, elegir([["post", "Publicación"], ["historia", "Historia"]], "medida")), lienzo),
     el("div", { className: "fila final" }, boton("Cerrar", cerrar), boton("Otra idea", () => { const c = p.color, f = p.forma; while (p.color === c && p.forma === f) { p.color = Math.floor(Math.random() * COLORES_PLACA.length); p.forma = FORMAS_PLACA[Math.floor(Math.random() * 3)][0]; } marcarColor(); formas.marcar(); pintar(); }, { ico: "rehacer" }),
       boton("Copiar", () => intentar(async () => { await navigator.clipboard.write([new ClipboardItem({ "image/png": await png() })]); aviso("Copiada. Pegala donde quieras.", "ok"); }), { ico: "copiar" }), boton("Imprimir", () => imprimirHoja(p.titulo || "Cartel", "body{margin:0}img{display:block;height:92vh;max-width:100%;margin:0 auto;object-fit:contain}", `<img src="${lienzo.toDataURL("image/png")}" alt="">`), { ico: "archivo" }), boton("Bajar imagen", () => intentar(async () => descargar(nombre(), await png())), { ico: "bajar", clase: "btn primario" }))));
   caja.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(); });
