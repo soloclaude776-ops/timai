@@ -932,7 +932,7 @@ def _mostrador(p, o, neg, pregunta):
 
 
 def _consulta(p, o, neg):
-    if r := _historia(p, o, neg):
+    if r := _historia(p, o, neg) or planes.entender(p, o, neg):
         return r
     antes, cuando = neg.ultima
     if p.startswith("y ") and time.time() - cuando < 600 and (clave := SIGUEN.get(antes.get("que"))):   # «¿y ayer?», «¿y Bruno?»: la misma pregunta de recién
@@ -2592,6 +2592,8 @@ class Negocio:
             pisan = any(a[1] >= b[0] for a, b in zip(orden, orden[1:]))
             verbo = "vendiste" if campo == "ventas" else "gastaste"
             return {"texto": ("" if pisan else f"En total {verbo} {S(sum(x[3] for x in ts))}. ") + ". ".join(f"{t} {S(v)}" if not pisan else f"{t} {verbo} {S(v)}" for _, _, t, v in ts) + "."}
+        if que == "dice":
+            return {"texto": pedido["texto"]}
         if que == "vuelto":
             v = pedido["con"] - pedido["total"]
             return {"texto": f"Le das {S(v)} de vuelto." if v > 0 else "Es justo, no hay vuelto." if not v else f"No alcanza: son {S(pedido['total'])}, faltan {S(-v)}."}
@@ -2945,6 +2947,8 @@ class Negocio:
             t = f"Anotado: {c['nombre']} te pagó {monto}. " + (f"Todavía te debe {S(c['me_debe'])}." + self._que_cuotas(c) if c["me_debe"] > 0 else f"Le quedan {S(-c['me_debe'])} a favor." if c["me_debe"] < 0 else "Ya no te debe nada.")
         elif tipo == "pago":
             t = f"Anotado: le pagaste {monto} a {c['nombre']}. " + (f"Todavía le debés {S(c['le_debo'])}." if c["le_debo"] > 0 else f"Te quedan {S(-c['le_debo'])} a favor." if c["le_debo"] < 0 else "Ya no le debés nada.")
+        elif tipo == "devolucion" and q == "Descuento":
+            t = f"Listo: le descontaste {monto} a {c['nombre']}. " + (f"Todavía te debe {S(c['me_debe'])}." if c["me_debe"] > 0 else "Ya no te debe nada.") + " Lo resté de tus ventas."
         elif tipo == "devolucion" and q == "Deuda perdonada":
             t = f"Listo: {c['nombre']} ya no te debe {monto}. Lo resté de tus ventas, porque esa plata no va a entrar."
         elif tipo == "devolucion":
@@ -3026,3 +3030,6 @@ class Negocio:
         if not n["para"] and not n["hora"] and not sena and (op := suelta(texto, self)):
             return {"texto": "Lo guardé en Anotaciones. ¿O es una cuenta?", "nota": mid, "opciones": op}
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
+
+
+from . import planes  # noqa: E402 — usa lo de arriba, por eso va al final
