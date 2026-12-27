@@ -14,7 +14,8 @@ function agendaDe(d, lunes) {
     if (lugar) lugar.cosas.push(cosa); else if (esta && dia < lunes && !cosa.hecha) antes.push({ ...cosa, dia });
   };
   for (const n of d.notas) if (n.para) poner(n.para, { clase: "nota", texto: n.texto.replace(/:\n• /g, ": ").replace(/\n• /g, ", ").replace(/\n+/g, " "), hora: n.hora || "", hecha: !!n.hecha, nota: n });
-  for (const c of d.contactos) if (c.cobrar && c.me_debe > 0) poner(c.cobrar, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(c.me_debe, M)}`, hora: "", contacto: c });
+  for (const c of d.contactos) for (const x of c.cobrar_dicho ? [] : c.cuotas || []) poner(x.fecha, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(x.monto, M)} (cuota ${x.n} de ${x.de})`, hora: "", contacto: c });
+  for (const c of d.contactos) if (c.cobrar && c.me_debe > 0 && (c.cobrar_dicho || !(c.cuotas || []).length)) poner(c.cobrar, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(c.me_debe, M)}`, hora: "", contacto: c });
   for (const { dia } of dias) {
     const [a, m, n] = dia.split("-").map(Number), ultimo = new Date(a, m, 0).getDate(), mes = dia.slice(0, 7), este = d.hoy.slice(0, 7);
     if (mes < este) continue;   // de los meses que pasaron no se sabe si se pagó

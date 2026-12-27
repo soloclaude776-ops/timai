@@ -1,7 +1,7 @@
 // Deja a Timai abrir sin internet y recibe los avisos.
-const VERSION = "84a1c23c", CACHE = `timai-${VERSION}`;
-const BASE = ["/", "/estilo.css?v=84a1c23c", "/visual.css?v=84a1c23c", "/celular.css?v=84a1c23c", "/tema.js?v=84a1c23c", "/ojos.js?v=84a1c23c", "/voz.js?v=84a1c23c", "/entrada.js?v=84a1c23c", "/mate.js?v=84a1c23c", "/base.js?v=84a1c23c", "/exportar.js?v=84a1c23c", "/correr.js?v=84a1c23c", "/hablada.js?v=84a1c23c", "/visual.js?v=84a1c23c", "/revisar.js?v=84a1c23c", "/botones.js?v=84a1c23c", "/panel.js?v=84a1c23c",
-  "/charla.js?v=84a1c23c", "/inicio.js?v=84a1c23c", "/tareas.js?v=84a1c23c", "/ayuda.js?v=84a1c23c", "/local.js?v=84a1c23c", "/copia.js?v=84a1c23c", "/impresora.js?v=84a1c23c", "/app.js?v=84a1c23c", "/vigia.js?v=84a1c23c", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
+const VERSION = "e3146fd8", CACHE = `timai-${VERSION}`;
+const BASE = ["/", "/estilo.css?v=e3146fd8", "/visual.css?v=e3146fd8", "/celular.css?v=e3146fd8", "/tema.js?v=e3146fd8", "/ojos.js?v=e3146fd8", "/voz.js?v=e3146fd8", "/entrada.js?v=e3146fd8", "/mate.js?v=e3146fd8", "/base.js?v=e3146fd8", "/exportar.js?v=e3146fd8", "/correr.js?v=e3146fd8", "/hablada.js?v=e3146fd8", "/visual.js?v=e3146fd8", "/revisar.js?v=e3146fd8", "/botones.js?v=e3146fd8", "/panel.js?v=e3146fd8",
+  "/charla.js?v=e3146fd8", "/inicio.js?v=e3146fd8", "/tareas.js?v=e3146fd8", "/ayuda.js?v=e3146fd8", "/local.js?v=e3146fd8", "/copia.js?v=e3146fd8", "/impresora.js?v=e3146fd8", "/app.js?v=e3146fd8", "/vigia.js?v=e3146fd8", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
