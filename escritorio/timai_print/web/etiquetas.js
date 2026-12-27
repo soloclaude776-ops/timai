@@ -52,7 +52,7 @@ function etiquetas(d, tipo = "precio") {
   const M = d.config.moneda, conPrecio = d.productos.filter((x) => x.precio), tel = telefonoWa(d.config.whatsapp), elegidos = new Set(conPrecio.map((x) => x.id));
   const p = { tipo: tipo === "precio" && !conPrecio.length ? "tarjeta" : tipo, color: tipo === "precio" ? 1 : 0, nombre: d.config.nombre || "", rubro: d.config.rubro || "", tel: d.config.whatsapp || "", enlace: "", productos: [], copias: 1, texto: "", sellos: 10, premio: "" };
   const datos = el("div", { className: "placa-datos" }), hoja = el("iframe", { className: "eti-hoja", title: "Así queda la hoja", tabIndex: -1 }), cuantas = el("p", { className: "tenue" });
-  const armada = () => hojasEtiquetas({ ...p, productos: conPrecio.filter((x) => elegidos.has(x.id)).map((x) => [x.nombre, plataNeg(x.precio, M)]), enlace: p.conQR && tel && ["tarjeta", "gracias"].includes(p.tipo) ? `https://wa.me/${tel}` : "" });
+  const armada = () => hojasEtiquetas({ ...p, productos: conPrecio.filter((x) => elegidos.has(x.id)).map((x) => [x.nombre, precioDe(x, M)]), enlace: p.conQR && tel && ["tarjeta", "gracias"].includes(p.tipo) ? `https://wa.me/${tel}` : "" });
   let espera;
   const pintar = () => { clearTimeout(espera); espera = setTimeout(() => {
     const a = armada(); hoja.srcdoc = `<!doctype html><meta charset="utf-8"><style>body{font-family:"Segoe UI",sans-serif}${a.estilo}html{overflow:hidden}</style>${a.cuerpo.split("</section>")[0]}</section>`;
@@ -65,7 +65,7 @@ function etiquetas(d, tipo = "precio") {
     p.conQR = p.tipo === "tarjeta" && !!tel;
     if (p.tipo === "precio") {
       const n = el("select", { onchange: () => { p.copias = +n.value; pintar(); } }, [1, 2, 3, 5, 7, 21].map((x) => el("option", { value: x, textContent: x === 1 ? "Una" : String(x), selected: x === p.copias })));
-      datos.replaceChildren(...(conPrecio.length ? [el("div", { className: "placa-prod" }, conPrecio.map((x) => tilde(`${x.nombre} · ${plataNeg(x.precio, M)}`, elegidos.has(x.id), (si) => elegidos[si ? "add" : "delete"](x.id)))), el("label", { className: "campo" }, el("span", { textContent: "¿Cuántas de cada una?" }), n), campo("Abajo", "nombre", { placeholder: "Tu negocio" })] : [el("p", { className: "tenue", textContent: "Primero cargá tus productos con su precio, en Productos." })]));
+      datos.replaceChildren(...(conPrecio.length ? [el("div", { className: "placa-prod" }, conPrecio.map((x) => tilde(`${x.nombre} · ${precioDe(x, M)}`, elegidos.has(x.id), (si) => elegidos[si ? "add" : "delete"](x.id)))), el("label", { className: "campo" }, el("span", { textContent: "¿Cuántas de cada una?" }), n), campo("Abajo", "nombre", { placeholder: "Tu negocio" })] : [el("p", { className: "tenue", textContent: "Primero cargá tus productos con su precio, en Productos." })]));
     } else if (p.tipo === "tarjeta") {
       p.texto = ""; datos.replaceChildren(campo("Nombre", "nombre", { maxLength: 50 }), campo("Qué hacés", "rubro"), campo("Teléfono", "tel", { maxLength: 30 }), campo("Algo más", "texto", { placeholder: "Instagram, dirección u horario", maxLength: 60 }), conQR());
     } else if (p.tipo === "gracias") {

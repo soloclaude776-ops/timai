@@ -35,7 +35,7 @@ function paginaNegocio(p) {
 <meta name="description" content="${e([p.frase, p.donde].filter(Boolean).join(". "))}"><meta property="og:title" content="${e(quien)}"><meta property="og:description" content="${e(p.frase)}"><meta name="theme-color" content="${fondo}"><link rel="icon" href="${icono}">
 <style>:root{--fondo:${fondo};--tinta:${tinta};--detalle:${detalle};--sobre:${sobre}}${CSS_PAGINA}</style></head>
 <body class="${p.estilo}"><header><h1>${e(quien)}</h1>${p.frase ? `<p class="frase">${e(p.frase)}</p>` : ""}</header>
-<main>${p.foto ? `<img class="foto" src="${e(p.foto)}" alt="">` : ""}<ul>${p.productos.map(([n, c]) => `<li><b>${e(n)}</b>${p.estilo === "carta" ? "<i></i>" : ""}<span class="precio">${c ? e(plataNeg(c, p.moneda)) : "Consultar"}</span>${cant(n)}</li>`).join("")}</ul></main>
+<main>${p.foto ? `<img class="foto" src="${e(p.foto)}" alt="">` : ""}<ul>${p.productos.map(([n, c, por = ""]) => `<li><b>${e(n)}</b>${p.estilo === "carta" ? "<i></i>" : ""}<span class="precio">${c ? e(plataNeg(c, p.moneda) + por) : "Consultar"}</span>${cant(n)}</li>`).join("")}</ul></main>
 ${p.donde ? `<footer>${e(p.donde)}</footer>` : ""}${p.whatsapp ? `<a class="pedir" target="_blank" rel="noopener" href="https://wa.me/${e(p.whatsapp)}">Escribinos por WhatsApp</a><script type="application/json" id="datos">${datos}</` + `script><script>${JS_PAGINA}</` + `script>` : ""}</body></html>`;
 }
 
@@ -44,7 +44,7 @@ function paginaDe(d) {
   let antes = {}; try { antes = JSON.parse(localStorage.getItem("timai-pagina-negocio")) || {}; } catch { /* se empieza de cero */ }
   const uno = (v, max) => (Number.isInteger(v) && v >= 0 && v < max ? v : 0), sacados = new Set(Array.isArray(antes.sacados) ? antes.sacados : []);
   const rubro = d.config.rubro || "", p = { frase: antes.frase ?? rubro.charAt(0).toUpperCase() + rubro.slice(1), donde: antes.donde ?? "", color: uno(antes.color, COLORES_PLACA.length), estilo: ESTILOS_PAGINA.some(([v]) => v === antes.estilo) ? antes.estilo : "toldo", foto: "" };
-  const armada = () => paginaNegocio({ ...p, nombre: d.config.nombre, moneda: d.config.moneda, whatsapp: telefonoWa(d.config.whatsapp), productos: d.productos.filter((x) => !sacados.has(x.id)).map((x) => [x.nombre, x.precio || 0]) });
+  const armada = () => paginaNegocio({ ...p, nombre: d.config.nombre, moneda: d.config.moneda, whatsapp: telefonoWa(d.config.whatsapp), productos: d.productos.filter((x) => !sacados.has(x.id)).map((x) => [x.nombre, x.precio || 0, PRECIO_POR[x.unidad] || ""]) });
   const vista = el("iframe", { className: "pagina-vista", title: "Así se ve en el celular" }); vista.setAttribute("sandbox", "allow-scripts");
   let reloj; const pintar = (ya) => { clearTimeout(reloj); reloj = setTimeout(() => { vista.srcdoc = armada(); }, ya === true ? 0 : 350); try { localStorage.setItem("timai-pagina-negocio", JSON.stringify({ frase: p.frase, donde: p.donde, color: p.color, estilo: p.estilo, sacados: [...sacados] })); } catch { /* no se guarda, nada más */ } };
   const campo = (t, k, ayuda, max) => { const i = el("input", { value: p[k], placeholder: ayuda, maxLength: max, oninput: () => { p[k] = i.value.trim(); pintar(); } }); return el("label", { className: "campo" }, el("span", { textContent: t }), i); };

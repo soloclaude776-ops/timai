@@ -24,7 +24,7 @@ const enFrase = (t) => t[0].toLowerCase() + t.slice(1);
 function armarPublicacion(m, d, k, fecha) {
   const l = m.pide === "P" ? d.productos.filter((x) => x.precio) : d.productos, p = l[k % (l.length || 1)], q = l.length > 1 ? l[(k + 1) % l.length] : null;
   if ((m.pide && !p) || (m.pide === "q" && !q)) return null;
-  const poner = (t) => t.replace(/\{(\w)\}/g, (_, c, i) => { const v = { p: p?.nombre, q: q?.nombre, P: p?.precio ? plataNeg(p.precio, d.config.moneda) : "", n: d.config.nombre || "este negocio", f: fecha?.[0], c: fecha ? new Date(`${fecha[1]}T12:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" }).replace(",", "") : "" }[c] || ""; return (c === "p" || c === "q") && i > 0 && !/[.\n]\s*$/.test(t.slice(0, i)) ? enFrase(v) : v; });
+  const poner = (t) => t.replace(/\{(\w)\}/g, (_, c, i) => { const v = { p: p?.nombre, q: q?.nombre, P: p?.precio ? precioDe(p, d.config.moneda) : "", n: d.config.nombre || "este negocio", f: fecha?.[0], c: fecha ? new Date(`${fecha[1]}T12:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" }).replace(",", "") : "" }[c] || ""; return (c === "p" || c === "q") && i > 0 && !/[.\n]\s*$/.test(t.slice(0, i)) ? enFrase(v) : v; });
   return { titulo: poner(m.t), ver: poner(m.ver), texto: poner(m.texto).replace(/\bcae (?=[a-z])/, "cae el "), producto: m.pide ? p : null, placa: !!m.placa };
 }
 /** Tres para esta semana. Cambian solas cada semana; `corrido` da las siguientes. */
@@ -43,7 +43,7 @@ function semanaPosts(d, recargar) {
     const texto = el("textarea", { rows: 5, value: x.texto, "aria-label": `Texto de «${x.titulo}»`, oninput: () => { x.texto = texto.value; } }), dia = new Date(`${dias[i]}T12:00`).toLocaleDateString("es-UY", { weekday: "long", day: "numeric" }).replace(",", "");
     return el("section", { className: "sem-una" }, el("div", { className: "tarjeta-cab" }, el("h3", { textContent: x.titulo }), el("em", { className: "etiqueta", textContent: dia[0].toUpperCase() + dia.slice(1) })), el("p", { className: "tenue", textContent: x.ver }), texto,
       el("div", { className: "fila" }, boton("Otra idea", () => { const otra = semanaDe(d, corrido++).find((y) => !l.some((z) => z.titulo === y.titulo)); if (otra) { l[i] = otra; pintar(); } }, { ico: "chispa", clase: "btn chico" }), boton("Copiar", () => (/\[[^\]]+\]/.test(texto.value) ? aviso("Primero completá lo que está entre corchetes.", "alerta") : copiar(texto.value)), { ico: "copiar", clase: "btn chico" }),
-        x.placa ? boton("Hacer la imagen", () => { cerrar(); placaRedes(d, { titulo: x.producto.nombre, precio: plataNeg(x.producto.precio, d.config.moneda) }); }, { ico: "imagen", clase: "btn chico" }) : null,
+        x.placa ? boton("Hacer la imagen", () => { cerrar(); placaRedes(d, { titulo: x.producto.nombre, precio: precioDe(x.producto, d.config.moneda) }); }, { ico: "imagen", clase: "btn chico" }) : null,
         boton("Mejorarlo con Timai", () => { cerrar(); alChat(`Mejorame este texto para una publicación de mi negocio, sin hacerlo más largo. Es sobre: ${x.titulo}.\n\n${texto.value}`); }, { ico: "chat", clase: "btn chico" })));
   }));
   const anotar = () => intentar(async () => {
