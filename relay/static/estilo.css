@@ -98,7 +98,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--acento); ou
 .vista-cab { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 14px; }
 .titulo-charla { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; border: 0; background: none; border-radius: 8px; padding: 5px 9px; font-weight: 600; } .titulo-charla:hover { background: var(--superficie2); }
 .titulo-charla span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.banner { padding: 9px 18px; background: var(--acento-suave); font-size: 14px; } .banner.alerta { background: var(--alerta); color: #241a02; font-weight: 550; }
+.banner { padding: 9px 18px; background: var(--acento-suave); font-size: 14px; } .banner.alerta { background: color-mix(in srgb, var(--alerta) 18%, var(--superficie)); color: var(--texto); font-weight: 550; }
 .retiro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 20px; background: var(--acento-suave); border-bottom: 1px solid var(--acento); }
 .retiro small { display: block; color: var(--tenue); } .retiro-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .en-min input { width: 70px !important; }
 
@@ -162,7 +162,7 @@ body.arrastrando .redactor { border-color: var(--acento); background: var(--acen
 .md :is(ul, ol) { padding-left: 24px; } .md li { margin: 4px 0; } .md li > :is(ul, ol) { margin: 4px 0; } .md li.hecho { list-style: none; margin-left: -20px; }
 .md .formula { overflow-x: auto; overflow-y: hidden; padding: 4px 0; } .md math { font-size: 1.12em; } .md .formula math { font-size: 1.22em; } .mate-marco { border: 1.5px solid var(--acento); padding: .3em .5em; }
 .md blockquote { margin-left: 0; padding: 2px 16px; border-left: 3px solid var(--acento); color: var(--tenue); } .md hr { border: 0; border-top: 1px solid var(--borde); margin: 20px 0; }
-.md :not(pre) > code { font: .9em var(--mono); background: var(--superficie2); padding: 2px 6px; border-radius: 6px; } .tabla { overflow-x: auto; } .md table { border-collapse: collapse; font-size: 14.5px; } .md :is(th, td) { text-align: left; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--borde); vertical-align: top; } .md th { font-weight: 650; }
+.md :not(pre) > code { font: .9em var(--mono); background: var(--superficie2); padding: 2px 6px; border-radius: 6px; } .tabla { overflow-x: auto; } .md table { border-collapse: collapse; font-size: 14.5px; } .md :is(th, td) { text-align: left; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--borde); vertical-align: top; overflow-wrap: break-word; } .md th { font-weight: 650; }
 .codigo { margin: 0; border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; background: var(--superficie); } .codigo figcaption { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; font-size: 13px; color: var(--tenue); border-bottom: 1px solid var(--borde); } .codigo pre { margin: 0; padding: 13px 15px; overflow-x: auto; max-height: 460px; }
 .tabla-pie { margin-top: -5px !important; } .tabla-pie .btn { color: var(--tenue); font-weight: 500; }
 .cita { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin: 0 2px; padding: 0 4px; border-radius: 6px; background: var(--acento-suave); color: var(--texto); font-size: 11.5px; font-weight: 600; text-decoration: none; vertical-align: 2px; } .cita:hover { background: var(--acento); color: var(--sobre-acento); }

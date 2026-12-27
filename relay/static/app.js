@@ -121,7 +121,7 @@ Vistas.mas = {
 };
 const volverAMas = () => el("a", { className: "volver", href: "#/mas" }, icono("volver", 17), "Más");
 function masSobreVos(raiz) {
-  const t = el("textarea", { rows: 6, maxLength: 600, value: Local.sobreVos, placeholder: "Por ejemplo: tengo un taller de motos, me gustan las respuestas directas." });
+  const t = el("textarea", { rows: 6, maxLength: 600, "aria-label": "Sobre vos", value: Local.sobreVos, placeholder: "Por ejemplo: tengo un taller de motos, me gustan las respuestas directas." });
   raiz.append(volverAMas(), cabecera("Sobre vos", "Timai lo lee en cada charla para contestarte mejor. Queda en este celular."), t, el("div", { className: "fila final" }, boton("Guardar", () => { Local.sobreVos = t.value.trim(); aviso("Guardado.", "ok"); ir("#/mas"); }, { clase: "btn primario" })));
 }
 function masMemoria(raiz) {

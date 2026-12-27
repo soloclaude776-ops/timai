@@ -54,3 +54,4 @@ body.movil { font-size: 16px; -webkit-tap-highlight-color: transparent; -webkit-
 .movil dialog.cuadro { width: calc(100vw - 20px); max-height: calc(100dvh - 24px); } .movil .tipos-tarea { grid-template-columns: repeat(2, 1fr); } .movil .dias { flex-wrap: wrap; } .movil .menu button { min-height: 46px; }
 .movil .ideas-grandes { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 760px) { .movil .vista:not(.vista-chat) { max-width: 720px; } .movil .galeria { grid-template-columns: repeat(3, minmax(0, 1fr)); } .abajo { padding-inline: max(0px, calc(50vw - 300px)); } }
+.movil .opciones button, .cuadro .opciones button { min-height: 36px; }
