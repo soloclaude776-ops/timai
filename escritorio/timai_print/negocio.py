@@ -119,7 +119,7 @@ _MES = rf"(?P<{{0}}>{'|'.join(_MESES)}|septiembre)"
 _PARA = re.compile(rf"\b(?P<antes>(?:para|entregar|entrega|entregarle|entregarlo|entregarla)(?::| es)? )?(?:(?:el |este |la entrega del )?(?:proximo )?(?P<dia>{'|'.join(_DIAS)})\b(?! pasado)(?:,? (?P<n1>\d{{1,2}})(?: de {_MES.format('m1')})?(?=$|[\s,.;:)]))?"
                    rf"|(?:el )?(?P<d>\d{{1,2}})/(?P<m>\d{{1,2}})(?:/(?P<a>20\d\d|\d\d))?(?![\d/])|el (?P<n2>\d{{1,2}})(?: de {_MES.format('m2')}\b|(?=$|[,.;:)]|\s+(?:a|al|para|de la|de tarde|de manana|y|que|en|con)\b))"
                    r"|(?P<pm>pasado manana)|(?<!la )(?<!de )(?P<ma>manana)\b|(?P<hoy>hoy)\b)")
-_ESPERA = re.compile(r"^(?:hay que |tengo que |acordarme de )?\w+(?:ar|er|ir)(?:l[aeo]s?|se|me)?\b|\b(?:pedidos?|encargos?|encargo|encargaron|entregas?|entregar|turno|reunion|viene|vienen|retira|pasa a buscar)\b")
+_ESPERA = re.compile(r"^(?:recordame |recordarme |acordate |avisame |no (?:me )?olvidar(?:me)? )?(?:de |que |para )?(?:hay que |tengo que |acordarme de )?\w+(?:ar|er|ir)(?:l[aeo]s?|se|me)?\b|\b(?:pedidos?|encargos?|encargo|encargaron|entregas?|entregar|turno|reunion|viene|vienen|retira|pasa a buscar)\b")
 
 
 def para_cuando(texto, hoy=None):
@@ -3217,4 +3217,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cuotas, cumples, dichos, lista, medidas, dinero, ofertas, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import atajos, cuotas, cumples, dichos, lista, medidas, dinero, ofertas, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
