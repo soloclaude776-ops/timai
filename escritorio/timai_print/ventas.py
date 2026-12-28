@@ -16,6 +16,7 @@ _DESPUES = re.compile(rf"(?P<a>{_VENDI}.+?)(?:,| y| pero|, y|, pero) (?:le |les 
 _RECARGO = re.compile(r",? con (?:un )?(?:(?P<d>\d{1,2}) ?% (?:de recargo|mas)|recargo del? (?P<e>\d{1,2}) ?%)")
 _AL_FINAL = re.compile(r",? (?:todo )?con (?:un )?(?P<d>\d{1,2}) ?%(?: de)?(?: descuento| rebaja| off)?$")
 _REGALO = re.compile(rf"(?P<a>{_VENDI})(?P<n>{_K}) (?P<q>[^\d$,]{{2,40}}?)(?:,| y|, y) (?P<g>{_K}) (?:fue(?:ron)? |va(?:n)? )?(?:de regalo|gratis)")
+_PARTE = re.compile(rf"(?:,? (?:y |pero )|, )(?:(?P<debe>me (?:debe|quedo debiendo))|(?:me |nos )?(?:pago|dio|dejo)) {_V}(?: pesos)?(?:,? (?:y )?(?:me )?(?:debe|queda debiendo) (?:el resto|lo demas))?$")
 _CAMBIOS = [re.compile(x) for x in (
     r"(?:le )?(?:cambie|cambiamos) (?:a|al) (?P<c>[^\d$,]{2,30}?) (?P<x>.+?) por (?P<y>.+)",
     r"(?:le )?(?:cambie|cambiamos) (?P<x>.+?) por (?P<y>.+?) (?:a|al) (?P<c>[^\d$,]{2,30})",
@@ -158,6 +159,14 @@ def entender(p, o, neg, pregunta):
         return _todas([{**x, "monto": round(x["monto"] * (100 + int(m["d"] or m["e"])) / 100), "unitario": 0} for x in l]) if l else None
     if (m := _AL_FINAL.search(p)) and (l := _ventas(neg, o[:m.start()])) and len(l) > 1 and 0 < int(m["d"]) < 100:   # el descuento es de todo, no de lo último
         return _todas([{**x, "monto": round(x["monto"] * (100 - int(m["d"])) / 100), "unitario": 0, "descuento": int(m["d"])} for x in l])
+    if (m := _PARTE.search(p)) and _VARIAS.fullmatch(p[:m.start()]):   # «le vendí a Ana una torta y un budín a 1000, me debe 300»
+        l = _ventas(neg, o[:m.start()])
+        quien, total, v = l and l[0].get("contacto"), sum(x["monto"] for x in l or []), round(N._valor(m) * 100)
+        if not l or len(l) < 2 or not quien or any(x.get("contacto") != quien for x in l) or not 0 < v < total:
+            return None
+        for x in l:
+            x["fiado"] = 1
+        return {"que": "varios", "lista": [*l, {"que": "movimiento", "tipo": "cobro", "monto": total - v if m["debe"] else v, "contacto": quien, "detalle": ""}]}
     return _varias(p, o, neg)
 
 

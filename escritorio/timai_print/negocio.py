@@ -3228,4 +3228,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import atajos, cuotas, cumples, dichos, lista, medidas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import atajos, cuotas, cumples, dichos, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
