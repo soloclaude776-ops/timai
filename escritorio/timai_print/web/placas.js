@@ -162,7 +162,7 @@ function placaRedes(d, promo, tipo = "", movida = false, medida = "") {
       datos.replaceChildren(campo("Qué dice", "titulo", "Hoy abrimos hasta las 20", true), campo("Más chico, abajo", "bajada", "Ejemplo: te esperamos", true), campo("Abajo de todo", "pie", "Tu negocio o cómo pedirte"));
       return pintar();
     }
-    const poner = (x) => { p.titulo = x?.nombre || ""; p.precio = x?.precio ? promoDe(x, M) || precioDe(x, M) : ""; };
+    const poner = (x) => { p.titulo = x?.nombre || ""; p.precio = x?.precio ? promoDe(x, M) || precioDe(x, M) : ""; if (x?.antes || p.dijoOferta) { p.bajada = p.dijoOferta = x?.antes ? `Antes ${plataNeg(x.antes, M)}. ${hastaOferta(x)}.` : ""; } };
     const mas = d.productos[0]; if (!promo && !d.productos.some((x) => x.nombre === p.titulo)) poner(mas);
     const campos = () => [campo("Nombre", "titulo", "Torta de chocolate"), campo("Precio o promo", "precio", "$600 o 2x1"), campo("Contá algo", "bajada", "Ejemplo: recién hecha, por encargo", true), campo("Abajo", "pie", "Tu negocio o cómo pedirte")];
     const s = el("select", { "aria-label": "Producto", onchange: () => { poner(d.productos.find((x) => String(x.id) === s.value)); datos.replaceChildren(cual, ...campos()); pintar(); } }, d.productos.map((x) => el("option", { value: x.id, textContent: x.nombre, selected: x.nombre === p.titulo }))), cual = d.productos.length && !promo ? el("label", { className: "campo" }, el("span", { textContent: "Producto" }), s) : "";

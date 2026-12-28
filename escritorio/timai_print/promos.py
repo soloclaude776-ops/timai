@@ -137,8 +137,8 @@ def entender(p, o, neg, pregunta):
 def hacer(neg, d):
     S = neg.plata
     if d["que"] == "promos":
-        l = [p for p in neg.productos() if tiene(p)]
-        return {"texto": "Tus promos:\n" + "\n".join(f"• {p['nombre']}: {dicha(p, neg)}" for p in l) if l else "No tenés promos puestas. Decime, por ejemplo: «los alfajores van 3 por 250»."}
+        l = [f"• {p['nombre']}: {ofertas.dicha(p, neg) if p['antes'] else dicha(p, neg)}" for p in neg.productos() if tiene(p) or p["antes"]]
+        return {"texto": "Tus promos:\n" + "\n".join(l) if l else "No tenés promos puestas. Decime, por ejemplo: «los alfajores van 3 por 250» o «la torta a 700 hasta el viernes»."}
     neg.a._hacer("UPDATE neg_productos SET promo_n=?, promo_precio=? WHERE id=?", d["n"], d["precio"], d["producto"])
     neg._cambio()
     p = next(p for p in neg.productos() if p["id"] == d["producto"])
@@ -161,3 +161,6 @@ def al_cambiar_precio(neg, id):
         return f" La promo sigue: {dicha(p, neg)}."
     neg.a._hacer("UPDATE neg_productos SET promo_n=0, promo_precio=0 WHERE id=?", id)
     return " Saqué la promo, porque con este precio ya no convenía."
+
+
+from . import ofertas  # noqa: E402 — se usan entre ellas

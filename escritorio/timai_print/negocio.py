@@ -25,7 +25,7 @@ ESQUEMA = """
 CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
   nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '', cumple TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
-  stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '', unidad TEXT DEFAULT '', promo_n INTEGER DEFAULT 0, promo_precio INTEGER DEFAULT 0);
+  stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '', unidad TEXT DEFAULT '', promo_n INTEGER DEFAULT 0, promo_precio INTEGER DEFAULT 0, antes INTEGER DEFAULT 0, hasta TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
 CREATE TABLE IF NOT EXISTS neg_cuotas(id INTEGER PRIMARY KEY AUTOINCREMENT, movimiento_id INTEGER NOT NULL, n INTEGER NOT NULL, cada TEXT NOT NULL, primera TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS neg_arqueos(id INTEGER PRIMARY KEY AUTOINCREMENT, monto INTEGER NOT NULL, debia INTEGER, creado REAL NOT NULL);
@@ -45,7 +45,7 @@ MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
 # Lo que va en una copia de seguridad: tabla → columnas y de qué clase es cada una.
 TABLAS = {
     "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str, "cumple": str},
-    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str, "unidad": str, "promo_n": int, "promo_precio": int},
+    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str, "unidad": str, "promo_n": int, "promo_precio": int, "antes": int, "hasta": str},
     "neg_cuotas": {"id": int, "movimiento_id": int, "n": int, "cada": str, "primera": str},
     "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
     "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
@@ -1627,10 +1627,10 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
-            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad")):   # venía de una versión de antes
+            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta")):   # venía de una versión de antes
                 if not any(c[1] == col for c in almacen._db.execute(f"PRAGMA table_info({tabla})")):
                     almacen._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} TEXT DEFAULT ''")
-            for col in ("promo_n", "promo_precio"):   # venía de la 0.9.28 o antes
+            for col in ("promo_n", "promo_precio", "antes"):   # venía de la 0.9.37 o antes
                 if not any(c[1] == col for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):
                     almacen._db.execute(f"ALTER TABLE neg_productos ADD COLUMN {col} INTEGER DEFAULT 0")
             for col, clase in (("cuotas", "INTEGER DEFAULT 0"), ("van", "INTEGER DEFAULT 0"), ("desde", "TEXT DEFAULT ''")):   # venía de la 0.9.34 o antes
@@ -1788,6 +1788,10 @@ class Negocio:
                     raise mala
                 if x.get("promo_n") and not (2 <= int(x["promo_n"]) <= 99 and 0 < int(x["promo_precio"]) <= TOPE):
                     raise mala
+                if x.get("antes"):   # en oferta: a qué precio vuelve y cuándo
+                    if not 0 < int(x["antes"]) <= TOPE:
+                        raise mala
+                    date.fromisoformat(x["hasta"])
                 if x.get("receta"):
                     r = json.loads(x["receta"])
                     if not float(r["salen"]) > 0 or any(i not in hay or not float(c) > 0 or u not in UNIDADES for i, c, u in r["partes"]) or any(not 0 <= float(r[k]) < TOPE for k in ("horas", "hora", "otros")):
@@ -1927,6 +1931,7 @@ class Negocio:
 
     # ---- productos
     def productos(self):
+        ofertas.al_dia(self)
         return self.a._leer("SELECT * FROM neg_productos ORDER BY limpio(nombre)")
 
     @staticmethod
@@ -1966,6 +1971,8 @@ class Negocio:
         if id and (ya := self.a._uno("SELECT receta FROM neg_productos WHERE id=?", int(id))) and ya["receta"]:   # el costo sale de la receta
             costo = None
         if id:
+            if (x := self.a._uno("SELECT precio FROM neg_productos WHERE id=?", int(id))) and x["precio"] != fila[1]:   # le puso otro precio: ese queda
+                ofertas.cortar(self, id)
             self.a._hacer("UPDATE neg_productos SET nombre=?, precio=?, stock=?, minimo=?, costo=COALESCE(?, costo) WHERE id=?", *fila, costo, int(id))
         else:
             id = self.a._hacer("INSERT INTO neg_productos(nombre, precio, stock, minimo, costo, creado) VALUES(?,?,?,?,?,?)", *fila, costo or 0, time.time())
@@ -2092,6 +2099,7 @@ class Negocio:
             receta = json.dumps({"salen": salen, "horas": horas, "hora": hora, "otros": otros, "partes": ids}) if ids or otros or horas * hora else ""
             self.a._hacer("UPDATE neg_productos SET receta=? WHERE id=?", receta, p["id"])
             if precio is not None and (nuevo := plata(precio)):
+                ofertas.cortar(self, p["id"])
                 self.a._hacer("UPDATE neg_productos SET precio=? WHERE id=?", nuevo, p["id"])
             cambios = self._recalcular()
         self._cambio()
@@ -2458,6 +2466,8 @@ class Negocio:
         if que == "falta":
             return {"texto": pedido["texto"], "falta": True, **({"opciones": pedido["opciones"]} if pedido.get("opciones") else {})}
         de = lambda: next(c for c in self.contactos() if c["id"] == pedido["contacto"])
+        if que == "oferta":
+            return ofertas.hacer(self, pedido)
         if que == "aprender":
             return {"texto": sabe.aprender(self, pedido["contacto"], pedido["dato"])}
         if que == "cliente_nuevo":
@@ -2720,6 +2730,8 @@ class Negocio:
         if que == "pedido_wa":
             return self._pedido_wa(pedido)
         if que == "precios":
+            en = ", ".join(f"«{p['nombre']}»" for p in self.productos() if p["antes"])
+            ofertas.cortar(self, volver=True)   # el aumento va sobre el precio de siempre
             antes = {p["id"]: p for p in self.productos() if p["precio"]}
             if pedido["por"] is None:
                 if not self._precios_antes:
@@ -2744,7 +2756,7 @@ class Negocio:
                     self.a._hacer("UPDATE neg_productos SET promo_precio=? WHERE id=?", tratos[i], i)
             self._cambio()
             lista = "\n".join(f"• {antes[i]['nombre']}: {S(antes[i]['precio'])} → {S(v)}" for i, v in list(nuevos.items())[:12]) + (f"\nY {len(nuevos) - 12} más." if len(nuevos) > 12 else "")
-            return {"texto": f"Listo, cambié los precios:\n{lista}" + ("" if pedido["por"] is None else "\nSi no era eso, escribí «volvé los precios».")}
+            return {"texto": f"Listo, cambié los precios:\n{lista}" + ("" if pedido["por"] is None else "\nSi no era eso, escribí «volvé los precios».") + (f"\nTerminé la oferta de {en}, para partir del precio de siempre." if en else "")}
         if que in ("deben", "debo"):
             k = "me_debe" if que == "deben" else "le_debo"
             l = sorted((c for c in self.contactos() if c[k] > 0), key=lambda c: -c[k])
@@ -2776,6 +2788,7 @@ class Negocio:
             self._cambio()
             return {"texto": f"Anotado: de «{p['nombre']}» quedan {corto(n)}."}
         if que == "poner_precio":
+            ofertas.cortar(self, pedido["producto"])
             self.a._hacer("UPDATE neg_productos SET precio=? WHERE id=?", pedido["precio"], pedido["producto"])
             sigue = promos.al_cambiar_precio(self, pedido["producto"])
             self._cambio()
@@ -3204,4 +3217,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cuotas, cumples, dichos, lista, medidas, dinero, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cuotas, cumples, dichos, lista, medidas, dinero, ofertas, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final

@@ -102,12 +102,9 @@ def entender(p, o, neg, pregunta):
         return f"{'baja' if m['v'].startswith('baj') else 'subi'} los precios {m['n']}%"
     if (m := re.fullmatch(r"redondea(?:r|me)? (?:todos )?(?:los |mis )?precios(?: (?:a|de a|en) (?P<n>5|10|50|100|500|1000))?", p)) and neg.productos():
         return {"que": "precios", "por": 0, "redondo": int(m["n"] or 0) * 100}
-    if (m := re.fullmatch(rf"(?:pone|poneme|poner|deja) {_COSA}(?P<q>[^\d$,]{{2,50}}?) (?:a|en) {_V}(?: pesos)? (?:solo |solamente )?(?:por )?(?:hoy|manana|este finde|esta semana)", p)) and (prod := neg.producto(de(m, "q"))[0]):
-        v = N.corto(N._valor(m))
-        return falta(f"Un precio por unos días no lo sé cambiar solo. Podés anotar cada venta con ese precio: «vendí 1 {prod['nombre'].lower()} a {v}». O cambiarlo del todo: «{prod['nombre'].lower()} sale {v}».")
     if (m := re.fullmatch(rf"(?:pone|poneme|poner|quiero poner) (?:en (?:oferta|promo|promocion) {_COSA}(?P<q>[^\d$,]{{2,50}})|{_COSA}(?P<q2>[^\d$,]{{2,50}}?) en (?:oferta|promo|promocion))", p)) and (prod := neg.producto(de(m, "q" if m["q"] else "q2"))[0]):
         dos = _lindo(round((prod["precio"] or 50000) * 2 * 0.9)) / 100
-        return falta(f"¿Cuál es la promo? Decímela así: «{prod['nombre'].lower()} van 2 por {N.corto(dos)}».")
+        return falta(f"¿Cuál es la promo? Decímela así: «{prod['nombre'].lower()} van 2 por {N.corto(dos)}» o «{prod['nombre'].lower()} a {N.corto(_lindo(round((prod['precio'] or 50000) * 0.8)) / 100)} hasta el domingo».")
     # ---- plata que entra o sale
     mov = lambda tipo, m, detalle: {"que": "movimiento", "contacto": "", "tipo": tipo, "monto": round(N._valor(m) * 100), "detalle": detalle, **_fecha(m)}
     if m := re.fullmatch(rf"{_CUANDO}(?:(?:pase|pasamos|deposite|depositamos|lleve|llevamos|mande|puse|meti|guarde) {_V}(?: pesos)? (?:de la caja )?{_BANCO})", p):
