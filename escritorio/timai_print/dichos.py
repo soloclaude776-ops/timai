@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 from . import lista
 from . import negocio as N
+from . import sabe
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _ART = r"(?:el |la |los |las |mis |un |una )?"
@@ -34,6 +35,8 @@ def _n(t):
 def entender(p, o, neg, hoy, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
     if r := lista.entender(p, o, neg, pregunta):
+        return r
+    if r := sabe.de_otra_forma(p, o, neg):
         return r
     # ---- preguntas
     if m := _MAS_VENDI.fullmatch(p):

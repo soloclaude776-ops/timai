@@ -116,9 +116,9 @@ function dibujarPlaca(lienzo, p) {
   if (b) escribirPlaca(x, b, X, y + t.alto + 28, tinta, lado, capa, "bajada");
 }
 
-function placaRedes(d, promo, tipo = "", movida = false) {
+function placaRedes(d, promo, tipo = "", movida = false, medida = "") {
   const M = d.config.moneda, conPrecio = d.productos.filter((x) => x.precio), negocio = [d.config.nombre, d.config.whatsapp].filter(Boolean).join(" · "), TOPE = 12;
-  const p = { tipo: d.productos.length ? "producto" : "frase", titulo: "", bajada: "", precio: "", pie: negocio, lista: [], foto: null, color: 0, forma: "sello", medida: movida ? "historia" : "post", modo: movida ? "video" : "quieta", negocio: { nombre: d.config.nombre || "", whatsapp: promo?.ventana ? "" : d.config.whatsapp || "" }, ...(promo ? { tipo: "producto", ...promo } : {}), ...(tipo ? { tipo } : {}) };
+  const p = { tipo: d.productos.length ? "producto" : "frase", titulo: "", bajada: "", precio: "", pie: negocio, lista: [], foto: null, color: 0, forma: "sello", medida: medida || (movida ? "historia" : "post"), modo: movida ? "video" : "quieta", negocio: { nombre: d.config.nombre || "", whatsapp: promo?.ventana ? "" : d.config.whatsapp || "" }, ...(promo ? { tipo: "producto", ...promo } : {}), ...(tipo ? { tipo } : {}) };
   const lienzo = el("canvas", { className: "placa-vista" }); lienzo.setAttribute("role", "img");
   const video = () => p.modo === "video" && p.tipo !== "qr", quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let reloj = 0, desde = 0, armando = false;

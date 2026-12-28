@@ -244,7 +244,9 @@ function cuadroAnotar(recargar) {
     const eti = /^(?:(?:hac[eé]|arm[aá]|imprim[ií])(?:me|r)?|quiero|necesito)?\s*(?:unas? |las? |mis? )?(etiquetas?(?: de precios?)?|tarjetas?(?: personal(?:es)?| de presentaci[oó]n| del? (?:mi )?negocio)?|notitas?(?: de agradecimiento)?|tarjetas? de sellos)(?: (?:para|de|con) (?:mi negocio|mis productos|los pedidos))?\s*$/i.exec(texto);
     if (/^(?:mostrame|ver|abr[ií](?:me)?|quiero ver) (?:la |mi )?(?:semana|agenda)(?: de la semana)?[.!]?\s*$/i.test(texto)) { campo.value = ""; try { localStorage.setItem("neg-notas", "semana"); } catch { /* sin guardar */ } return ir("#/negocio/notas"); }
     if (eti) { campo.value = ""; return intentar(async () => etiquetas(await api("/api/negocio"), /sellos/i.test(eti[1]) ? "sellos" : /^nota|^notita/i.test(eti[1]) ? "gracias" : /^tarj/i.test(eti[1]) ? "tarjeta" : "precio")); }
+    const h = pideHacer(texto);
     return intentar(async () => {
+      if (h && abrirHacer(h, await api("/api/negocio"))) { campo.value = ""; return; }
       if (/\b(?:recibo|cuenta)\b/i.test(texto) && !/[?¿\d]/.test(texto)) {
         const d = await api("/api/negocio"), x = pedidoRecibo(texto, d.contactos);
         if (x) {

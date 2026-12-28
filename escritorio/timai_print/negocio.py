@@ -960,7 +960,7 @@ def _mostrador(p, o, neg, pregunta):
 
 
 def _consulta(p, o, neg):
-    if r := _historia(p, o, neg) or planes.entender(p, o, neg) or medidas.entender(p, o, neg) or oficios.entender(p, o, neg):
+    if r := sabe.entender(p, o, neg, "?" in o or "¿" in o) or _historia(p, o, neg) or planes.entender(p, o, neg) or medidas.entender(p, o, neg) or oficios.entender(p, o, neg):
         return r
     antes, cuando = neg.ultima
     if p.startswith("y ") and time.time() - cuando < 600 and (clave := SIGUEN.get(antes.get("que"))):   # «¿y ayer?», «¿y Bruno?»: la misma pregunta de recién
@@ -2458,6 +2458,8 @@ class Negocio:
         if que == "falta":
             return {"texto": pedido["texto"], "falta": True, **({"opciones": pedido["opciones"]} if pedido.get("opciones") else {})}
         de = lambda: next(c for c in self.contactos() if c["id"] == pedido["contacto"])
+        if que == "aprender":
+            return {"texto": sabe.aprender(self, pedido["contacto"], pedido["dato"])}
         if que == "cliente_nuevo":
             self.guardar_contacto(None, pedido["nombre"], pedido["telefono"])
             return {"texto": f"Agregué a {pedido['nombre']} a Clientes{', con su teléfono' if pedido['telefono'] else ''}."}
@@ -3160,6 +3162,16 @@ class Negocio:
         return {**r, "texto": r["texto"] + "\n" + "\n".join(lineas), "opciones": [{"texto": "Actualizar mis costos", "insumos": list(nuevos.values())}]} if nuevos else r
 
     def escribir(self, texto):
+        r = self._escribir(texto)
+        if isinstance(r, dict) and not r.get("falta") and not r.get("chat"):   # «pedido de Ana»: lo que hay que saber de Ana
+            if r.get("nota"):
+                n = next((n["texto"] for n in self.notas() if n["id"] == r["nota"]), "")
+                r["texto"] = str(r.get("texto") or "") + (sabe.recordatorio(self, n, True) if re.match(r"(?:pedido|encargo)\b", llano(n)) else "")
+            elif r.get("id") and (m := self.a._uno("SELECT c.nombre FROM neg_movimientos m JOIN neg_contactos c ON c.id=m.contacto_id WHERE m.id=? AND m.tipo='venta'", r["id"])):
+                r["texto"] += sabe.recordatorio(self, m["nombre"], False)
+        return r
+
+    def _escribir(self, texto):
         """El cuadro de arriba del modo Empresa: una cuenta, una pregunta de cuentas o, si no, una anotación."""
         texto = str(texto or "").strip()[:6000]
         if not texto:
@@ -3183,4 +3195,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cuotas, cumples, dichos, lista, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cuotas, cumples, dichos, lista, medidas, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
