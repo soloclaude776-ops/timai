@@ -1,10 +1,11 @@
 """Maneras cortas de decir lo de todos los días: «cargué nafta 1000», «corté el pelo a Ana, 400», «Bruno me pagó la deuda», «1500 luz». Sin IA."""
 
+import json
 import re
 from datetime import date
 
 from . import negocio as N
-from . import oficios
+from . import oficios, planes
 
 _V = N._N.format("v")
 _C = r"(?P<c>[^\d$,]{2,40}?)"
@@ -41,6 +42,8 @@ def entender(p, o, neg, pregunta):
         t = "\n".join(f"• {n}: vendiste {S(x['ventas'])}, gastaste {S(x['gastos'])}" + (f" y te quedaron {S(x['queda'])}." if x["queda"] >= 0 else f" y perdiste {S(-x['queda'])}.") for n, x in l)
         a, b = l[0][1]["queda"], l[1][1]["queda"]
         return {"que": "dice", "texto": t + ("\nNo hay nada anotado en esos meses." if not (l[0][1]["cuantos"] or l[1][1]["cuantos"]) else "" if a == b else f"\nTe fue mejor {(l[0] if a > b else l[1])[0].lower()}, por {S(abs(a - b))}.")}
+    if (m := re.fullmatch(r"(?:cuant[oa]s? |para cuant[oa]s? )(?P<q>[^\d$,]{2,50}?) (?:puedo hacer|podemos hacer|podria hacer|hago|hacemos|me salen|me sale|salen|sale|me da|me dan|me alcanza|alcanza|me rinde|rinde)(?: (?:con|si tengo|si uso))? (?P<x>.+)", p) or re.fullmatch(r"(?:con|si tengo|tengo) (?P<x>.+?),? (?:cuant[oa]s? |para cuant[oa]s? )(?P<q>[^\d$,]{2,50}?) (?:puedo hacer|podemos hacer|hago|hacemos|me salen|salen|me alcanza|alcanza)", p)):
+        return _alcanza(de(m, "q"), de(m, "x"), neg)
     if pregunta:
         return None
     # ---- vino a trabajar alguien, o se nombra el gasto solo
@@ -91,3 +94,35 @@ def entender(p, o, neg, pregunta):
         resto = (o[:m.start()] + " " + o[m.end():]).strip(" ,")
         return falta(f"¿Qué día fue? Escribilo con el día, así cada cosa queda donde va: «el lunes {resto[:1].lower() + resto[1:]}».")
     return None
+
+
+def _alcanza(q, x, neg):
+    """«¿Cuántas tortas puedo hacer con 2 kg de harina y 6 huevos?», con lo que lleva cada una."""
+    prod, por = neg.producto(q)
+    if not prod or por != 1:
+        return None
+    if not prod["receta"]:
+        return {"que": "que_lleva", "producto": prod["id"], "cuantas": 1.0, "dicho": False}
+    r, xs, tengo = json.loads(prod["receta"]), {i["id"]: i for i in neg.insumos()}, {}
+    for parte in re.split(r"\s*,\s*|\s+y\s+", x):
+        m = re.fullmatch(rf"(?P<n>\d+(?:[.,]\d+)?|{'|'.join(N.CANT)}|medi[oa]) (?P<q>\S.*)", N.llano(parte))
+        c = m and N.comprado(0.5 if m["n"].startswith("medi") else float(N.CANT.get(m["n"]) or N.numero(m["n"])), parte[m.start("q"):], neg)
+        if not c:
+            return None if not tengo else {"que": "falta", "texto": f"No entendí «{parte}». Escribilo así: «2 kg de harina y 6 huevos»."}
+        tengo[c[0]["id"]] = tengo.get(c[0]["id"], 0) + c[1]
+    lleva = {i: (c * N.UNIDADES[u][1] / r["salen"], u) for i, c, u in r["partes"]}
+    nombre, usa = prod["nombre"], {i: t for i, t in tengo.items() if i in lleva}
+    if not usa:
+        return {"que": "dice", "texto": f"«{nombre}» no lleva {' ni '.join(xs[i]['nombre'].lower() for i in tengo)}, según lo que cargaste en «Qué lleva»."}
+    salen, corta = min((t / lleva[i][0], i) for i, t in usa.items())
+    n = int(salen + 1e-6)
+    med = lambda i, veces: f"{xs[i]['nombre'].lower()}: {N._medida(lleva[i][0] * veces / N.UNIDADES[lleva[i][1]][1], lleva[i][1])}"
+    cada = lambda i: f"{N._medida(lleva[i][0] / N.UNIDADES[lleva[i][1]][1], lleva[i][1])} de {xs[i]['nombre'].lower()}"
+    if n < 1:
+        return {"que": "dice", "texto": f"No te alcanza ni para {planes._una(q, 1)}: lleva {cada(corta)}."}
+    t = f"Te alcanza para {n} {q}: cada {planes._una(q, 1)} lleva {cada(corta)}." + (f" Lo que primero se termina: {xs[corta]['nombre'].lower()}." if len(usa) > 1 else "")
+    if faltan := [i for i in lleva if i not in tengo]:
+        t += "\nPara eso también necesitás:\n" + "\n".join("• " + med(i, n) for i in faltan)
+    if prod["precio"]:
+        t += f"\nSi las vendés todas, entran {neg.plata(round(prod['precio'] * n))}."
+    return {"que": "dice", "texto": t}

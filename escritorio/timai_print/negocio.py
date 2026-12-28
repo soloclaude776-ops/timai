@@ -25,7 +25,7 @@ ESQUEMA = """
 CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
   nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '', cumple TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
-  stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '', unidad TEXT DEFAULT '', promo_n INTEGER DEFAULT 0, promo_precio INTEGER DEFAULT 0, antes INTEGER DEFAULT 0, hasta TEXT DEFAULT '');
+  stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '', unidad TEXT DEFAULT '', promo_n INTEGER DEFAULT 0, promo_precio INTEGER DEFAULT 0, antes INTEGER DEFAULT 0, hasta TEXT DEFAULT '', prox TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
 CREATE TABLE IF NOT EXISTS neg_cuotas(id INTEGER PRIMARY KEY AUTOINCREMENT, movimiento_id INTEGER NOT NULL, n INTEGER NOT NULL, cada TEXT NOT NULL, primera TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS neg_arqueos(id INTEGER PRIMARY KEY AUTOINCREMENT, monto INTEGER NOT NULL, debia INTEGER, creado REAL NOT NULL);
@@ -45,7 +45,7 @@ MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
 # Lo que va en una copia de seguridad: tabla → columnas y de qué clase es cada una.
 TABLAS = {
     "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str, "cumple": str},
-    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str, "unidad": str, "promo_n": int, "promo_precio": int, "antes": int, "hasta": str},
+    "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str, "unidad": str, "promo_n": int, "promo_precio": int, "antes": int, "hasta": str, "prox": str},
     "neg_cuotas": {"id": int, "movimiento_id": int, "n": int, "cada": str, "primera": str},
     "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
     "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
@@ -1627,7 +1627,7 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
-            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta")):   # venía de una versión de antes
+            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta"), ("neg_productos", "prox")):   # venía de una versión de antes
                 if not any(c[1] == col for c in almacen._db.execute(f"PRAGMA table_info({tabla})")):
                     almacen._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} TEXT DEFAULT ''")
             for col in ("promo_n", "promo_precio", "antes"):   # venía de la 0.9.37 o antes
@@ -1682,14 +1682,17 @@ class Negocio:
         pagan = [x for x in self.contactos() if x["me_debe"] > 0 and x["cobrar"] and (x["cobrar"] == hoy or x["cobrar"] in ayer)]
         vencen = [f for f in self.fijos(ahora.date()) if f["vence"] and not f["pagado"] and (f["vence"] == hoy or f["vence"] in ayer)]
         cumplen = cumples.de_hoy(self, ahora.date())
-        if not l and not pagan and not vencen and not cumplen and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
+        arrancan = [p for p in self.productos() if p["antes"] and (p["prox"] or "")[:10] == hoy]
+        if not l and not pagan and not vencen and not cumplen and not arrancan and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
             return ""   # nunca anotó un pedido con fecha: ni se toca la configuración
         self.config.actualizar({"negocio": {"avisado": hoy}})
-        if not l and not pagan and not vencen and not cumplen:
+        if not l and not pagan and not vencen and not cumplen and not arrancan:
             return ""
         de_hoy, tarde = [x for x in l if x["para"] == hoy], [x for x in l if x["para"] < hoy]
         corta = lambda x: (x["texto"].replace("\n• ", ", ").replace(", ", ": ", 1) if "\n• " in x["texto"] else x["texto"]).split("\n")[0][:90]
         partes = ["Para hoy: " + "; ".join(map(corta, de_hoy[:4])) + (f" y {len(de_hoy) - 4} más" if len(de_hoy) > 4 else "") + "."] if de_hoy else []
+        if arrancan:
+            partes.append("Hoy arranca la oferta: " + ", ".join(f"{p['nombre']} a {self.plata(p['precio'])}" for p in arrancan[:4]) + ".")
         if tarde:
             partes.append(f"Quedó atrasado: {corta(tarde[0])}." if len(tarde) == 1 else f"Hay {len(tarde)} pedidos atrasados.")
         for lista, frase in (([x for x in pagan if x["cobrar"] == hoy], "Hoy quedó en pagarte"), ([x for x in pagan if x["cobrar"] < hoy], "Todavía no te pagó")):
@@ -1792,6 +1795,10 @@ class Negocio:
                     if not 0 < int(x["antes"]) <= TOPE:
                         raise mala
                     date.fromisoformat(x["hasta"])
+                if x.get("prox"):
+                    d1, h1, v1 = x["prox"].split("/")
+                    if date.fromisoformat(d1) > date.fromisoformat(h1) or not 0 < int(v1) <= TOPE:
+                        raise mala
                 if x.get("receta"):
                     r = json.loads(x["receta"])
                     if not float(r["salen"]) > 0 or any(i not in hay or not float(c) > 0 or u not in UNIDADES for i, c, u in r["partes"]) or any(not 0 <= float(r[k]) < TOPE for k in ("horas", "hora", "otros")):

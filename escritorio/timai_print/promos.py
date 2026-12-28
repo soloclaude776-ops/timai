@@ -137,7 +137,7 @@ def entender(p, o, neg, pregunta):
 def hacer(neg, d):
     S = neg.plata
     if d["que"] == "promos":
-        l = [f"• {p['nombre']}: {ofertas.dicha(p, neg) if p['antes'] else dicha(p, neg)}" for p in neg.productos() if tiene(p) or p["antes"]]
+        l = [f"• {p['nombre']}: {ofertas.dicha(p, neg) if p['antes'] or ofertas.proxima(p) else dicha(p, neg)}" for p in neg.productos() if tiene(p) or p["antes"] or ofertas.proxima(p)]
         return {"texto": "Tus promos:\n" + "\n".join(l) if l else "No tenés promos puestas. Decime, por ejemplo: «los alfajores van 3 por 250» o «la torta a 700 hasta el viernes»."}
     neg.a._hacer("UPDATE neg_productos SET promo_n=?, promo_precio=? WHERE id=?", d["n"], d["precio"], d["producto"])
     neg._cambio()
