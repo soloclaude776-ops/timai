@@ -20,10 +20,14 @@ function agendaDe(d, lunes) {
   for (const c of d.contactos) for (const x of c.cobrar_dicho ? [] : c.cuotas || []) poner(x.fecha, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(x.monto, M)} (cuota ${x.n} de ${x.de})`, hora: "", contacto: c });
   for (const c of d.contactos) if (c.cobrar && c.me_debe > 0 && (c.cobrar_dicho || !(c.cuotas || []).length)) poner(c.cobrar, { clase: "cobrar", texto: `${c.nombre} te paga ${plataNeg(c.me_debe, M)}`, hora: "", contacto: c });
   for (const x of dias) for (const c of d.contactos) if (esCumple(c, x.dia)) x.cosas.push({ clase: "cumple", texto: `Cumple años ${c.nombre}`, hora: "", contacto: c });
+  const cuenta = (t) => t.slice(0, 4) * 12 + +t.slice(5, 7), toca = (f, mes) => {   // las compras en cuotas terminan: en qué meses que vienen todavía hay una
+    const k = cuenta(mes) - Math.max(cuenta(d.hoy), f.desde ? cuenta(f.desde) - 1 : 0);
+    return k > 0 && k <= f.cuotas - f.pagas - (!f.pagado && !f.espera ? 1 : 0);
+  };
   for (const { dia } of dias) {
     const [a, m, n] = dia.split("-").map(Number), ultimo = new Date(a, m, 0).getDate(), mes = dia.slice(0, 7), este = d.hoy.slice(0, 7);
     if (mes < este) continue;   // de los meses que pasaron no se sabe si se pagó
-    for (const f of d.fijos) if (f.dia && Math.min(f.dia, ultimo) === n && (mes > este || f.pagado || f.vence)) poner(dia, { clase: "vence", texto: `Vence ${f.que}: ${plataNeg(f.monto, M)}`, hora: "", hecha: mes === este && f.pagado, fijo: f });
+    for (const f of d.fijos) if (f.dia && Math.min(f.dia, ultimo) === n && (mes > este ? !f.cuotas || toca(f, mes) : f.pagado || f.vence)) poner(dia, { clase: "vence", texto: `Vence ${f.que}: ${plataNeg(f.monto, M)}`, hora: "", hecha: mes === este && f.pagado, fijo: f });
   }
   const orden = (x, y) => (x.hora || "99").localeCompare(y.hora || "99");
   dias.forEach((x) => x.cosas.sort(orden));

@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.9.34"
+VERSION = "0.9.35"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -79,6 +79,8 @@ class Hub:
             return await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
             return {"ok": False, "texto": "La PC no respondió a tiempo."}
+        except (WebSocketDisconnect, RuntimeError):   # se cortó justo al mandarle
+            return {"ok": False, "texto": "Se cortó la conexión con tu PC. Probá de nuevo en unos segundos."}
         finally:
             self.pendientes.pop(mid, None)
 
@@ -89,7 +91,10 @@ class Hub:
         antes = bool(vivo["camara"])
         (vivo["camara"].add if activa else vivo["camara"].discard)(ws_app)
         if antes != bool(vivo["camara"]):
-            await vivo["ws"].send_json({"tipo": "camara", "activa": bool(vivo["camara"])})
+            try:
+                await vivo["ws"].send_json({"tipo": "camara", "activa": bool(vivo["camara"])})
+            except (WebSocketDisconnect, RuntimeError):   # la PC se fue: su propia conexión ordena lo demás
+                pass
 
 
 hub = Hub()
@@ -614,34 +619,36 @@ async def ws_equipo(ws: WebSocket):
             await anterior["ws"].close(4002)
         except Exception:
             pass
-    hub.equipos[eid] = {"ws": ws, "usuario_id": uid, "nombre": eq["nombre"], "estado": None, "camara": set()}
-    cuenta = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
-    await ws.send_json({"tipo": "hola", "equipo_id": eid, "cuenta": cuenta})
-    await hub.a_apps(uid, {"tipo": "equipos", "equipos": await run_in_threadpool(hub.resumen_equipos, uid)})
-    log.info("Equipo %s conectado (usuario %s)", eid, uid)
-    asyncio.create_task(_ponerse_al_dia(uid))
-    try:
+    yo = hub.equipos[eid] = {"ws": ws, "usuario_id": uid, "nombre": eq["nombre"], "estado": None, "camara": set()}
+    try:   # el saludo va adentro: si la PC se corta acá, no puede quedar como conectada
+        cuenta = await run_in_threadpool(lambda: cuentas.estado_cuenta(cuentas.usuario(uid)))
+        await ws.send_json({"tipo": "hola", "equipo_id": eid, "cuenta": cuenta})
+        await hub.a_apps(uid, {"tipo": "equipos", "equipos": await run_in_threadpool(hub.resumen_equipos, uid)})
+        log.info("Equipo %s conectado (usuario %s)", eid, uid)
+        asyncio.create_task(_ponerse_al_dia(uid))
         while True:
             m = await ws.receive_json()
+            if not isinstance(m, dict):
+                continue
             t = m.get("tipo")
             if t == "estado":
-                hub.equipos[eid]["estado"] = m.get("datos")
+                yo["estado"] = m.get("datos")
                 await hub.a_apps(uid, {"tipo": "estado", "equipo": eid, "datos": m.get("datos")})
             elif t == "respuesta":
                 fut = hub.pendientes.get(m.get("id"))
                 if fut and not fut.done():
                     fut.set_result(m.get("resultado"))
             elif t == "cuadro":
-                for w in list(hub.equipos[eid]["camara"]):
+                for w in list(yo["camara"]):
                     try:
                         await w.send_json({"tipo": "cuadro", "equipo": eid, "jpeg": m.get("jpeg")})
                     except Exception:
-                        hub.equipos[eid]["camara"].discard(w)
+                        yo["camara"].discard(w)
             elif t == "evento":
                 await _evento_equipo(eid, uid, m.get("evento"), m.get("datos"))
             elif t == "ping":
                 await ws.send_json({"tipo": "pong"})
-    except (WebSocketDisconnect, RuntimeError):
+    except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         pass
     finally:
         if hub.equipos.get(eid, {}).get("ws") is ws:
@@ -689,8 +696,8 @@ async def ws_app(ws: WebSocket):
             pass
     hola = await run_in_threadpool(lambda: {"tipo": "hola", "cuenta": cuentas.estado_cuenta(u),
                                              "equipos": hub.resumen_equipos(uid)})
-    await ws.send_json(hola)
     try:
+        await ws.send_json(hola)
         while True:
             m = await ws.receive_json()
             if not isinstance(m, dict):
@@ -720,9 +727,8 @@ async def ws_app(ws: WebSocket):
         pass
     finally:
         hub.apps.get(uid, set()).discard(ws)
-        for v in hub.equipos.values():
-            if ws in v["camara"]:
-                await hub.camara(next(k for k, x in hub.equipos.items() if x is v), ws, False)
+        for eid in [k for k, v in hub.equipos.items() if ws in v["camara"]]:   # copia: mientras espera se puede ir otra PC
+            await hub.camara(eid, ws, False)
 
 
 # ====================================================================== visitas de timaitec.com

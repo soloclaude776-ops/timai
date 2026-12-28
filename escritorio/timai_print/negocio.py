@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT,
   fecha TEXT NOT NULL, creado REAL, medio TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS i_neg_mov ON neg_movimientos(fecha);
 CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL, para TEXT DEFAULT '', hora TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS neg_fijos(id INTEGER PRIMARY KEY AUTOINCREMENT, que TEXT NOT NULL, monto INTEGER NOT NULL, dia INTEGER DEFAULT 0, creado REAL);
+CREATE TABLE IF NOT EXISTS neg_fijos(id INTEGER PRIMARY KEY AUTOINCREMENT, que TEXT NOT NULL, monto INTEGER NOT NULL, dia INTEGER DEFAULT 0, creado REAL, cuotas INTEGER DEFAULT 0, van INTEGER DEFAULT 0, desde TEXT DEFAULT '');
 """
 log = logging.getLogger("timai.negocio")
 # Retiro y aporte mueven plata de la caja pero no son ganancia ni pérdida. La devolución resta de las ventas; sus unidades van en negativo (vuelven).
@@ -51,7 +51,7 @@ TABLAS = {
     "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
     "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float, "medio": str},
     "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str, "hora": str},
-    "neg_fijos": {"id": int, "que": str, "monto": int, "dia": int, "creado": float},
+    "neg_fijos": {"id": int, "que": str, "monto": int, "dia": int, "creado": float, "cuotas": int, "van": int, "desde": str},
 }
 # Unidad → de qué clase es y cuánto vale en la más chica de su clase.
 UNIDADES = {"g": ("peso", 1), "kg": ("peso", 1000), "ml": ("liquido", 1), "l": ("liquido", 1000), "u": ("unidad", 1), "docena": ("unidad", 12), "cm": ("largo", 1), "m": ("largo", 100)}
@@ -385,6 +385,7 @@ def entender(texto, negocio, hoy=None):
         return {"que": "falta", "texto": f"Hoy ya tenés ventas anotadas por {negocio.plata(ya)}. Para no sumarlas dos veces, anotá solo lo que falta: «vendí 500»."}
     o = re.sub(r"(?i)^(cu[aá]ndo) (?:vino|estuvo) (?=.+ [uú]ltima vez$)", r"\1 compró ", o)
     o = re.sub(r"(?i)^(cu[aá]nt[oa]s .+?) (?:hice|hicimos|di|dimos)\b", r"\1 vendí", o) if pregunta or llano(o).startswith("cuant") else oficios.acomodar(o, negocio)
+    o = re.sub(r"(?i)^((?:hoy|ayer|anteayer),? )?(?:me|nos) (?=compr(?:[eé]|amos) )", r"\1", o)
     for a, b in _IGUALES:
         o = a.sub(b, o)
     o = re.sub(r"(?i)^(vendí \S+) de el ", r"\1 del ", o)
@@ -396,13 +397,18 @@ def entender(texto, negocio, hoy=None):
             return o
     o = _seguidas(o)
     p = llano(o)
-    r = cumples.entender(p, o, negocio, pregunta) or _mostrador(p, o, negocio, pregunta) or _pago_cuota(p, o, negocio, pregunta) or _consulta(p, o, negocio)
+    r = cumples.entender(p, o, negocio, pregunta) or cuotas.entender(p, o, negocio, pregunta) or _mostrador(p, o, negocio, pregunta) or _pago_cuota(p, o, negocio, pregunta) or _consulta(p, o, negocio)
     if r:
         return r
     if not pregunta and (r := _ya_no_debe(p, o, negocio)):
         return r
     if not pregunta and _VERBO.search(p) and (m := _CUOTAS.search(p)):
-        return _en_cuotas(o, m, negocio)
+        antes = re.match(r"(?:hoy|ayer|anteayer|antes de ayer),? ", p)
+        if not antes:
+            return _en_cuotas(o, m, negocio)
+        resto, atras = o[antes.end():], 0 if p.startswith("hoy") else 1 if p.startswith("ayer") else 2
+        r = _en_cuotas(resto, _CUOTAS.search(llano(resto)), negocio)
+        return {**r, **({"fecha": (date.today() - timedelta(days=atras)).isoformat()} if atras and r["que"] in ("movimiento", "fijo") else {}), **({"opciones": [{**x, "frase": o[:antes.end()] + x["frase"]} for x in r["opciones"]]} if r.get("opciones") else {})}
     if not pregunta and re.match(r"(?:le |les )?vend(?:i|imos) ", p):
         o = _sin_comas(o, negocio)
         if (m := re.fullmatch(rf"(?P<a>(?:le |les )?vend(?:i|imos) (?P<n>\d{{1,3}}|{'|'.join(CANT)}) (?P<que>[^\d$,]{{3,40}}?)) de {_N.format('v')}", llano(o))) and _total_o_cada(float(CANT.get(m["n"]) or m["n"]), m["que"], _valor(m), negocio) == "a":   # «2 tortas de 900»
@@ -685,6 +691,8 @@ def _en_cuotas(o, m, neg):
         desde, sin = _dia_promesa(x["dia"], date.today()) or "", _limpiar(sin[:x.start()] + sin[x.end():])
     if x := _CUOTA_YA.search(llano(sin)):
         ya, sin = True, _limpiar(sin[:x.start()] + sin[x.end():])
+    if (r := cuotas.comprar(o, m, sin, n, cada, desde, neg)):
+        return r
     r = _una(sin, neg)
     if m["v"] and not (r and r["que"] == "movimiento" and not r.get("de_lista")):
         sin = f"{sin} por {corto(n * _valor(m))}"
@@ -1625,6 +1633,9 @@ class Negocio:
             for col in ("promo_n", "promo_precio"):   # venía de la 0.9.28 o antes
                 if not any(c[1] == col for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):
                     almacen._db.execute(f"ALTER TABLE neg_productos ADD COLUMN {col} INTEGER DEFAULT 0")
+            for col, clase in (("cuotas", "INTEGER DEFAULT 0"), ("van", "INTEGER DEFAULT 0"), ("desde", "TEXT DEFAULT ''")):   # venía de la 0.9.34 o antes
+                if not any(c[1] == col for c in almacen._db.execute("PRAGMA table_info(neg_fijos)")):
+                    almacen._db.execute(f"ALTER TABLE neg_fijos ADD COLUMN {col} {clase}")
             if not any(c[1] == "para" for c in almacen._db.execute("PRAGMA table_info(neg_notas)")):   # venía de la 0.7.7 o antes
                 almacen._db.execute("ALTER TABLE neg_notas ADD COLUMN para TEXT DEFAULT ''")
 
@@ -1791,8 +1802,10 @@ class Negocio:
                 if m.get("hora") and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(m["hora"])):
                     raise mala
             for m in d["datos"].get("neg_fijos", []):
-                if not str(m["que"]).strip() or not 0 < int(m["monto"]) <= TOPE or not 0 <= int(m["dia"] or 0) <= 31:
+                if not str(m["que"]).strip() or not 0 < int(m["monto"]) <= TOPE or not 0 <= int(m["dia"] or 0) <= 31 or not 0 <= int(m.get("van") or 0) <= int(m.get("cuotas") or 0) <= 99:
                     raise mala
+                if m.get("desde"):
+                    date.fromisoformat(m["desde"])
             for m in d["datos"].get("neg_cuotas", []):
                 if not 2 <= int(m["n"]) <= 99 or m["cada"] not in CADA:
                     raise mala
@@ -2536,15 +2549,22 @@ class Negocio:
             return {"texto": (f"Lo que más vendiste ({titulo[:1].lower() + titulo[1:]}):\n" if titulo else "Lo que más vendiste en 60 días:\n") + "\n".join(f"• {n[:1].upper() + n[1:]}: {S(v)}" for n, v in l) if l else f"{titulo} no hay ventas anotadas con el nombre de lo que vendiste." if titulo else "Todavía no hay ventas con el nombre de lo que vendiste."}
         if que == "fijo":
             estaba = self.fijo(pedido["nombre"])
-            fid = self.guardar_fijo(que=pedido["nombre"], monto=pedido["monto"], dia=pedido["dia"])
+            fid = self.guardar_fijo(**{k: pedido[k] for k in ("monto", "dia", "cuotas", "van", "desde") if k in pedido}, que=pedido["nombre"])
             f = next(f for f in self.fijos() if f["id"] == fid)
+            if f["cuotas"] and "cuotas" in pedido:
+                nombre, cada = f["que"][:1].lower() + f["que"][1:], f"{f['cuotas']} cuotas de {S(f['monto'])}"
+                r = {} if estaba else {"fijo": fid}
+                if pedido["ya"]:
+                    r["ids"] = [self.anotar("gasto", f["monto"], nombre, **{k: pedido[k] for k in ("medio", "fecha") if pedido.get(k)})]
+                    return {"texto": f"Anotado: pagaste la primera de {cada}. Te aviso el {f['dia']} de cada mes; cuando pagues escribí «pagué la {nombre}».", **r}
+                return {"texto": f"Anotado: {nombre}, {cada}" + (f". {cuotas.van(f)[:1].upper() + cuotas.van(f)[1:]}" if pedido["van"] else f". La primera, el {int(f['desde'][8:])}/{int(f['desde'][5:7])}") + f". Cuando pagues escribí «pagué la {nombre}».", **r}
             return {"texto": f"Gasto fijo: {f['que']}, {S(f['monto'])} por mes{f', el {f_dia}' if (f_dia := f['dia']) else ''}. Todavía no lo sumé como pago: cuando lo pagues escribí «pagué {f['que'][:1].lower() + f['que'][1:]}».", **({} if estaba else {"fijo": fid})}   # si ya estaba, deshacer lo borraría
         if que == "fijos":
             l = self.fijos()
             if not l:
                 return {"texto": "No tenés gastos fijos anotados. Decime, por ejemplo: «el alquiler son 12000 por mes, el 10»."}
-            faltan = [f for f in l if not f["pagado"]]
-            return {"texto": f"Tenés {S(sum(f['monto'] for f in l))} de gastos fijos por mes.\n" + "\n".join(f"• {f['que']}: {S(f['monto'])}" + (", pago." if f["pagado"] else f", vence el {f['dia']}." if f["dia"] else ".") for f in l[:20]) + (f"\nEste mes te falta pagar {S(sum(f['monto'] for f in faltan))}." if faltan else "\nEste mes ya pagaste todo.")}
+            faltan = [f for f in l if not f["pagado"] and not f["espera"]]
+            return {"texto": f"Tenés {S(sum(f['monto'] for f in l))} de gastos fijos por mes.\n" + "\n".join(f"• {f['que']}: {S(f['monto'])}" + (f", {cuotas.van(f)} cuotas" if f["cuotas"] else "") + (", pago." if f["pagado"] else f", empieza el {int(f['desde'][8:])}/{int(f['desde'][5:7])}." if f["espera"] else f", vence el {f['dia']}." if f["dia"] else ".") for f in l[:20]) + (f"\nEste mes te falta pagar {S(sum(f['monto'] for f in faltan))}." if faltan else "\nEste mes no te queda nada por pagar." if any(f["espera"] for f in l) else "\nEste mes ya pagaste todo.")}
         if que == "presupuesto":
             sin = [x["que"] for x in pedido["items"] if not x["precio"]]
             return {"texto": f"Abrí el presupuesto{' para ' + pedido['para'] if pedido['para'] else ''}. " + (f"Falta el precio de {', '.join(sin)}." if sin else "Miralo antes de mandarlo." if pedido["items"] else "Poné qué lleva y se suma solo."), "presupuesto": {"para": pedido["para"], "items": pedido["items"]}}
@@ -2825,7 +2845,7 @@ class Negocio:
             vuelto += self._de_la_lista(pedido["lista"], r)
             return self._con_costos(pedido["lista"], {"texto": "Anotado:\n" + "\n".join("• " + (t := x["texto"].removeprefix("Anotado: "))[:1].upper() + t[1:] for x in r) + vuelto, "ids": [x["id"] for x in r]})
         r = self._movimiento(pedido)
-        return self._con_costos([pedido], {**r, "texto": r["texto"] + vuelto + self._de_la_lista([pedido], [r])})
+        return self._con_costos([pedido], {**r, "texto": r["texto"] + vuelto + (cuotas.al_pagar(self, pedido["detalle"]) if pedido["tipo"] == "gasto" and not r.get("falta") else "") + self._de_la_lista([pedido], [r])})
 
     def _de_la_lista(self, pedidos, hechos):
         return "".join(lista.comprado(self, x.get("detalle", "")) for x, r in zip(pedidos, hechos) if x["tipo"] == "gasto" and not r.get("falta"))
@@ -2837,6 +2857,18 @@ class Negocio:
         l, mes = self.a._leer("SELECT * FROM neg_fijos ORDER BY CASE WHEN dia=0 THEN 99 ELSE dia END, id"), hoy.isoformat()[:7]
         if not l:
             return []
+        for f in l:   # las compras en cuotas: cuántas van, contando lo pagado desde el mes en que se anotó; la que terminó otro mes ya no aparece
+            f["cuotas"], f["van"], f["desde"], f["pagas"], antes = f["cuotas"] or 0, f["van"] or 0, f["desde"] or "", 0, 0
+            if f["cuotas"]:
+                raiz, f["pagas"] = set(self._raiz(f["que"]).split()), f["van"]
+                antes = f["van"] if date.fromtimestamp(f["creado"] or 0).isoformat()[:7] < mes else 0
+                for m in self.a._leer("SELECT que, monto, fecha FROM neg_movimientos WHERE tipo='gasto' AND fecha>=? AND fecha<=? AND que<>''", date.fromtimestamp(f["creado"] or 0).isoformat()[:7] + "-01", mes + "-31"):
+                    if raiz <= set(self._raiz(m["que"]).split()):
+                        k = max(1, round(m["monto"] / f["monto"]))
+                        f["pagas"], antes = f["pagas"] + k, antes + (k if m["fecha"][:7] < mes else 0)
+                f["pagas"] = min(f["pagas"], f["cuotas"])
+            f["lista"], f["espera"] = bool(f["cuotas"]) and antes >= f["cuotas"], f["desde"][:7] > mes
+        l = [f for f in l if not f.pop("lista")]
         partes = {f["id"]: set(self._raiz(f["que"]).split()) for f in l}
         pagos = set()
         for m in self.a._leer("SELECT DISTINCT que FROM neg_movimientos WHERE tipo='gasto' AND fecha>=? AND fecha<=? AND que<>''", mes + "-01", mes + "-31"):
@@ -2846,8 +2878,8 @@ class Negocio:
         ultimo = ((hoy.replace(day=1) + timedelta(days=31)).replace(day=1) - timedelta(days=1)).day
         for f in l:
             vence = hoy.replace(day=min(f["dia"], ultimo)) if f["dia"] else None
-            f["pagado"] = f["id"] in pagos
-            if vence and not f["pagado"] and vence < date.fromtimestamp(f["creado"] or 0):   # lo anotó después de que venciera: corre desde el mes que viene
+            f["pagado"] = f["id"] in pagos or bool(f["cuotas"]) and f["pagas"] >= f["cuotas"]
+            if vence and not f["pagado"] and (f["espera"] or vence < date.fromtimestamp(f["creado"] or 0)):   # lo anotó después de que venciera: corre desde el mes que viene
                 vence = None
             f["vence"] = vence.isoformat() if vence else ""
         return l
@@ -2856,7 +2888,7 @@ class Negocio:
         r = self._raiz(nombre)
         return next((f for f in self.fijos() if r and self._raiz(f["que"]) == r), None)
 
-    def guardar_fijo(self, id=None, que="", monto="", dia=0):
+    def guardar_fijo(self, id=None, que="", monto="", dia=0, cuotas=None, van=None, desde=None):
         que, v, dia = _limpiar(str(que or ""))[:60], a_centesimos(monto), int(numero(str(dia)) if str(dia or "").strip() else 0)
         if not que:
             raise ErrorNegocio("¿Qué gasto es? Falta el nombre.")
@@ -2864,6 +2896,12 @@ class Negocio:
             raise ErrorNegocio("El monto tiene que ser mayor que cero.")
         if not 0 <= dia <= 31:
             raise ErrorNegocio("El día va del 1 al 31.")
+        entero = lambda x: int(numero(str(x)) or 0) if str(x or "").strip() else 0
+        nc, nv = None if cuotas is None else entero(cuotas), entero(van)
+        if nc and not 2 <= nc <= 99:
+            raise ErrorNegocio("Las cuotas van de 2 a 99.")
+        if nc and not 0 <= nv < nc:
+            raise ErrorNegocio(f"Si son {nc} cuotas, ya pagas pueden ir de 0 a {nc - 1}.")
         que = que[:1].upper() + que[1:]
         otro = self.fijo(que)
         if id or otro:
@@ -2871,6 +2909,8 @@ class Negocio:
             self.a._hacer("UPDATE neg_fijos SET que=?, monto=?, dia=? WHERE id=?", que, v, dia, id)
         else:
             id = self.a._hacer("INSERT INTO neg_fijos(que, monto, dia, creado) VALUES(?,?,?,?)", que, v, dia, time.time())
+        if nc is not None:
+            self.a._hacer("UPDATE neg_fijos SET cuotas=?, van=?, desde=? WHERE id=?", nc, nv if nc else 0, date.fromisoformat(desde).isoformat() if desde else "", id)
         self._cambio()
         return id
 
@@ -2882,7 +2922,7 @@ class Negocio:
         f = next((f for f in self.fijos() if f["id"] == int(id)), None)
         if not f:
             raise ErrorNegocio("Ese gasto ya no está.")
-        return {"id": self.anotar("gasto", f["monto"], f["que"]), "texto": f"Anotado: pagaste {self.plata(f['monto'])} de {f['que'].lower()}."}
+        return {"id": self.anotar("gasto", f["monto"], f["que"]), "texto": f"Anotado: pagaste {self.plata(f['monto'])} de {f['que'].lower()}." + cuotas.al_pagar(self, f["que"])}
 
     def _turnos_de(self, nombre, todo=False):
         return [x for x in self.notas() if not x["hecha"] and (todo and x["para"] or re.match(r"(?:turno|cita|reunion|visita)\b", llano(x["texto"]))) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
@@ -3143,4 +3183,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cumples, dichos, lista, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cuotas, cumples, dichos, lista, medidas, oficios, planes, promos, repartidos, senas  # noqa: E402 — usa lo de arriba, por eso va al final

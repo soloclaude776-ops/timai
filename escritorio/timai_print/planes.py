@@ -68,7 +68,7 @@ def _mes(neg, S):
     r, fijos = neg.totales(d.isoformat(), hoy.isoformat()), neg.fijos()
     if not r["cuantos"] and not fijos:
         return "Este mes todavía no hay nada anotado. Anotá lo que vendés y lo que gastás, y te digo cómo venís."
-    falta, hay = sum(f["monto"] for f in fijos if not f["pagado"]), r["entro"] - r["salio"]
+    falta, hay = sum(f["monto"] for f in fijos if not f["pagado"] and not f["espera"]), r["entro"] - r["salio"]
     deben = sum(c["me_debe"] for c in neg.contactos() if c["me_debe"] > 0)
     t = f"Este mes entraron {S(r['entro'])} y salieron {S(r['salio'])}." if r["entro"] or r["salio"] else "Este mes todavía no entró ni salió plata."
     if not fijos:
