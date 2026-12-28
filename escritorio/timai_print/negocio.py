@@ -2256,7 +2256,7 @@ class Negocio:
         f = self.a._uno("""SELECT COALESCE(SUM(CASE tipo WHEN 'venta' THEN monto WHEN 'devolucion' THEN -monto END),0) AS ventas, COALESCE(SUM(CASE WHEN tipo='gasto' THEN monto END),0) AS gastos,
             COALESCE(SUM(CASE WHEN (tipo='venta' AND fiado=0) OR tipo IN ('cobro','aporte') THEN monto END),0) AS entro,
             COALESCE(SUM(CASE WHEN (tipo IN ('gasto','devolucion') AND fiado=0) OR tipo IN ('pago','retiro') THEN monto END),0) AS salio,
-            COALESCE(SUM(CASE WHEN fiado=1 THEN 0 WHEN tipo='retiro' THEN monto WHEN tipo='aporte' THEN -monto END),0) AS retiros, COUNT(*) AS cuantos
+            COALESCE(SUM(CASE WHEN fiado=1 OR que IN ('Al banco','Del banco') THEN 0 WHEN tipo='retiro' THEN monto WHEN tipo='aporte' THEN -monto END),0) AS retiros, COUNT(*) AS cuantos
             FROM neg_movimientos WHERE fecha>=? AND fecha<=?""", desde, hasta)
         return {**f, "queda": f["ventas"] - f["gastos"]}
 
@@ -2726,8 +2726,15 @@ class Negocio:
                     return {"texto": "No tengo guardados los precios de antes. Cambialos en Productos."}
                 nuevos, tratos, self._precios_antes = {i: v[0] for i, v in self._precios_antes.items() if i in antes}, {i: v[1] for i, v in self._precios_antes.items() if i in antes}, None
             else:
-                nuevos = {i: min(TOPE, max(100, int(p["precio"] * (100 + pedido["por"]) / 10000 + 0.5) * 100)) for i, p in antes.items()}
-                tratos = {i: max(100, int(p["promo_precio"] * (100 + pedido["por"]) / 10000 + 0.5) * 100) for i, p in antes.items() if promos.tiene(p)}   # la promo se mueve con el precio
+                r = pedido.get("redondo")
+                nuevo = (lambda v: min(TOPE, dinero.redondo(v, r or dinero.paso_para(v)))) if r is not None else lambda v: min(TOPE, max(100, int(v * (100 + pedido["por"]) / 10000 + 0.5) * 100))
+                nuevos = {i: nuevo(p["precio"]) for i, p in antes.items()}
+                tratos = {i: nuevo(p["promo_precio"]) for i, p in antes.items() if promos.tiene(p)}   # la promo se mueve con el precio
+                if r is not None:
+                    nuevos = {i: v for i, v in nuevos.items() if v != antes[i]["precio"]}
+                    tratos = {i: v for i, v in tratos.items() if i in nuevos and v < nuevos[i] * antes[i]["promo_n"]}
+                    if antes and not nuevos:
+                        return {"texto": "Tus precios ya están redondos."}
                 self._precios_antes = {i: (p["precio"], p["promo_precio"] or 0) for i, p in antes.items()}
             if not nuevos:
                 return {"texto": "Tus productos todavía no tienen precio."}
@@ -3092,6 +3099,8 @@ class Negocio:
             t = f"Anotado: le prestaste {monto} a {c['nombre']}{f' ({q})' if q else ''}. Te debe {S(c['me_debe'])}. Sale de la caja, pero no cuenta como gasto."
         elif tipo == "aporte" and x.get("fiado"):
             t = f"Anotado: {c['nombre']} te prestó {monto}{f' ({q})' if q else ''}. Le debés {S(c['le_debo'])}. Entra a la caja, pero no cuenta como venta."
+        elif t := dinero.dicho(tipo, q, monto):
+            pass
         elif tipo in ("retiro", "aporte"):
             t = f"Anotado: {'sacaste' if tipo == 'retiro' else 'pusiste'} {monto}{f' ({q})' if q else ''}. " + ("No cuenta como gasto del negocio." if tipo == "retiro" else "No cuenta como venta.")
         elif x.get("fiado"):
@@ -3195,4 +3204,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import cuotas, cumples, dichos, lista, medidas, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import cuotas, cumples, dichos, lista, medidas, dinero, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final

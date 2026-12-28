@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from . import lista
 from . import negocio as N
-from . import sabe
+from . import dinero, sabe
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _ART = r"(?:el |la |los |las |mis |un |una )?"
@@ -36,7 +36,7 @@ def entender(p, o, neg, hoy, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
     if r := lista.entender(p, o, neg, pregunta):
         return r
-    if r := sabe.de_otra_forma(p, o, neg):
+    if r := sabe.de_otra_forma(p, o, neg) or dinero.entender(p, o, neg, pregunta):
         return r
     # ---- preguntas
     if m := _MAS_VENDI.fullmatch(p):
@@ -83,6 +83,8 @@ def entender(p, o, neg, hoy, pregunta):
         x = next((x for x in sorted(neg.movimientos(contacto=c["id"] if c else None), key=lambda x: -x["id"]) if (x["tipo"] in tipos and (c or _lo_mismo(neg, x, re.sub(r"^(?:el|la|los|las) ", "", m["c"]))))), None)
         if c and not x:
             return _falta(f"No encontré ninguna de {c['nombre']}.")
+        if not x and m["t"] in ("venta", "gasto", "compra") and re.match("borr|elim|anul", p):
+            return _falta(f"No encontré {'ninguna' if m['t'] != 'gasto' else 'ningún'} {m['t']} de «{de(m, 'c')}». Fijate en Caja con qué nombre quedó.")
         if x:
             f = date.fromisoformat(x["fecha"])
             return _falta(f"¿Borro {N._LA.get(x['tipo'], 'el ' + x['tipo'])} de {neg.plata(x['monto'])}{' («' + x['que'] + '»)' if x['que'] else ''} {"de " + c["nombre"] + ", " if c else ""}del {f.day}/{f.month}?", opciones=[{"texto": "Sí, borrala" if x["tipo"] in N._LA else "Sí, borralo", "frase": f"borrá la cuenta número {x['id']}"}])
