@@ -12,6 +12,7 @@ const CREAR = [
     ["imagen", "Imagen para redes", "placa"],
     ["seguir", "Video para redes", "video"],
     ["capas", "Carrusel para redes", "carrusel"],
+    ["estrella", "Saludo para una fecha", "saludo"],
     ["idea", "Qué publico esta semana", "semana"],
     ["celular", "Un post", "Escribime 3 posts para Instagram de mi negocio, bien distintos entre sí. Con texto corto, qué mostrar en la foto y pocos hashtags."],
     ["texto", "Guion para grabar un video", "Haceme el guion de un video de 20 segundos para mostrar mi negocio: qué se ve, qué digo y qué dice el texto en pantalla."],
@@ -243,6 +244,7 @@ function cuadroAnotar(recargar) {
     if (!texto) return campo.focus();
     if (/^¿?\s*qu[eé] (publico|posteo|subo|puedo publicar|puedo subir)( (hoy|esta semana|en (las )?redes|en instagram|a instagram))*\s*\??$/i.test(texto)) { campo.value = ""; return intentar(async () => semanaPosts(await api("/api/negocio"), recargar)); }
     if (/^(?:hac[eé](?:me|r)?|arm[aá](?:me|r)?|quiero|necesito)?\s*(?:un |el |mi )?(?:(?:cartel|afiche|imagen) con )?(?:c[oó]digo )?qr(?: (?:para|de|con) (?:mi |el )?(?:whatsapp|negocio|local|instagram|p[aá]gina|men[uú]))?\s*$/i.test(texto)) { campo.value = ""; return intentar(async () => placaRedes(await api("/api/negocio"), null, "qr")); }
+    const saluda = pideSaludo(texto); if (saluda) { campo.value = ""; return intentar(async () => abrirSaludo(await api("/api/negocio"), saluda)); }
     const pideC = pideCartel(texto); if (pideC) { campo.value = ""; return intentar(async () => cartel(await api("/api/negocio"), pideC)); }
     if (pideCarrusel(texto)) { campo.value = ""; return intentar(async () => carrusel(await api("/api/negocio"), /\b(?:pasos?|consejos?|tips?)\b/i.test(texto) ? "pasos" : /\bproductos?|precios?\b/i.test(texto) ? "productos" : "")); }
     if (pideVideo(texto)) { campo.value = ""; return intentar(async () => { const d = await api("/api/negocio"); placaRedes(...deQueVideo(texto, d)); }); }
@@ -445,7 +447,7 @@ const HOJAS_NEG = {
   },
   crear(d) { return CREAR.map(([titulo, l]) => el("section", {}, el("h2", { textContent: titulo }), el("div", { className: "neg-crear" }, l.map((x) => botonCrear(x, d))))); },
 };
-const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "video" ? placaRedes(d, null, "", true) : que === "qr" ? placaRedes(d, null, "qr") : que === "carrusel" ? carrusel(d) : que === "cartel" ? cartel(d) : que === "etiquetas" ? etiquetas(d) : que === "recibo" ? recibo(d) : que === "promo" ? armarPromo(d) : que === "sorteo" ? sorteo(d) : que === "volver" ? traerlos(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
+const botonCrear = ([ico, nombre, que], d) => boton(nombre, () => (que === "placa" ? placaRedes(d) : que === "video" ? placaRedes(d, null, "", true) : que === "qr" ? placaRedes(d, null, "qr") : que === "carrusel" ? carrusel(d) : que === "cartel" ? cartel(d) : que === "etiquetas" ? etiquetas(d) : que === "recibo" ? recibo(d) : que === "promo" ? armarPromo(d) : que === "sorteo" ? sorteo(d) : que === "saludo" ? abrirSaludo(d) : que === "volver" ? traerlos(d) : que === "semana" ? semanaPosts(d) : que === "precio" ? ponerPrecio(d) : que === "presupuesto" ? presupuesto(d) : que === "lista" ? listaPrecios(d) : que === "pagina" ? paginaDe(d) : que[0] === "#" ? ir(que) : alChat(que)), { ico });
 const TITULOS_NEG = { caja: ["Caja", "Todo lo que entra y lo que sale."], personas: ["Clientes", "Quién te compra, quién te debe y a quién le debés."], productos: ["Productos", "Lo que vendés, a cuánto y cuánto te queda."], notas: ["Anotaciones", "Turnos, pedidos, ideas y pendientes."], crear: ["Crear", "Imágenes, precios y textos para tu negocio. Los textos quedan escritos en el chat, para que los cambies antes de mandarlos."] };
 
 Vistas.negocio = {

@@ -15,13 +15,14 @@ function duracionVideo(p) {
 /** Dibuja cómo se ve el video en el segundo `t`. */
 function dibujarMomento(lienzo, p, t) {
   const x = lienzo.getContext("2d"), { uno } = duracionVideo(p), filas = Math.min(p.lista?.length || 0, 12);
-  const empieza = (n, i) => ({ foto: 0, forma: 0, titulo: i * 0.13, bajada: 0.95 + i * 0.1, precio: 1.25, fila: 0.6 + i * 0.24 }[n] ?? (filas ? 0.8 + filas * 0.24 : 1.6));
+  const empieza = (n, i) => ({ foto: 0, forma: 0, titulo: i * 0.13, bajada: 0.95 + i * 0.1, precio: 1.25, fila: 0.6 + i * 0.24, adorno: 0.2 + (i % 9) * 0.13 }[n] ?? (filas ? 0.8 + filas * 0.24 : 1.6));
   const capa = (n, i, cx, cy, dibujar) => {
     const s = t - empieza(n, i), k = hastaVideo(s / (n === "precio" ? 0.5 : 0.6));
     if (n === "titulo") { const e = 0.88 + 0.12 * suaveVideo(k); x.save(); x.translate(cx, cy); x.scale(e, e); x.translate(-cx, -cy); dibujar(); x.restore(); return; }   // el primer cuadro es la portada: ya se lee
     if (k <= 0) return;
     x.save(); x.globalAlpha = n === "foto" ? 1 : Math.min(1, k * 1.8);
     if (n === "precio") { const e = rebotaVideo(k) * (1 + 0.025 * Math.sin(Math.max(0, s - 0.5) * 4.2)); x.translate(cx, cy); x.scale(e, e); x.translate(-cx, -cy); }
+    else if (n === "adorno") { const e = rebotaVideo(k) * (1 + 0.05 * Math.sin(Math.max(0, s - 0.6) * 3 + i)); x.translate(cx, cy); x.scale(e, e); x.translate(-cx, -cy); }
     else if (n === "forma") x.translate(0, (suaveVideo(k) - 1) * 200);
     else if (n === "fila") x.translate((suaveVideo(k) - 1) * 160, 0);
     else if (n !== "foto") x.translate(0, (1 - suaveVideo(k)) * 70);

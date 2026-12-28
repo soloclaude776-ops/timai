@@ -73,8 +73,11 @@ function dibujarPlaca(lienzo, p) {
   } else if (p.forma === "corte") {
     capa("forma", 0, w / 2, 0, () => { x.fillStyle = detalle; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(w, 70); x.lineTo(0, 180); x.fill(); });
     y = Math.max(y, 230);
-  } else if (p.forma === "sello" && p.tipo === "frase") {
+  } else if (p.forma === "sello" && p.tipo === "frase" && !p.adorno) {
     const raya = y; capa("bajada", 0, M, y, () => { x.fillStyle = detalle; x.fillRect(M, raya, 130, 16); }); y += 60;
+  }
+  if (p.adorno && p.tipo === "frase" && !p.foto) {
+    const alto = h * (historia ? 0.24 : 0.27); dibujarAdorno(x, p.adorno, M, y, w - 2 * M, alto, detalle, capa); y += alto + 40;
   }
   if (marco) { x.strokeStyle = detalle; x.lineWidth = 8; x.strokeRect(40, 40, w - 80, h - 80); }
   if (marco) fin -= 20;
@@ -159,7 +162,8 @@ function placaRedes(d, promo, tipo = "", movida = false, medida = "") {
     }
     if (p.tipo === "frase") {
       if (!promo) { p.titulo = "Hoy abrimos hasta las 20"; p.precio = p.bajada = ""; }
-      datos.replaceChildren(campo("Qué dice", "titulo", "Hoy abrimos hasta las 20", true), campo("Más chico, abajo", "bajada", "Ejemplo: te esperamos", true), campo("Abajo de todo", "pie", "Tu negocio o cómo pedirte"));
+      const fecha = p.saludo ? el("select", { onchange: () => { Object.assign(p, saludoDe(fecha.value, d.hoy)); marcarColor(); armar(); } }, SALUDOS.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === p.saludo }))) : null;
+      datos.replaceChildren(fecha ? el("label", { className: "campo" }, el("span", { textContent: "¿Para qué fecha?" }), fecha) : "", campo("Qué dice", "titulo", "Hoy abrimos hasta las 20", true), campo("Más chico, abajo", "bajada", "Ejemplo: te esperamos", true), campo("Abajo de todo", "pie", "Tu negocio o cómo pedirte"));
       return pintar();
     }
     const poner = (x) => { p.titulo = x?.nombre || ""; const va = x && !x.antes ? proximaOferta(x) : null; p.precio = va ? precioDe({ ...x, precio: va.precio }, M) : x?.precio ? promoDe(x, M) || precioDe(x, M) : ""; if (x?.antes || va || p.dijoOferta) { p.bajada = p.dijoOferta = va ? `${va.dias}. Siempre ${plataNeg(x.precio, M)}.` : x?.antes ? `Antes ${plataNeg(x.antes, M)}. ${hastaOferta(x)}.` : ""; } };
@@ -178,7 +182,7 @@ function placaRedes(d, promo, tipo = "", movida = false, medida = "") {
   const colores = el("div", { className: "placa-colores" }, COLORES_PLACA.map(([n, f, , det], i) => { const b = el("button", { type: "button", title: n, onclick: () => { p.color = i; marcarColor(); pintar(); } }); b.setAttribute("aria-label", n); b.style.background = `linear-gradient(135deg, ${f} 55%, ${det} 55%)`; return b; }));
   const marcarColor = () => [...colores.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === p.color)));
   const formas = elegir(FORMAS_PLACA, "forma"), bloque = el("div", { className: "fila", hidden: SIN_FOTO.includes(p.tipo) }, fotoBoton, archivo);
-  const tipos = elegir([["producto", "Producto"], ["lista", "Precios"], ["frase", "Aviso"], ["qr", "Código QR"]], "tipo", () => { bloque.hidden = SIN_FOTO.includes(p.tipo); promo = null; armar(); botones(); });
+  const tipos = elegir([["producto", "Producto"], ["lista", "Precios"], ["frase", "Aviso"], ["qr", "Código QR"]], "tipo", () => { bloque.hidden = SIN_FOTO.includes(p.tipo); promo = null; p.adorno = p.saludo = ""; armar(); botones(); });
   const png = () => new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error("No pude armar la imagen."))), "image/png"));
   const caja = el("dialog", { className: "cuadro ancho placa" }), cerrar = () => { caja.close(); caja.remove(); };
   const nombre = () => `${(p.titulo || "placa").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "placa"}`;
