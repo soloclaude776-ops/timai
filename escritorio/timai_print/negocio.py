@@ -787,7 +787,7 @@ def _varios(o, neg):
             verbo, grupo = parte[:v.end()], grupo + 1
         junto += parte if junto or v or not verbo else verbo + parte
         sigue = llano(partes[i + 1][0]) if i + 1 < len(partes) else None
-        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue) or re.match(r"(?:una?|media) .+ a \w|a \w+ (?:una?|media) ", sigue) or ("vend" in llano(verbo) and re.match(r"una? ", sigue) and neg.producto(sigue.split(" ", 1)[1])[0])):
+        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue) or re.match(r"(?:una?|media) .+ a \w|a \w+ (?:una?|media) ", sigue) or ("vend" in llano(verbo) and re.match(rf"(?:{'|'.join(CANT)}) ", sigue) and neg.producto(_MEDIO.sub("", _FIADO.sub("", sigue)).split(" ", 1)[1].strip(" ,"))[0])):
             junto += sep
             continue
         r = _una(junto, neg)
@@ -2475,6 +2475,8 @@ class Negocio:
         de = lambda: next(c for c in self.contactos() if c["id"] == pedido["contacto"])
         if que == "oferta":
             return ofertas.hacer(self, pedido)
+        if que == "cambio":
+            return ventas.hacer(self, pedido)
         if que == "pedido":
             return pedidos.hacer(self, pedido)
         if que == "aprender":
@@ -3226,4 +3228,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import atajos, cuotas, cumples, dichos, lista, medidas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import atajos, cuotas, cumples, dichos, lista, medidas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
