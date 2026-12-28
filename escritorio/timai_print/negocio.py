@@ -321,7 +321,7 @@ def cosas_pedidas(texto, neg, suelto=False):
         c = re.match(r"(?:(?P<n>\d{1,3})(?![\d.,/:%])|(?P<c>" + "|".join(CANT) + r")\b)\s+(?P<q>.+)", parte)
         media = re.match(r"(?:una )?(media docena de .+)", parte)
         n, q = (1, media[1]) if media else (int(c["n"] or CANT[c["c"]]), c["q"]) if c else (1, parte) if suelto else (0, "")
-        if not n or not q or re.match(r"(?:de|y) ", q):
+        if not n or not q or re.match(r"(?:de|y|sin|con) ", q):   # «2 tortas, una sin azúcar» son 2
             continue
         palabras = q.split()[:9]
         for k in range(len(palabras), 0, -1):   # del nombre más largo al más corto: «torta de chocolate para el sábado»
@@ -2475,6 +2475,8 @@ class Negocio:
         de = lambda: next(c for c in self.contactos() if c["id"] == pedido["contacto"])
         if que == "oferta":
             return ofertas.hacer(self, pedido)
+        if que == "pedido":
+            return pedidos.hacer(self, pedido)
         if que == "aprender":
             return {"texto": sabe.aprender(self, pedido["contacto"], pedido["dato"])}
         if que == "cliente_nuevo":
@@ -3224,4 +3226,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
 
 
-from . import atajos, cuotas, cumples, dichos, lista, medidas, dinero, ofertas, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import atajos, cuotas, cumples, dichos, lista, medidas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, senas  # noqa: E402 — usa lo de arriba, por eso va al final

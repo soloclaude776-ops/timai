@@ -265,7 +265,7 @@ def hacer(neg, d):
     # la seña: si trae el pedido, se guarda; si no, va al que ya tenga
     c, nid, texto = neg.contacto(d["contacto"]), None, ""
     nombre = c["nombre"] if c else d["contacto"]
-    ya = abiertos(neg, c) if c and not d["lista"] else []
+    ya = [] if d["lista"] else abiertos(neg, c or {"nombre": nombre})   # el cliente nuevo ya tiene pedido aunque todavía no esté en Clientes
     antes = de_la_nota(neg, ya[0]["texto"])[1] if len(ya) == 1 else 0
     if d["lista"]:
         nid = _guardar(neg, {**d, "contacto": nombre}, d["monto"])[0]

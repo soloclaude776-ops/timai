@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from . import lista
 from . import negocio as N
-from . import atajos, dinero, ofertas, sabe
+from . import atajos, dinero, ofertas, pedidos, sabe
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _ART = r"(?:el |la |los |las |mis |un |una )?"
@@ -34,7 +34,7 @@ def _n(t):
 
 def entender(p, o, neg, hoy, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
-    if r := lista.entender(p, o, neg, pregunta):
+    if r := pedidos.entender(p, o, neg, pregunta) or lista.entender(p, o, neg, pregunta):
         return r
     if r := sabe.de_otra_forma(p, o, neg) or atajos.entender(p, o, neg, pregunta) or ofertas.entender(p, o, neg, pregunta) or dinero.entender(p, o, neg, pregunta):
         return r
