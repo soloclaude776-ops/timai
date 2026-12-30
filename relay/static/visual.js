@@ -214,7 +214,7 @@ const Visual = (() => {
     return caja("v-lamina", txt(d.titulo, 90) || "Lámina", el("div", { className: "dib" }, svg, P.some((p) => p.t) ? el("ol", {}, P.map((p) => el("li", {}, el("b", { textContent: p.n }), p.t ? el("p", { textContent: p.t }) : null))) : null));
   }
 
-  const TIPOS = { lamina, grafico, quiz, tarjetas, pasos, linea, comparar, mapa };
+  const TIPOS = { pieza: (d) => tarjetaPieza(d), lamina, grafico, quiz, tarjetas, pasos, linea, comparar, mapa };
   return {
     // Devuelve el bloque dibujado, o null si los datos no sirven (se muestra como código).
     pintar(crudo) {
@@ -223,7 +223,7 @@ const Visual = (() => {
       for (const t of trozos) try { const d = JSON.parse(t.trim().replace(/,\s*([}\]])/g, "$1")); r.push(TIPOS[d.tipo](d)); } catch (e) { return null; }
       return r.length ? el("div", { className: "visuales" }, r) : null;
     },
-    es: (codigo) => /^\s*\[?\s*\{\s*"tipo"\s*:\s*"(?:grafico|quiz|tarjetas|pasos|linea|comparar|mapa|lamina)"/.test(codigo),   // a veces la IA le pone «json» en vez de «visual»
+    es: (codigo) => /^\s*\[?\s*\{\s*"tipo"\s*:\s*"(?:grafico|quiz|tarjetas|pasos|linea|comparar|mapa|lamina|pieza)"/.test(codigo),   // a veces la IA le pone «json» en vez de «visual»
     haciendo: () => el("div", { className: "visual haciendo", role: "status" }, el("i"), el("i"), el("i"), el("small", { textContent: "Dibujando…" })),
   };
 })();

@@ -1,7 +1,7 @@
 "use strict";
 // Armazón de la ventana: menú, secciones, conexión en vivo, cuenta, voz y búsqueda rápida.
 
-const MENU = [["chat", "Chat nuevo", "mas"], ["proyectos", "Proyectos", "proyectos"], ["codigo", "Código", "codigo"], ["diseno", "Diseño", "diseno"], ["navegador", "Navegador", "globo"], ["tareas", "Tareas", "reloj"], ["conectores", "Conectores", "enchufe"], ["impresora", "Impresora 3D", "impresora"], ["dispositivos", "Dispositivos", "dispositivos"], ["lab", "Laboratorio", "lab"]];
+const MENU = [["chat", "Chat nuevo", "mas"], ["proyectos", "Proyectos", "proyectos"], ["codigo", "Código", "codigo"], ["diseno", "Diseño", "diseno"], ["piezas", "Piezas 3D", "cubo"], ["navegador", "Navegador", "globo"], ["tareas", "Tareas", "reloj"], ["conectores", "Conectores", "enchufe"], ["impresora", "Impresora 3D", "impresora"], ["dispositivos", "Dispositivos", "dispositivos"], ["lab", "Laboratorio", "lab"]];
 
 function cabecera(titulo, bajada, ...acciones) {
   return el("header", { className: "vista-titulo" }, el("div", {}, el("h1", { textContent: titulo }), bajada ? el("p", { className: "tenue", textContent: bajada }) : null), acciones.length ? el("div", { className: "fila" }, acciones) : null);
@@ -27,7 +27,7 @@ addEventListener("hashchange", enrutar);
 function plegar() {
   let guardado = null;
   try { guardado = localStorage.getItem("plegado"); } catch (e) {}
-  $("#app").classList.toggle("plegado", guardado === "1" || (innerWidth < 1400 && /^#\/(codigo|diseno)\/./.test(location.hash)));
+  $("#app").classList.toggle("plegado", guardado === "1" || (innerWidth < 1400 && /^#\/(codigo|diseno|piezas)\/./.test(location.hash)));
 }
 
 function marcarNav() {

@@ -12,7 +12,7 @@ import logging
 import re
 import threading
 
-from . import alinstante, buscador, creativo, diseno, mente, negocio, manos_pc
+from . import alinstante, buscador, creativo, diseno, mente, negocio, manos_pc, pieza
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -410,6 +410,29 @@ class Charlas:
                     raise ErrorIA("La IA no me devolvió un diseño que se pueda usar. Probá pidiéndolo de otra forma.")
                 mensajes += [{"role": "assistant", "content": crudo[:3000]},
                              {"role": "user", "content": f"Eso no es válido ({e}). Devolvé SOLO el JSON completo."}]
+
+    # ---------------------------------------------------------------- piezas 3D
+    def modelar(self, pedido, documento=None, problema=""):
+        """La IA describe la pieza; la malla la arma la ventana (web/pieza3d.js) y, si algo salió mal, vuelve acá con el problema."""
+        motivo = self.nucleo.bloqueo()
+        if motivo:
+            raise ErrorIA(motivo)
+        ia = self.nucleo.proveedor()
+        if not ia:
+            raise ErrorIA("Para pedirle piezas a Timai hay que conectar una IA en Ajustes → IA. Igual podés usar las que ya vienen y cambiarles las medidas.")
+        try:
+            pieza.mirar(pedido)
+            mensajes = pieza.mensajes(pedido[:2000], documento, problema[:500])
+            for intento in range(2):
+                crudo = ia.completar(mensajes, max_tokens=4200, tarea="pieza")
+                try:
+                    return pieza.leer(crudo)
+                except ValueError as e:
+                    if intento:
+                        raise ErrorIA("La IA no me devolvió una pieza que se pueda armar. Probá pidiéndola de otra forma, con las medidas.")
+                    mensajes += [{"role": "assistant", "content": crudo[:3000]}, {"role": "user", "content": f"Eso no sirve ({e}). Devolvé SOLO el JSON completo."}]
+        except pieza.NoSeHace as e:
+            raise ErrorIA(str(e))
 
 
 def a_linea(d):

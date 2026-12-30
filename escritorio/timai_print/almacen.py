@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS mensajes(id INTEGER PRIMARY KEY AUTOINCREMENT, charla
 CREATE INDEX IF NOT EXISTS i_mensajes ON mensajes(charla_id, id);
 CREATE TABLE IF NOT EXISTS disenos(id TEXT PRIMARY KEY, nombre TEXT, proyecto_id TEXT, datos TEXT, miniatura TEXT,
   creado REAL, tocado REAL);
+CREATE TABLE IF NOT EXISTS piezas(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, miniatura TEXT, creado REAL, tocado REAL);
 CREATE TABLE IF NOT EXISTS inspiracion(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, datos TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS memoria(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS versiones(id INTEGER PRIMARY KEY AUTOINCREMENT, proyecto_id TEXT, ruta TEXT, contenido TEXT,
@@ -39,6 +40,12 @@ FROM camino c JOIN mensajes m ON m.id=c.id ORDER BY m.id DESC LIMIT ?"""
 
 def nuevo_id():
     return uuid.uuid4().hex[:12]
+
+
+def _entran(args):
+    """SQLite guarda hasta 64 bits: un número más grande es un id que no existe, no un error."""
+    tope = 2 ** 63 - 1
+    return [max(-tope, min(tope, a)) if type(a) is int else a for a in args]
 
 
 class _Llanas(dict):
@@ -124,7 +131,7 @@ class Almacen:
 
     def _leer(self, sql, *args):
         with self._lock:
-            return [dict(f) for f in self._db.execute(sql, args).fetchall()]
+            return [dict(f) for f in self._db.execute(sql, _entran(args)).fetchall()]
 
     def _uno(self, sql, *args):
         filas = self._leer(sql, *args)
@@ -132,7 +139,7 @@ class Almacen:
 
     def _hacer(self, sql, *args):
         with self._lock, self._db:
-            return self._db.execute(sql, args).lastrowid
+            return self._db.execute(sql, _entran(args)).lastrowid
 
     # ---------------------------------------------------------------- proyectos
     def proyectos(self):
@@ -289,6 +296,28 @@ class Almacen:
 
     def borrar_diseno(self, did):
         self._hacer("DELETE FROM disenos WHERE id=?", did)
+
+    # ---------------------------------------------------------------- piezas 3D
+    def piezas(self):
+        return self._leer("SELECT id,nombre,miniatura,tocado FROM piezas ORDER BY tocado DESC LIMIT 200")
+
+    def pieza(self, pid):
+        p = self._uno("SELECT * FROM piezas WHERE id=?", pid)
+        if p:
+            p["datos"] = json.loads(p["datos"] or "{}")
+        return p
+
+    def guardar_pieza(self, pid, datos, miniatura=""):
+        t, texto = time.time(), json.dumps(datos, ensure_ascii=False)
+        if pid and self._uno("SELECT id FROM piezas WHERE id=?", pid):
+            self._hacer("UPDATE piezas SET nombre=?, datos=?, miniatura=CASE WHEN ?='' THEN miniatura ELSE ? END, tocado=? WHERE id=?", datos["nombre"], texto, miniatura, miniatura, t, pid)
+        else:
+            pid = nuevo_id()
+            self._hacer("INSERT INTO piezas VALUES(?,?,?,?,?,?)", pid, datos["nombre"], texto, miniatura, t, t)
+        return pid
+
+    def borrar_pieza(self, pid):
+        self._hacer("DELETE FROM piezas WHERE id=?", pid)
 
     # ---------------------------------------------------------------- memoria
     def memoria(self, limite=200):

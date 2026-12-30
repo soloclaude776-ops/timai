@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=15"><script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+  <link rel="stylesheet" href="estilo.css?v=16"><script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://timaitec.com/#timai", "name": "Timai Tec", "alternateName": ["Timai", "TimAI", "TimAI Tec", "TimAI Tech"], "sameAs": ["https://www.instagram.com/timai_tec/"], "url": "https://timaitec.com/", "logo": "https://timaitec.com/img/conector.png", "description": "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos, en español rioplatense.", "foundingLocation": {"@type": "Country", "name": "Uruguay"}, "areaServed": ["UY", "AR"], "knowsLanguage": "es-UY"}, {"@type": "WebSite", "@id": "https://timaitec.com/#web", "name": "Timai", "alternateName": ["Timai Tec", "TimAI Tec", "TimAI Tech"], "url": "https://timaitec.com/", "inLanguage": "es-UY", "publisher": {"@id": "https://timaitec.com/#timai"}}]}</script>
 </head>
 <body>
@@ -64,6 +64,24 @@
     <div><b>1</b><span>cuenta para todo</span></div>
     <div><b>100%</b><span>en español rioplatense</span></div>
     <div><b>0</b><span>cookies sin tu permiso</span></div>
+  </section>
+
+
+  <section id="probar3d" class="seccion">
+    <h2 class="titulo">Probalo acá: poné tu nombre</h2>
+    <div class="p3">
+      <div class="p3-marco cargando"><canvas></canvas><small class="p3-estado" role="status"></small></div>
+      <div class="p3-lado">
+        <p class="bajada">Movés una medida y la pieza cambia. Girala con el mouse o con el dedo.</p>
+        <div class="p3-elegir" role="group" aria-label="Elegí una pieza"></div>
+        <div class="p3-panel"></div>
+        <div class="acciones">
+          <a class="boton principal" href="/desktop">Pedile la tuya a Timai</a>
+          <button type="button" class="boton p3-bajar">Bajar para imprimir</button>
+        </div>
+        <p class="nota">Esto es Piezas 3D, una parte de Timai Desktop: le decís qué necesitás y te la arma. Es gratis.</p>
+      </div>
+    </div>
   </section>
 
   <section class="seccion">
@@ -204,7 +222,7 @@
   </div>
   <div class="pie-col">
     <b>Conocé más</b>
-    <a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
+    <a href="/demo">Probalo en tu negocio</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -217,6 +235,7 @@
 </footer>
 
 <script src="ojos.js?v=1"></script>
-<script src="sitio.js?v=15"></script>
+<script src="sitio.js?v=16"></script>
+<script src="movimiento.js?v=16"></script><script src="probar3d.js?v=16"></script>
 </body>
 </html>

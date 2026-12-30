@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, piloto, taller, manos_pc
+from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, pieza, piloto, taller, manos_pc
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
@@ -472,6 +472,50 @@ def crear_rutas(nucleo):
     @r.post("/api/disenos/{did}/borrar")
     def borrar_diseno(did: str):
         a.borrar_diseno(did)
+        return {"ok": True}
+
+    # ------------------------------------------------------------- piezas 3D
+    @r.get("/api/piezas")
+    def piezas():
+        return {"piezas": a.piezas()}
+
+    @r.get("/api/piezas/{pid}")
+    def una_pieza(pid: str):
+        return a.pieza(pid) or JSONResponse({"error": "Esa pieza ya no está."}, 404)
+
+    @r.post("/api/piezas")
+    async def guardar_pieza(req: Request):
+        d = await cuerpo(req)
+        mini = str(d.get("miniatura") or "")
+        datos = pieza.limpiar(d.get("datos"))
+        if not datos["cuerpos"]:
+            return JSONResponse({"error": "La pieza está vacía."}, 400)
+        return {"id": await run_in_threadpool(a.guardar_pieza, str(d.get("id") or ""), datos, mini if re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]{1,400000}", mini) else "")}
+
+    @r.post("/api/piezas/pedir")
+    async def pedir_pieza(req: Request):
+        d = await cuerpo(req)
+        return await hacer(lambda: {"datos": nucleo.charlas.modelar(str(d.get("pedido") or ""), d.get("datos"), str(d.get("problema") or ""))})
+
+    @r.post("/api/piezas/abrir")
+    async def abrir_pieza(req: Request, nombre: str = "Pieza"):
+        """Guarda el 3MF en Descargas y lo abre con el programa de la impresora que tenga la PC."""
+        datos = await req.body()
+        if not datos.startswith(b"PK") or len(datos) > 200_000_000:
+            return JSONResponse({"error": "Ese archivo no es una pieza."}, 400)
+
+        def abrir():
+            ruta = pieza.archivo(nucleo.asistente._carpeta("Downloads") / "Piezas de Timai", nombre, datos)
+            try:
+                nucleo.asistente._lanzar(ruta)
+            except OSError:
+                return {"abierto": False, "texto": f"La guardé en Descargas, en «Piezas de Timai», como «{ruta.name}». Para abrirla hace falta Bambu Studio."}
+            return {"abierto": True, "texto": f"Abriendo «{ruta.name}». También queda en Descargas, en «Piezas de Timai»."}
+        return await hacer(abrir)
+
+    @r.post("/api/piezas/{pid}/borrar")
+    def borrar_pieza(pid: str):
+        a.borrar_pieza(pid)
         return {"ok": True}
 
     # ------------------------------------------------------------- tareas programadas (viven en el servidor de Timai)

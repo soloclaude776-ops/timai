@@ -14,6 +14,8 @@ FUNCIONES = [
      "que": "Conversás de corrido con la carita. Se abre con el botón de las ondas, al lado del micrófono.", "abrir": "chat"},
     {"id": "impresora", "nombre": "Impresora 3D", "estado": "beta", "icono": "impresora",
      "que": "Cámara, progreso, filamentos e impresión para la Bambu Lab A1.", "abrir": "impresora"},
+    {"id": "piezas", "nombre": "Piezas 3D", "estado": "beta", "icono": "cubo",
+     "que": "Decís qué necesitás y Timai arma la pieza en 3D: la girás, le cambiás las medidas y la mandás a imprimir.", "abrir": "piezas"},
     {"id": "tareas", "nombre": "Tareas en el servidor", "estado": "beta", "icono": "reloj",
      "que": "Corren a su hora aunque la PC esté apagada, y te avisan al celular.", "abrir": "tareas"},
     {"id": "imagenes", "nombre": "Imágenes con IA", "estado": "beta", "icono": "imagen",
@@ -51,7 +53,6 @@ DISPOSITIVOS = [
     {"id": "cam", "nombre": "Timai Cam", "que": "Una cámara para mirar la impresora o tu casa.", "web": "/cam"},
     {"id": "plug", "nombre": "Timai Plug", "que": "Enchufe que prende, apaga y mide el consumo.", "web": "/ecosistema#plug"},
     {"id": "sense", "nombre": "Timai Sense", "que": "Temperatura y humedad donde guardás el filamento.", "web": "/ecosistema#sense"},
-    {"id": "dry", "nombre": "Timai Dry", "que": "Caja que seca el filamento sola.", "web": "/ecosistema#dry"},
     {"id": "button", "nombre": "Timai Button", "que": "Un botón físico para lo que más usás.", "web": "/ecosistema#button"},
 ]
 

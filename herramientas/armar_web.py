@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.187-4-210-106.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "15"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "16"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -110,7 +110,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   </div>
   <div class="pie-col">
     <b>Conocé más</b>
-    <a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
+    <a href="/demo">Probalo en tu negocio</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -123,7 +123,8 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 </footer>
 
 <script src="ojos.js?v=1"></script>
-<script src="sitio.js?v={V}"></script>{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
+<script src="sitio.js?v={V}"></script>
+<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
 <script src="ojos-foto.js?v=''' + V + '''"></script>''' if ojos else ""}
 </body>
 </html>
@@ -191,6 +192,30 @@ def bloque_privacidad(ancla, puntos):
     <ul class="lista-check">{lis}</ul>
     <p class="mas"><a href="/privacidad#{ancla}">Leé la política de privacidad completa de este producto →</a></p>
   </section>"""
+
+
+def probar_3d():
+    """La pieza que se puede tocar: usa el mismo motor que la app (se copia de ahí)."""
+    for n in ("pieza3d.js", "visor3d.js", "piezas-listas.js"):
+        (WEB / n).write_bytes((WEB.parent / "escritorio" / "timai_print" / "web" / n).read_bytes())
+    return """
+  <section id="probar3d" class="seccion">
+    <h2 class="titulo">Probalo acá: poné tu nombre</h2>
+    <div class="p3">
+      <div class="p3-marco cargando"><canvas></canvas><small class="p3-estado" role="status"></small></div>
+      <div class="p3-lado">
+        <p class="bajada">Movés una medida y la pieza cambia. Girala con el mouse o con el dedo.</p>
+        <div class="p3-elegir" role="group" aria-label="Elegí una pieza"></div>
+        <div class="p3-panel"></div>
+        <div class="acciones">
+          <a class="boton principal" href="/desktop">Pedile la tuya a Timai</a>
+          <button type="button" class="boton p3-bajar">Bajar para imprimir</button>
+        </div>
+        <p class="nota">Esto es Piezas 3D, una parte de Timai Desktop: le decís qué necesitás y te la arma. Es gratis.</p>
+      </div>
+    </div>
+  </section>
+"""
 
 
 def visor_3d(modelos, titulo="Miralo en 3D"):
@@ -266,6 +291,7 @@ def inicio():
     <div><b>0</b><span>cookies sin tu permiso</span></div>
   </section>
 
+{probar_3d()}
   <section class="seccion">
     <h2 class="titulo">Un agente de IA, pero de acá</h2>
     {funciones([
@@ -772,9 +798,10 @@ def desktop():
         "El agente de IA hecho en Uruguay, en tu PC. Pedí una página o un juego y miralo funcionar al lado mientras se escribe. Elegí entre nueve afiches con tus textos. "
         "Programá viendo cada cambio, y dejá tareas que se hacen solas aunque la PC esté apagada.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
-        f'<div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton" href="/cuenta">Crear mi cuenta</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton" href="/demo">Probarlo en tu negocio</a></div>')
     cuerpo += galeria([
         ("img/app-pagina.webp", "Un sistema solar que se mueve, abierto al lado de la charla", "Pedís una página y la ves andando"),
+        ("img/app-piezas.webp", "Una caja con tapa en 3D, con sus medidas al costado para cambiarlas", "Piezas 3D: la girás, la medís y la imprimís"),
         ("img/app-diseno.webp", "Nueve opciones de afiche para una feria de ciencias", "Diseño: elegís entre varias opciones"),
         ("img/app-editor.webp", "El editor de diseño con un afiche, sus colores y sus capas", "Y cambiás todo a mano"),
         ("img/app-codigo.webp", "La página de un café probándose dentro de Código", "Código: lo probás al lado"),
@@ -878,6 +905,7 @@ def desktop():
     <h2 class="titulo">Lo que hace</h2>
     {funciones([
         ("Modo Empresa", "Ventas, gastos, deudas, productos y pedidos, escribiendo como hablás. Y todo lo que necesitás para mostrar lo que hacés."),
+        ("Piezas 3D", "Decile «un gancho para los auriculares, la mesa tiene 25 mm» y te lo arma. Lo girás, le cambiás las medidas, te avisa si algo no se va a poder imprimir y lo abrís en Bambu Studio."),
         ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Le decís «explicame con un dibujo el ciclo del agua» y te arma una lámina. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio."),
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
@@ -1381,6 +1409,44 @@ def cuenta():
     pagina("cuenta", "Mi cuenta — Timai Tec", "Entrá a tu cuenta de Timai en la PC, el celular y la web.", cuerpo)
 
 
+def demo():
+    """La demostración para negocios: se puede tocar, y con #n= lleva el nombre del negocio."""
+    cuerpo = f"""  <section class="seccion">
+    <h1 class="titulo demo-titulo">Probá Timai en tu negocio</h1>
+    <p class="bajada">Escribís como hablás y Timai lleva las cuentas. Probalo acá, sin instalar ni registrarte: lo que escribas no sale de esta página.</p>
+    <div id="demo" class="demo">
+      <div class="d-rubros" role="group" aria-label="Elegí tu rubro"></div>
+      <div class="d-caja">
+        <div class="d-hilo" role="log" aria-label="Charla con Timai"></div>
+        <div class="d-frases"></div>
+        <form><input placeholder="vendí 2…" aria-label="Escribile a Timai" maxlength="140" autocomplete="off"><button class="boton principal">Mandar</button></form>
+      </div>
+      <div class="d-caja">
+        <h2 class="d-nombre">Tu negocio, hoy</h2>
+        <div class="d-cifras"><div><span>Vendiste</span><b class="d-ventas">$ 0</b></div><div><span>Gastaste</span><b class="d-gastos">$ 0</b></div><div><span>Te queda</span><b class="d-queda">$ 0</b></div><div><span>Te deben</span><b class="d-deben">$ 0</b></div></div>
+        <div class="d-barras" aria-hidden="true"></div>
+        <ul class="d-agenda"></ul>
+        <div class="d-precios"></div>
+      </div>
+    </div>
+    <p class="nota">Los precios y los días anteriores son de ejemplo.</p>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">En la app hay mucho más</h2>
+    {funciones([
+        ("Tu página para recibir pedidos", "El cliente elige, arma el pedido y te llega por WhatsApp. Vos lo pegás en Timai y queda anotado."),
+        ("Lo que publicás", "Posts, carruseles, carteles con precio y promos con la cuenta hecha, para que no pierdas plata."),
+        ("Recibos, turnos y fiado", "El recibo de un pago, la semana ordenada y el recordatorio ya escrito para quien te debe."),
+        ("Queda en tu PC", "Las cuentas, los clientes y las anotaciones se guardan en tu computadora, no en internet."),
+        ("Se aprende en un rato", "No hay planillas ni menús raros. Si sabés mandar un mensaje, ya sabés usarla."),
+        ("Gratis en la beta", "Se instala desde Microsoft Store en cualquier PC con Windows 10 u 11."),
+    ])}
+    <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/desktop">Ver todo lo que hace</a></div>
+  </section>"""
+    pagina("demo", "Probá Timai en tu negocio: demostración gratis", "Escribí «vendí 3 alfajores» y mirá cómo Timai lleva las cuentas de tu negocio. Demostración para tocar, sin instalar ni registrarte.", cuerpo, activo="desktop", imagen="img/app-empresa.webp")
+
+
 def ideas():
     opciones = "".join(f'<option value="{v}">{v}</option>' for v in
         ["Un producto nuevo", "Algo para Timai Tech", "Algo para Timai Glasses", "Algo para Timai Desktop",
@@ -1678,5 +1744,5 @@ def mapa():
 if __name__ == "__main__":
     admin()
     conector()
-    inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); ideas(); cuenta(); privacidad(); cookies()
+    inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); demo(); ideas(); cuenta(); privacidad(); cookies()
     agente(); programar(); aprender(); ia_para_pc(); mapa()

@@ -16,6 +16,11 @@ import unicodedata
 from pathlib import Path
 
 try:
+    from . import pieza
+except ImportError:   # el servidor no la lleva: las piezas 3D se ven solo en la app de la PC
+    pieza = None
+
+try:
     DIRECCIONES = json.loads(Path(__file__).with_name("direcciones.json").read_text("utf-8"))["direcciones"]
 except (OSError, ValueError, KeyError) as e:   # sin el archivo Timai sigue andando, pero con menos gracia
     logging.getLogger("timai.creativo").warning("No pude leer direcciones.json: %s", e)
@@ -216,12 +221,13 @@ PARAMETROS = {
     "codigo": (2600, 0.3, "medium", "high", False), "charla": (1800, 0.7, "low", "high", False),
     "saludo": (500, 0.8, "low", "low", True), "proyecto": (5000, 0.3, "medium", "high", False),
     "diseno": (900, 1.0, "low", "medium", False), "programada": (900, 0.6, "low", "low", True),
+    "pieza": (4200, 0.4, "medium", "high", False),
     "acomodar": (2000, 0.2, "low", "low", True), "navegar": (700, 0.1, "low", "low", True),
 }
 VISTOSAS = {"pagina", "juego", "herramienta"}   # las que llevan dirección de arte
 RECETAS = {"pagina": PAGINA, "juego": JUEGO, "herramienta": HERRAMIENTA, "dibujo": DIBUJO, "lamina": LAMINA, "cambiar": CAMBIAR, "texto": TEXTO,
            "estudiar": ESTUDIAR + "\n" + visuales("quiz", "tarjetas", "pasos", "mapa"), "datos": visuales(), "codigo": CODIGO + "\n" + VER,
-           "charla": VER + "\n" + visuales(), "saludo": ""}
+           "charla": VER + "\n" + visuales(), "saludo": "", **({"pieza": pieza.PARA_EL_CHAT} if pieza else {})}
 
 # Todo se compara en minúsculas y sin tildes (ver _llano).
 _HACER = (r"(?:hac(?:e|es|eme|er|erme|elo|ela)|haga(?:s|mos)?|(?:cre|arm|disen|invent|gener|dibuj)a(?:s|me|r|rme)?|programa(?:s|me|r|rme)|"
@@ -252,6 +258,9 @@ _LAMINA = re.compile(r"\b(?:explica|mostra|ensena|entend|aprend|como (?:funciona
                      r"\b(?:dibuj\w+|(?:una?|el|la) (?:lamina|esquema|diagrama|dibujo) (?:con|de|del|sobre))\b.{0,12}\b(?:el ciclo|ciclo|como (?:funciona|se)|las? partes?|por que|el proceso|el sistema (?!de la)|las capas)")
 _CODIGO = re.compile(r"\bcodigo\b(?! (?:postal|genetico|civil|penal|de barras|qr|morse|de vestimenta|de descuento|de area|de convivencia|abierto))|\bscript\b|\bpython\b|\bjavascript\b|\bsql\b|"
                      r"\bformula de excel|\bmacro\b|\bregex\b|\btypescript\b|\bjava\b|\bc\+\+|\bphp\b|\btraceback\b|\bsyntaxerror\b")
+_PIEZA = re.compile(r"\b(?:piezas?|modelos?|objetos?|figuras?|disenos?|soportes?|llaveros?|macetas?|ganchos?|cajas?|cajitas?|tapas?|perillas?|repuestos?|adaptador(?:es)?|estuches?|porta\w+|organizador(?:es)?|bases?|engranajes?|escuadras?|carteles?|"
+                    r"\w+)\b.{0,60}\b(?:(?:en|para(?: la)? (?:impresora|impresion)) 3d|(?:para|que pueda|y) (?:imprimir(?:l[oa])?)(?: en)? (?:3d|(?:la|mi) impresora)|para (?:la|mi) (?:impresora 3d|bambu)|(?:un|en) stl|(?:un|en) 3mf)\b"
+                    r"|\b(?:pieza|modelo|figura|objeto) 3d\b")
 _SALUDO = re.compile(r"^\W*(?:hola+|buen(?:as|os)?(?: dias?| tardes| noches)?|gracias+|muchas gracias|genial|buenisimo|dale|ok|okey|perfecto|chau|que tal|"
                      r"como (?:estas|andas)|jaja\w*)\b.{0,25}$")
 # Un saludo solo se contesta acá, sin gastar un mensaje de IA: corto y sin ofrecer nada.
@@ -333,6 +342,8 @@ def tarea_de(pedido, modo="", con_pagina=False):
         return _cosa(p)[1] or "pagina"
     donde, cosa = _cosa(p)
     antes, pregunta = p[:donde], _PREGUNTA.search(p)
+    if pieza and _PIEZA.search(p) and cosa not in ("juego", "pagina") and not pregunta and (_PIDE.search(p) or _PIEZA.match(p)) and not re.search(r"\b(?:no (?:me |se )?(?:imprime|anda|funciona)|presupuesto|cuanto|vend|escrib|publicacion)", p):
+        return "pieza"
     if _LAMINA.search(p) and not re.search(r"\bno (?:se|me|anda|carga|aparece|entiendo (?:el|este|ese))\b|\b(?:el|ese|este) dibujo\b", p) and not _DATOS.search(p) and not _TEXTO.search(antes) and cosa in ("", "dibujo"):   # «explicame con un dibujo las estaciones»
         return "lamina"
     if cosa == "dibujo" and _DATOS.search(p):   # «dibujame un mapa conceptual»
