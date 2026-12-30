@@ -359,6 +359,7 @@ def pedido_a_mano(texto, neg):
 
 def entender(texto, negocio, hoy=None):
     """Devuelve lo que hay que hacer, o None si no es una cuenta clara. `falta` avisa que hay que preguntar algo."""
+    texto = dictado.limpio(texto)
     de_otro = senas.encarga(texto)   # «Ana me encargó 2 tortas» lo escribe quien vende, no el cliente
     if r := leer_pedido(texto) or (None if de_otro else pedido_a_mano(texto, negocio)):
         return r
@@ -3259,7 +3260,9 @@ class Negocio:
         if not texto:
             raise ErrorNegocio("Escribí qué querés anotar.")
         if not leer_pedido(texto):
-            texto = texto[:2000]
+            texto = dictado.limpio(texto[:2000]) or texto
+        if t := dictado.cortesia(texto):
+            return {"texto": t}
         r = entender(texto, self)
         if not r and (otra := preguntas.repregunta(texto, self)) and (r := entender(otra + "?", self)):
             texto = otra
@@ -3282,4 +3285,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

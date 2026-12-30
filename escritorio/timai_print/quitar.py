@@ -181,7 +181,14 @@ def hacer(neg, d):
 
 # ---- volver atrás
 def foto(neg):
-    return {t: {f["id"]: f for f in neg.a._leer(f"SELECT * FROM {t}")} for t in N.TABLAS}
+    """{tabla: {id: fila cruda}}. Crudas porque se saca en cada frase y con años de cuentas armar un diccionario por fila se nota."""
+    r = {}
+    with neg.a._lock:
+        for t in N.TABLAS:
+            c = neg.a._db.cursor()
+            c.row_factory = None
+            r[t] = {f[0]: f for f in c.execute(f"SELECT id, * FROM {t}").fetchall()}
+    return r
 
 
 def recordando(neg, dicho, hace):
@@ -193,8 +200,12 @@ def recordando(neg, dicho, hace):
         if neg.veces == veces or neg.volviendo:
             neg.volviendo = False
             return r
-        ahora = foto(neg)
-        l = [(t, i, antes[t].get(i), ahora[t].get(i)) for t in N.TABLAS for i in {**antes[t], **ahora[t]} if antes[t].get(i) != ahora[t].get(i)]
+        ahora, l = foto(neg), []
+        for t in N.TABLAS:
+            if antes[t] != ahora[t]:
+                columnas = [c["name"] for c in neg.a._leer(f"PRAGMA table_info({t})")]
+                fila = lambda f: dict(zip(columnas, f[1:])) if f else None
+                l += [(t, i, fila(antes[t].get(i)), fila(ahora[t].get(i))) for i in {**antes[t], **ahora[t]} if antes[t].get(i) != ahora[t].get(i)]
         # solo cosas nuevas en la caja o en las anotaciones: eso ya lo sabe borrar «lo último»
         principal = [x for x in l if x[0] in ("neg_movimientos", "neg_notas", "neg_arqueos")]
         cambia = not principal or any(x[2] for x in principal)
