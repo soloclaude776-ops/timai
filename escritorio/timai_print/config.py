@@ -86,6 +86,7 @@ POR_DEFECTO = {
         "avisar": "9",       # a qué hora avisar lo que hay que entregar ese día ("" = no avisar)
         "meta": 0,           # cuánto quiere vender por mes, en centésimos (0 = sin meta)
         "avisado": "",       # el último día que ya se revisó, para no avisar dos veces
+        "fecha_avisada": "", # la última fecha para vender que ya se avisó: «Reyes 2027»
     },
     "navegador": {
         "activado": False,   # la primera vez se pregunta (regla 11.11.3 de la Store)

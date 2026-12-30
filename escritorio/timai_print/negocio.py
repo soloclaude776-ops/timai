@@ -1683,10 +1683,11 @@ class Negocio:
         vencen = [f for f in self.fijos(ahora.date()) if f["vence"] and not f["pagado"] and (f["vence"] == hoy or f["vence"] in ayer)]
         cumplen = cumples.de_hoy(self, ahora.date())
         arrancan = [p for p in self.productos() if p["antes"] and (p["prox"] or "")[:10] == hoy]
-        if not l and not pagan and not vencen and not cumplen and not arrancan and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
+        clave, fecha = fechas.para_avisar(self, ahora.date(), c.get("fecha_avisada", ""))
+        if not l and not pagan and not vencen and not cumplen and not arrancan and not fecha and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
             return ""   # nunca anotó un pedido con fecha: ni se toca la configuración
-        self.config.actualizar({"negocio": {"avisado": hoy}})
-        if not l and not pagan and not vencen and not cumplen and not arrancan:
+        self.config.actualizar({"negocio": {"avisado": hoy, **({"fecha_avisada": clave} if clave else {})}})
+        if not l and not pagan and not vencen and not cumplen and not arrancan and not fecha:
             return ""
         de_hoy, tarde = [x for x in l if x["para"] == hoy], [x for x in l if x["para"] < hoy]
         corta = lambda x: (x["texto"].replace("\n• ", ", ").replace(", ", ": ", 1) if "\n• " in x["texto"] else x["texto"]).split("\n")[0][:90]
@@ -1703,6 +1704,8 @@ class Negocio:
                 partes.append(f"{frase}: " + ", ".join(f"{f['que'].lower()} ({self.plata(f['monto'])})" for f in lista[:4]) + ".")
         if cumplen:
             partes.append(f"Hoy {'cumple' if len(cumplen) == 1 else 'cumplen'} años " + ", ".join(c["nombre"] for c in cumplen[:4]) + (f" y {len(cumplen) - 4} más" if len(cumplen) > 4 else "") + ": tenés el saludo listo en Inicio.")
+        if fecha:
+            partes.append(fecha)
         texto = " ".join(partes)
         if self.eventos:
             self.eventos.publicar("recordatorio", {"id": f"entregas-{hoy}", "texto": texto, "tipo": "recordatorio", "cuando": ahora.timestamp(), "tarde": "", "dicho": True, "solo_pc": True})
@@ -3104,7 +3107,7 @@ class Negocio:
         mid = self.anotar(tipo, x["monto"], x.get("detalle", ""), x.get("cantidad"), x.get("contacto", ""), x.get("fiado", 0), fecha, x.get("producto"), x.get("unidades", 0), x.get("medio", ""))
         c = self.contacto(x["contacto"]) if x.get("contacto") else None
         q, n = x.get("detalle", ""), x.get("cantidad")
-        cosa = " ".join(t for t in (corto(n) if n else "", q) if t)
+        cosa = " ".join(t for t in (enredos.cantidad(n, q) if n else "", q) if t)
         monto = S(x["monto"])
         if x.get("unitario"):
             u = medidas.de_que(llano(x.get("detalle") or ""))
@@ -3225,7 +3228,7 @@ class Negocio:
         n = next(x for x in self.notas() if x["id"] == mid)
         if not n["para"] and not n["hora"] and not sena and (op := suelta(texto, self)):
             return {"texto": "Lo guardé en Anotaciones. ¿O es una cuenta?", "nota": mid, "opciones": op}
-        return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + sena, "nota": mid}
+        return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import atajos, cuotas, cumples, dichos, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import atajos, cuotas, cumples, dichos, enredos, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
