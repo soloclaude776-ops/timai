@@ -6,7 +6,7 @@
   var API = LOCAL ? "http://127.0.0.1:8791" : "https://timai.187-4-210-106.sslip.io";
   var APP = API + "/", AQUI = location.origin + "/cuenta";
   var NOMBRES = { tech: "Timai Tech", glasses: "Timai Glasses", module: "Timai Module", cam: "Timai Cam",
-                  plug: "Timai Plug", sense: "Timai Sense", dry: "Timai Dry", button: "Timai Button" };
+                  plug: "Timai Plug", sense: "Timai Sense", button: "Timai Button" };
   function $(s) { return document.querySelector(s); }
   function leer(caja, k) { try { return caja.getItem(k); } catch (e) { return null; } }
   function poner(caja, k, v) { try { v ? caja.setItem(k, v) : caja.removeItem(k); } catch (e) {} }

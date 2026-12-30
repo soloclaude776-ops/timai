@@ -105,7 +105,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
     <b>Productos</b>
     <a href="/tech">Timai Tech</a><a href="/glasses">Timai Glasses</a><a href="/module">Timai Module</a>
     <a href="/desktop">Timai Desktop</a><a href="/print">Timai Print</a>
-    <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Dry · Button</a>
+    <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Button</a>
     <a href="/ideas">Proponé una idea</a>
   </div>
   <div class="pie-col">
@@ -228,8 +228,6 @@ def inicio():
          "Corta la corriente sola si algo anda mal y apaga la impresora cuando termina.", "En desarrollo"),
         ("/ecosistema#sense", "img/sense.webp", "Timai Sense: sensor redondo verde dentro de un gabinete de impresora", "Timai Sense",
          "Huele el humo, mide la temperatura y te avisa antes de que sea un problema.", "En desarrollo"),
-        ("/ecosistema#dry", "img/dry.webp", "Timai Dry: caja secadora de filamento con tapa verde", "Timai Dry",
-         "Guarda y seca el filamento, y le dice a Timai cuánta humedad tiene.", "En desarrollo"),
         ("/ecosistema#button", "img/button.webp", "Timai Button: botón redondo verde junto a un teclado", "Timai Button",
          "Un botón físico para Timai: «sí, sacala», pausar o lo que vos quieras.", "En desarrollo"),
     ]
@@ -242,6 +240,10 @@ def inicio():
         html_t += f"""    <a class="prod" href="{url}">
       <div class="prod-img"><img src="{img}" alt="{alt}" loading="lazy"><span class="etiqueta">{est}</span></div>
       <div class="prod-pie"><h2>{nom}</h2><p>{txt}</p><span class="ver">Conocelo →</span></div>
+    </a>
+"""
+    html_t += """    <a class="prod prod-idea" href="/ideas">
+      <div class="prod-pie"><h2>¿Qué hacemos ahora?</h2><p>El próximo producto lo podés pensar vos. Contanos qué te falta en tu casa, tu estudio o tu negocio.</p><span class="ver">Proponé una idea →</span></div>
     </a>
 """
     cuerpo = f"""  <section class="hero-tec">
@@ -320,7 +322,7 @@ def inicio():
       <div class="flecha">Wi-Fi / BT</div>
       <div class="nodo acento"><b>Timai Desktop</b><span>el centro, en tu PC</span></div>
       <div class="flecha">LAN</div>
-      <div class="nodo"><b>Print · Cam · Plug · Sense · Dry</b><span>tu casa y tu taller</span></div>
+      <div class="nodo"><b>Print · Cam · Plug · Sense</b><span>tu casa y tu taller</span></div>
       <div class="flecha">internet</div>
       <div class="nodo"><b>Tu celular</b><span>desde donde estés</span></div>
     </div>
@@ -674,7 +676,7 @@ def cam():
     pagina("cam", "Timai Cam — Ojos extra para Timai", "Timai Cam: cámara Wi-Fi chiquita que se suma a Timai, para la casa, la entrada, las plantas o el taller.", cuerpo, "cam", "img/cam-estante.webp")
 
 
-# ---------------------------------------------------------------- Ecosistema: Plug, Sense, Dry, Button
+# ---------------------------------------------------------------- Ecosistema: Plug, Sense, Button
 ECOSISTEMA = [
     ("plug", "Timai Plug", "El enchufe que cuida tu impresora.", "img/plug.webp",
      "Timai Plug: enchufe inteligente verde con el cable de una impresora 3D enchufado",
@@ -696,16 +698,6 @@ ECOSISTEMA = [
       ("Sin cables", "Funciona a pila un año, o con USB-C si lo preferís.")],
      [("Sensores", "Humo, temperatura, humedad y compuestos orgánicos volátiles"), ("Alarma", "Sirena de 85 dB"),
       ("Alimentación", "Pila (≈ 1 año) o USB-C"), ("Conexión", "Wi-Fi 2,4 GHz"), ("Montaje", "Adhesivo o imán")]),
-    ("dry", "Timai Dry", "Tu filamento, seco y vigilado.", "img/dry.webp",
-     "Timai Dry: caja secadora de filamento transparente con tapa verde y una bobina adentro",
-     "Una caja hermética que guarda y seca una bobina de filamento. La humedad arruina las impresiones: hilos, burbujas y piezas "
-     "que se rompen. Timai Dry la mide, la seca y te avisa antes de imprimir.",
-     [("Seca sola", "Calienta suave hasta dejar el filamento seco, con temperaturas para cada material."),
-      ("Imprime desde adentro", "El filamento sale por un tubo directo a la impresora, sin tomar humedad."),
-      ("Avisos", "«El PETG está húmedo, ¿lo seco antes de imprimir?» te pregunta Timai."),
-      ("Cuánto queda", "Pesa la bobina y te dice cuántos metros quedan.")],
-     [("Capacidad", "1 bobina de 1 kg"), ("Secado", "Hasta 70 °C"), ("Sensores", "Humedad, temperatura y peso"),
-      ("Conexión", "Wi-Fi 2,4 GHz"), ("Alimentación", "Fuente 24 V incluida")]),
     ("button", "Timai Button", "Un botón para Timai.", "img/button.webp",
      "Timai Button: botón redondo verde junto a un teclado sobre un escritorio de madera",
      "Un botón grande, inalámbrico, que ponés en el escritorio o en la pared. Un toque, doble toque o mantener: "
@@ -728,7 +720,7 @@ def ecosistema():
     <span class="etiqueta acento">Ecosistema Timai</span>
     <h1 class="titulo-grande">Todo lo que rodea a Timai.</h1>
     <p class="bajada">Productos chicos que suman seguridad y comodidad, sobre todo si imprimís en 3D en casa: la impresora
-    queda prendida horas, el filamento toma humedad y a veces no estás para contestar. Todos usan la misma cuenta y le
+    queda prendida horas y a veces no estás para contestar. Todos usan la misma cuenta y le
     hablan a Timai Desktop.</p>
     <div class="productos">{tarjetas}</div>
   </section>
@@ -737,7 +729,6 @@ def ecosistema():
     <h2 class="titulo">Por qué estos productos</h2>
     {funciones([
         ("Imprimir sin estar mirando", "Una impresora 3D trabaja horas con piezas a más de 200 °C. Sense y Plug hacen que sea seguro dejarla sola."),
-        ("La humedad es el enemigo", "El filamento húmedo es la causa más común de impresiones con hilos, burbujas o piezas débiles. Dry lo evita."),
         ("Responder sin la compu", "Button te deja contestar a Timai o pausar con un toque, aunque tengas las manos ocupadas."),
         ("Todo junto, sin apps extra", "Se suman a tu cuenta de Timai y se manejan desde la PC, el celular o hablándole."),
     ])}
@@ -767,11 +758,11 @@ def ecosistema():
   </section>
 
 {bloque_privacidad("ecosistema", [
-    "Plug, Sense, Dry y Button no tienen cámara ni micrófono.",
-    "Sus datos (consumo, humo, humedad, toques) van por tu red a Timai Desktop y quedan en tu PC.",
+    "Plug, Sense y Button no tienen cámara ni micrófono.",
+    "Sus datos (consumo, humo, temperatura, toques) van por tu red a Timai Desktop y quedan en tu PC.",
     "Solo sale a internet el aviso que se manda a tu celular.",
 ])}"""
-    pagina("ecosistema", "Ecosistema Timai — Plug, Sense, Dry y Button", "Timai Plug, Sense, Dry y Button: seguridad y comodidad para tu casa y tu impresora 3D.", cuerpo, "ecosistema", "img/plug.webp")
+    pagina("ecosistema", "Ecosistema Timai — Plug, Sense y Button", "Timai Plug, Sense y Button: seguridad y comodidad para tu casa y tu impresora 3D.", cuerpo, "ecosistema", "img/plug.webp")
 
 
 # ---------------------------------------------------------------- Timai Desktop
@@ -1054,7 +1045,7 @@ def privacidad():
     <h1>Política de privacidad</h1>
     <p class="nota">Última actualización: 24 de diciembre de 2026 (versión 11)</p>
 
-    <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense, Timai Dry y Timai Button. Esta política explica qué
+    <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
     una parte por producto.</p>
 
@@ -1197,11 +1188,11 @@ def privacidad():
       <li>Sos responsable de dónde la instalás: no la apuntes a espacios de otras personas sin su permiso.</li>
     </ul>
 
-    <h2 id="ecosistema">8. Timai Plug, Sense, Dry y Button</h2>
+    <h2 id="ecosistema">8. Timai Plug, Sense y Button</h2>
     <p>Están en desarrollo. Esta parte describe cómo van a funcionar.</p>
     <ul>
       <li>No tienen cámara ni micrófono.</li>
-      <li>Sus lecturas (consumo eléctrico, humo, temperatura, humedad, peso del filamento y toques del botón) van por tu red local a Timai Desktop y quedan en tu PC.</li>
+      <li>Sus lecturas (consumo eléctrico, humo, temperatura, humedad y toques del botón) van por tu red local a Timai Desktop y quedan en tu PC.</li>
       <li>A internet solo sale, en el momento, el aviso que te mandamos al celular.</li>
     </ul>
   </article>"""
@@ -1261,7 +1252,6 @@ CUENTA_PRODUCTOS = [  # (clave, nombre, imagen, frase) — los que todavía no s
     ("cam", "Timai Cam", "img/cam-estante.webp", "Una cámara para mirar desde donde estés."),
     ("plug", "Timai Plug", "img/plug.webp", "El enchufe que corta si hay peligro."),
     ("sense", "Timai Sense", "img/sense.webp", "Humo, temperatura y gases."),
-    ("dry", "Timai Dry", "img/dry.webp", "El filamento siempre seco."),
     ("button", "Timai Button", "img/button.webp", "Contestale a Timai con un toque."),
 ]
 
@@ -1391,7 +1381,7 @@ def cuenta():
 def ideas():
     opciones = "".join(f'<option value="{v}">{v}</option>' for v in
         ["Un producto nuevo", "Algo para Timai Tech", "Algo para Timai Glasses", "Algo para Timai Desktop",
-         "Algo para Timai Print", "Algo para Timai Cam", "Algo para Plug, Sense, Dry o Button", "La web", "Otra cosa"])
+         "Algo para Timai Print", "Algo para Timai Cam", "Algo para Plug, Sense o Button", "La web", "Otra cosa"])
     cuerpo = f"""  <section class="seccion ideas">
     <div>
       <span class="etiqueta acento">Buzón de ideas</span>

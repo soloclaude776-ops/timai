@@ -149,6 +149,7 @@ section[id] { scroll-margin-top: 84px; }
 .productos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .prod { text-decoration: none; border-radius: 26px; overflow: hidden; background: var(--superficie); border: 1px solid var(--borde);
   display: flex; flex-direction: column; transition: transform .2s, border-color .2s; }
+.prod-idea { justify-content: center; border-style: dashed; background: transparent; }
 .prod:hover { transform: translateY(-3px); border-color: var(--acento); }
 .prod.grande { grid-column: span 3; flex-direction: row; }
 .prod.grande .prod-img { flex: 1.4; aspect-ratio: auto; min-height: 360px; }
