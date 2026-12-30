@@ -53,6 +53,19 @@ def _es_hora(h):
 
 def _leer_repite(r):
     """Una repetición de agenda.py, revisada campo por campo: viene de afuera."""
+    s = _leer_repite_sola(r)
+    if r.get("fin"):
+        try:
+            fin = datetime.fromisoformat(str(r["fin"]))
+        except ValueError:
+            raise ErrorTarea("No entendí hasta cuándo se repite.")
+        if fin.tzinfo or not 2020 <= fin.year <= 2100:
+            raise ErrorTarea("No entendí hasta cuándo se repite.")
+        s["fin"] = fin.isoformat(timespec="minutes")
+    return s
+
+
+def _leer_repite_sola(r):
     r, mal = r if isinstance(r, dict) else {}, ErrorTarea("No entendí cada cuánto se repite.")
 
     def entero(clave, a, b):
@@ -75,8 +88,15 @@ def _leer_repite(r):
         return {"dias": sorted(set(dias)), "horas": sorted(set(horas))}
     if not _es_hora(r.get("hora")):
         raise mal
+    if "ano" in r:
+        try:
+            d, m = r["ano"]
+            datetime(2024, m, d)
+        except (TypeError, ValueError):
+            raise mal
+        return {"ano": [d, m], "hora": r["hora"]}
     if "mes" in r:
-        return {"mes": entero("mes", 1, 31), "hora": r["hora"]}
+        return {"mes": entero("mes", 1, 31), **({"mes2": entero("mes2", 1, 31)} if r.get("mes2") else {}), "hora": r["hora"]}
     try:
         ancla = datetime.strptime(str(r.get("ancla")), "%Y-%m-%d")
     except ValueError:

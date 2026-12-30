@@ -294,8 +294,11 @@ class Nucleo:
         except ErrorAsistente as e:
             return {"ok": False, "texto": str(e), "datos": {"pregunta": True} if datos.get("falta") else None}
 
-    def _a_olvidar_recordatorio(self, texto="", hora=""):
-        return {"ok": True, "texto": self.asistente.olvidar(texto, hora)}
+    def _a_olvidar_recordatorio(self, texto="", hora="", cual=""):
+        return {"ok": True, "texto": self.asistente.olvidar(texto, hora, cual)}
+
+    def _a_posponer(self, minutos=10, sino=None):
+        return {"ok": True, "texto": self.asistente.posponer(minutos, sino)}
 
     def _a_mover_recordatorio(self, **datos):
         return {"ok": True, "texto": self.asistente.mover(**datos)}

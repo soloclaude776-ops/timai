@@ -895,7 +895,7 @@ def desktop():
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
         ("Siempre a mano", "Una barrita de vidrio vive arriba de tus ventanas. Le pasás el mouse, o Ctrl + Alt + T, y le escribís o le hablás. Si molesta, le decís «escondete»."),
         ("Decís «Timai» y aparece", "Si lo activás, espera su nombre en tu PC. Hasta que lo nombrás, no manda nada a internet."),
-        ("Recordatorios", "«Agendame para mañana a las 3 que tengo que mirar el mail» o «todos los días a las 10, tomar agua». Te avisa arriba de todo, con la PC prendida y Timai abierto. Si querés, con la PC apagada te llega al celular."),
+        ("Recordatorios", "«Agendame para mañana a las 3 que tengo que mirar el mail» o «cada 8 horas tomar el antibiótico por 7 días». También «10 minutos antes de las 5» y «posponela». Te avisa arriba de todo, con la PC prendida y Timai abierto. Si querés, con la PC apagada te llega al celular."),
         ("Centro de tus Timai", "Desde acá se conectan Timai Print, Timai Tech, Timai Glasses y los complementos."),
         ("Tu cuenta en todos lados", "Entrás una vez con tu email y queda guardado. La misma cuenta sirve en el celular."),
     ])}

@@ -32,6 +32,8 @@ def plano(texto):
 def _entender(texto, ahora):
     texto = re.sub(r"^\W*timai\b[\s,:]*", "", texto.strip(), flags=re.I)
     r = agenda.entender(texto, plano(texto), ahora)
+    if r and r[0] == "posponer" and r[1].get("sino"):
+        return "mover_recordatorio", r[1]["sino"]
     return r if r and r[0] in ACCIONES else None
 
 
@@ -77,7 +79,7 @@ def _en_tarea(cuando, repite):
     """Lo que entendió agenda.py, con la forma que guardan las tareas. Lo simple queda editable en el formulario."""
     if not repite:
         return {"tipo": "una", "fecha": f"{cuando:%Y-%m-%d}", "hora": f"{cuando:%H:%M}"}
-    if len(repite.get("horas") or []) == 1:
+    if len(repite.get("horas") or []) == 1 and not repite.get("fin"):
         return {"tipo": "dias", "dias": repite["dias"], "hora": repite["horas"][0]}
     return {"tipo": "agenda", "repite": repite}
 
@@ -140,8 +142,15 @@ def _ver(uid, z, ahora):
         "No tenés recordatorios en tu cuenta. Los que pediste en la compu se ven en la compu."
 
 
-def _olvidar(uid, z, ahora, texto="", hora=""):
-    van = _coinciden(_los(uid, z), texto, hora)
+def _olvidar(uid, z, ahora, texto="", hora="", cual=""):
+    if cual:   # «cancelá la alarma»: en la cuenta no se distinguen de los recordatorios
+        van = _los(uid, z)
+        if not van:
+            raise _No("No tenés recordatorios en tu cuenta.")
+        if cual == "alarmas":
+            raise _No(f"Decime cuál borro: {_nombrar(van, ahora)}. O escribime «{BORRAR_TODOS}».")
+    else:
+        van = _coinciden(_los(uid, z), texto, hora)
     if not van:
         raise _No(f"No encontré ninguno a las {hora}." if hora else f"No encontré ningún recordatorio de «{texto}».")
     if len(van) > 1:
@@ -170,6 +179,8 @@ def _mover(uid, zona, z, ahora, texto="", hora="", cuando=None, alarma=False, di
     if nueva <= ahora:
         raise _No("Esa hora ya pasó. Decime otra.")
     c, rep = r["cuando"], dict(r["cuando"].get("repite") or {})
+    if rep.get("ano") and dia:
+        raise _No(f"«{r['texto']}» es de todos los años. Borralo y pedímelo de nuevo con la fecha que quieras.")
     if c["tipo"] == "cada" or rep.get("cada") or len(rep.get("horas") or []) > 1:
         raise _No(f"«{r['texto']}» suena varias veces. Borralo y pedímelo de nuevo con el horario que quieras.")
     if c["tipo"] == "una":

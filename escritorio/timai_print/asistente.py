@@ -199,6 +199,7 @@ class Asistente:
         self.archivo = Path(carpeta) / "recordatorios.json"
         self._lock = threading.Lock()
         self._programas = None
+        self._sono = None          # (cuándo, qué) lo último que sonó, por si dice «posponela»
         self._pendiente = None     # (cuándo se preguntó, qué recordar, tipo) si falta saber para cuándo
         self._encontrados = set()  # solo se pueden abrir archivos que salieron en una búsqueda
         self._parar = threading.Event()
@@ -440,7 +441,32 @@ class Asistente:
         h = datetime.fromtimestamp(r["cuando"]).strftime("%H:%M")
         return h == hora or int(hora[:2]) < 12 and h == f"{int(hora[:2]) + 12:02d}{hora[2:]}"
 
-    def olvidar(self, texto="", hora=""):
+    def posponer(self, minutos=10, sino=None):
+        """«Posponela»: lo último que sonó, de nuevo en un rato."""
+        cuando, r = self._sono or (0, None)
+        if (not r or time.time() - cuando > 3600) and sino:
+            return self.mover(**sino)
+        if not r or time.time() - cuando > 3600:
+            raise ErrorAsistente("No sonó nada en la última hora. Decime, por ejemplo: «recordame en 10 minutos sacar la pizza».")
+        self._sono = None
+        return self.recordar(time.time() + max(1, min(minutos, 1440)) * 60, r["texto"], r["tipo"])
+
+    def _sin_decir_cual(self, cual):
+        """«Cancelá la alarma»: si hay una sola, es esa. Si hay más, pregunta."""
+        alarmas = cual.startswith("alarma")
+        van = [r for r in self.lista if (r["tipo"] == "alarma") == alarmas]
+        if not van:
+            raise ErrorAsistente("No tenés ninguna alarma puesta." if alarmas else "No tenés recordatorios.")
+        if len(van) > 1 and cual != "alarmas":
+            raise ErrorAsistente(("Tenés más de una: " if alarmas else "Tenés más de uno: ") + ", ".join(f"«{r['texto'] or r['tipo']}» ({self._cuando(r['cuando'])})" for r in van[:5]) + ". Decime cuál borro.")
+        self.lista = [r for r in self.lista if r not in van]
+        self._guardar()
+        return f"Borré {len(van)} alarmas." if len(van) > 1 else f"Borré «{van[0]['texto'] or van[0]['tipo']}», {self._cuando(van[0]['cuando'])}."
+
+    def olvidar(self, texto="", hora="", cual=""):
+        if cual:
+            with self._lock:
+                return self._sin_decir_cual(cual)
         palabras = {x for x in re.findall(r"\w+", plano(texto)) if len(x) > 2}
         with self._lock:
             van = [r for r in self.lista if hora and self._es_a_las(r, hora) or palabras and palabras <= set(re.findall(r"\w+", plano(r["texto"])))]
@@ -548,6 +574,7 @@ class Asistente:
             tarde = " (era " + self._cuando(r["cuando"]) + ", la PC estaba apagada)" if ahora - r["cuando"] > 120 else ""
             if (r.get("repite") or {}).get("cada") and ahora - r["cuando"] > 120:
                 continue   # «cada hora» con la PC apagada: no tiene sentido avisar la que ya pasó
+            self._sono = (ahora, r)
             self.eventos.publicar("recordatorio", {**r, "tarde": tarde.strip()})
             self.eventos.aviso("⏰ " + (r["texto"] or "¡Se cumplió el tiempo!") + tarde, "alerta")
             self._sonar()
