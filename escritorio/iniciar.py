@@ -85,11 +85,12 @@ def main():
     p.add_argument("--puerto", type=int, default=None, help="puerto local (por defecto el de la configuración)")
     p.add_argument("--navegador", nargs="?", const="", default=None, help="abre solo la ventana del navegador")
     p.add_argument("--tema", default="", help=argparse.SUPPRESS)
+    p.add_argument("--duenia", type=int, default=0, help=argparse.SUPPRESS)
     a = p.parse_args()
 
     if a.navegador is not None:   # otro proceso, sin servidor ni flotante
         from timai_print import navegador
-        navegador.abrir(a.puerto or 8765, a.navegador, a.tema)
+        navegador.abrir(a.puerto or 8765, a.navegador, a.tema, duenia=a.duenia)
         return
 
     config = Config()
@@ -117,7 +118,9 @@ def main():
 
     from timai_print.nucleo import Nucleo
     from timai_print.servidor import crear_app
+    from timai_print.vocero import vocero
 
+    vocero.url = url
     nucleo = Nucleo(config)
     nucleo.arrancar()
     servidor = uvicorn.Server(uvicorn.Config(crear_app(nucleo), host="127.0.0.1", port=puerto,

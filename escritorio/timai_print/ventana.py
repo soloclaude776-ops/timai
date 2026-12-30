@@ -8,13 +8,17 @@ import webbrowser
 from .config import CARPETA
 
 
-def abrir_ventana(url):
+def buscar_edge():
     candidatos = [
         os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
         os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
         shutil.which("msedge") or "",
     ]
-    edge = next((c for c in candidatos if c and os.path.exists(c)), None)
+    return next((c for c in candidatos if c and os.path.exists(c)), None)
+
+
+def abrir_ventana(url):
+    edge = buscar_edge()
     if edge:
         subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={CARPETA / 'ventana'}",
                           "--window-size=1280,860", "--no-first-run", "--disable-features=Translate,msSpeechRecognitionServiceUseCetoService,CalculateNativeWinOcclusion",

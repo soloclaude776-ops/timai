@@ -308,3 +308,6 @@ table.cuenta { width: 100%; border-collapse: collapse; } .cuenta th, .cuenta td 
 .neg-cuotas .vencida span:nth-child(2){font-weight:600}
 .volver-lista{max-height:46vh;overflow:auto}
 .campo[hidden]{display:none}
+
+/* ---- el navegador al costado: la ventana le deja su lugar (PARTE en navegador.py) */
+body.con-nav .app, body.con-nav .bloqueo { width: 48%; } body.con-nav .avisos { right: calc(52% + 18px); max-width: 320px; } body.con-nav dialog { margin-left: 2vw; max-width: 44vw; }

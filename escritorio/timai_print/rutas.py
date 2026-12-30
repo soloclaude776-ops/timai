@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, piloto, taller
+from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, piloto, taller, manos_pc
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
@@ -376,7 +376,22 @@ def crear_rutas(nucleo):
         if not nucleo.config.get("navegador").get("activado"):
             return JSONResponse({"error": "Primero activá el navegador."}, 403)
         return await hacer(lambda: nucleo.navegador.abrir(req.url.port, url, "claro" if d.get("tema") == "claro" else "oscuro",
-                                                          str(d.get("pedido") or "")[:1500]) or {"ok": True})
+                                                          str(d.get("pedido") or "")[:1500], nucleo.config.get("navegador").get("modo", "costado")) or {"ok": True})
+
+    @r.post("/api/navegador/mudar")
+    async def mudar_navegador(req: Request):
+        """Lo pasa del costado a una ventana aparte, o al revés, con la página que se estaba viendo."""
+        d = await cuerpo(req)
+        modo, url = "aparte" if d.get("modo") == "aparte" else "costado", str(d.get("url") or "")[:4000]
+        if url and not url.startswith("https://"):
+            url = ""
+
+        def mudar():
+            nucleo.config.actualizar({"navegador": {"modo": modo}})
+            nucleo.navegador.cerrar()
+            nucleo.navegador.abrir(req.url.port, url, "claro" if d.get("tema") == "claro" else "oscuro", "", modo)
+            return {"ok": True}
+        return await hacer(mudar)
 
     @r.post("/api/navegador/pendiente")
     def navegador_pendiente():
@@ -400,6 +415,9 @@ def crear_rutas(nucleo):
         """Desde la columna del navegador: abre una sección en la ventana grande."""
         hash_ = str((await cuerpo(req)).get("hash") or "")
         if re.fullmatch(r"#/[\w/-]{0,80}", hash_) or not hash_:
+            if nucleo.a_la_app({"ir": hash_}):
+                await run_in_threadpool(manos_pc.timai_al_frente)
+                return {"ok": True}
             await run_in_threadpool(abrir_ventana, f"http://127.0.0.1:{req.url.port}/{hash_}")
         return {"ok": True}
 

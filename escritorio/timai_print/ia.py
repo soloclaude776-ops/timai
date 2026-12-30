@@ -272,7 +272,7 @@ class ProveedorAuto(Proveedor):
         return [p for p in self.opciones if not p.falta() and (p.imagenes or not con_fotos)]
 
     def falta(self):
-        return None if self._listas() else self.opciones[0].falta()
+        return None if self._listas() else next(p for p in self.opciones if p.tipo == "nube").falta()   # lo más fácil es entrar con la cuenta, no una clave
 
     def _actual(self):
         return self._usada or next(iter(self._listas()), self.opciones[0])
@@ -319,9 +319,12 @@ class ProveedorOllama(Proveedor):
 def desde_config(config, relay=None, tipo=None):
     """El proveedor elegido en Ajustes, o None si se usan solo los comandos fijos."""
     cerebro, ia, g = config.get("cerebro"), config.get("ia"), config.get("groq")
-    tipo = tipo or cerebro.get("tipo", "auto")
-    if tipo == "auto" and relay is not None:
-        return ProveedorAuto([desde_config(config, relay, t) for t in ("nube", "groq", "gemini")])
+    if not tipo:
+        tipo = cerebro.get("tipo", "auto")
+        if relay is not None and tipo in ("auto", "nube", "groq", "gemini"):   # «otra» puede ser un modelo en su PC: eso no se manda afuera sin avisar
+            # La elegida va primero. Si no puede (clave vencida, se llenó, sin internet) siguen las otras: nunca se queda sin contestar teniendo una.
+            primera = "nube" if tipo == "auto" else tipo
+            return ProveedorAuto([desde_config(config, relay, t) for t in (primera, *(x for x in ("nube", "groq", "gemini") if x != primera))])
     if tipo == "groq":
         return Proveedor("groq", "Groq", groq.BASE, g.get("clave"), g.get("modelo_chat") or groq.PREFERIDOS[0],
                          contexto=18000, max_tokens=6000,

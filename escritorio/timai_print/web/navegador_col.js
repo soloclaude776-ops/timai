@@ -6,6 +6,8 @@ const puente = window.chrome?.webview, decir = (que, d = {}) => puente?.postMess
 const esperas = {};   // que → función que espera la respuesta
 const pedirPagina = (que, d) => new Promise((ok, mal) => { esperas[que] = ok; decir(que, d); setTimeout(() => mal(new Error("La página no contestó. Esperá a que termine de cargar y probá de nuevo.")), que === "senalar" ? 120000 : 12000); });
 const parametros = new URLSearchParams(location.search);
+const alCostado = parametros.has("costado");
+document.body.classList.toggle("costado", alCostado);
 let pagina = null;   // {url, titulo} de lo que se está viendo
 let leerla = false, senalada = null;
 
@@ -37,10 +39,13 @@ async function abrir(t) {
 // ------------------------------------------------------------------ barra de arriba
 const casilla = el("input", { type: "text", placeholder: "Buscá o escribí una dirección", "aria-label": "Buscá o escribí una dirección", autocomplete: "off", spellcheck: false, onfocus: () => casilla.select() });
 const bAtras = botonIcono("volver", "Atrás", () => decir("atras")), bAdelante = botonIcono("adelante", "Adelante", () => decir("adelante")), bRecargar = botonIcono("rehacer", "Recargar", () => decir("recargar"));
+const mudar = (modo) => intentar(() => post("/api/navegador/mudar", { modo, url: pagina?.url || "", tema: document.documentElement.dataset.tema }));
+const bCerrar = botonIcono("cerrar", "Cerrar el navegador", () => decir("cerrar"));
 const bInicio = botonIcono("inicio", "Inicio", () => { decir("inicio"); alInicio(); }), bMas = botonIcono("puntos", "Más", () => menu(bMas, [
   { ico: "monitor", texto: "Abrir en tu navegador", hacer: () => decir("afuera", { url: pagina.url }) }, { ico: "copiar", texto: "Copiar la dirección", hacer: () => copiar(pagina.url) },
+  { ico: alCostado ? "ventana" : "plegar", texto: alCostado ? "Pasar a una ventana aparte" : "Ponerlo al costado de Timai", hacer: () => mudar(alCostado ? "aparte" : "costado") },
   { ico: "senalar", texto: "Señalar una parte", hacer: senalar }, { ico: "tacho", texto: "Borrar lo navegado", hacer: borrar }]));
-const barra = el("form", { className: "nav-barra", onsubmit: (e) => { e.preventDefault(); casilla.blur(); intentar(() => abrir(casilla.value)); } }, el("div", { className: "nav-botones" }, bInicio, bAtras, bAdelante, bRecargar, el("span", { className: "espacio" }), bMas), casilla);
+const barra = el("form", { className: "nav-barra", onsubmit: (e) => { e.preventDefault(); casilla.blur(); intentar(() => abrir(casilla.value)); } }, el("div", { className: "nav-botones" }, bInicio, bAtras, bAdelante, bRecargar, el("span", { className: "espacio" }), bMas, alCostado ? bCerrar : ""), casilla);
 const aviso1 = el("p", { className: "nav-aviso", role: "status", hidden: true });
 const acciones = el("div", { className: "nav-acciones" }, boton("Resumir", () => preguntar("Resumime esta página en pocos puntos."), { ico: "libro", clase: "btn chico" }),
   boton("Colores y letras", () => colores(), { ico: "paleta", clase: "btn chico" }), boton("Guardar", () => guardar(), { ico: "pin", clase: "btn chico" }), boton("Hacé una así", () => conEstilo(), { ico: "chispa", clase: "btn chico" }));
@@ -267,3 +272,15 @@ let empezo = false;
 })();
 const abrir2 = async (url) => (url.startsWith("/vista/") ? (await activarNavegador()) && decir("ir", { url }) : abrir(url));
 alInicio();
+// Al costado, la página va en el hueco entre la barra y la charla: hay que decirle a navegador.py dónde quedó.
+if (alCostado) {
+  const hueco = el("div", { className: "nav-hueco" });
+  acciones.after(hueco);
+  let antes = "";
+  const medir = () => {
+    const r = hueco.getBoundingClientRect(), d = { x: r.x, y: r.y, ancho: r.width, alto: r.height, tapada: !!document.querySelector(".menu, dialog[open]") }, t = JSON.stringify(d);
+    if (t !== antes) { antes = t; decir("hueco", d); }
+  };
+  new ResizeObserver(medir).observe(hueco); new MutationObserver(medir).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "open", "hidden"] });
+  addEventListener("resize", medir); setInterval(medir, 500); medir();
+}

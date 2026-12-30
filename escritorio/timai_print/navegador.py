@@ -1,4 +1,7 @@
-"""Navegador de Timai: una ventana aparte con la columna de Timai a la izquierda y la página a la derecha (WebView2 de Windows).
+"""Navegador de Timai (WebView2 de Windows): al costado, adentro de la ventana de Timai, o en una ventana aparte.
+
+Al costado es una ventana sin bordes que Windows mantiene pegada a la de Timai (es su «dueña»): se mueve, se achica y se minimiza con
+ella. Arriba va la barra, en el medio la página y abajo la charla sobre la página. Aparte, la columna va a la izquierda y la página al lado.
 
 Corre en su propio proceso («iniciar.py --navegador»): si una página se cuelga, Timai sigue. La columna es web/navegador.html y le habla a
 este proceso con chrome.webview.postMessage({que, …}); la página ajena no puede. Timai lee una página cuando la persona aprieta un botón, y
@@ -11,6 +14,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import webbrowser
 from pathlib import Path
 from ctypes import POINTER, WINFUNCTYPE, byref, c_int, c_uint32, c_void_p, c_wchar_p
@@ -24,6 +28,8 @@ log = logging.getLogger("timai.navegador")
 PIEZAS = Path(__file__).resolve().parent / "webview"
 DLL = PIEZAS / "WebView2Loader.dll"
 ANCHO_TIMAI = 410
+PARTE = 0.52          # cuánto de la ventana de Timai ocupa al costado (igual que body.con-nav en estilo.css)
+MINIMO = 900          # con una ventana más angosta no entra: se abre aparte
 VETADOS = (".exe", ".msi", ".msix", ".appx", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", ".vbs", ".js", ".jse", ".wsf",
            ".hta", ".lnk", ".reg", ".jar", ".dll", ".cpl", ".iso", ".img", ".vhd", ".url", ".chm")
 # Redes locales: cada pedido que calce con esto pasa por «permitida()». El resto no paga ese costo.
@@ -41,6 +47,13 @@ for f in (u32.DestroyWindow, u32.IsWindowVisible):
     f.argtypes = [w.HWND]
 u32.ShowWindow.argtypes = [w.HWND, c_int]
 u32.SetForegroundWindow.argtypes = u32.IsIconic.argtypes = [w.HWND]
+u32.IsWindow.argtypes = [w.HWND]
+u32.FindWindowExW.argtypes, u32.FindWindowExW.restype = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR], w.HWND
+u32.GetWindowRect.argtypes = [w.HWND, POINTER(w.RECT)]
+u32.GetWindowThreadProcessId.argtypes = [w.HWND, POINTER(w.DWORD)]
+u32.SetTimer.argtypes = [w.HWND, ctypes.c_size_t, w.UINT, c_void_p]
+HOOK = WINFUNCTYPE(None, w.HANDLE, w.DWORD, w.HWND, w.LONG, w.LONG, w.DWORD, w.DWORD)
+u32.SetWinEventHook.argtypes, u32.SetWinEventHook.restype = [w.DWORD, w.DWORD, w.HMODULE, HOOK, w.DWORD, w.DWORD, w.DWORD], w.HANDLE
 u32.SetWindowTextW.argtypes = [w.HWND, w.LPCWSTR]
 u32.SendMessageW.argtypes, u32.SendMessageW.restype = [w.HWND, w.UINT, w.WPARAM, w.LPARAM], LRESULT
 u32.LoadImageW.argtypes, u32.LoadImageW.restype = [w.HINSTANCE, w.LPCWSTR, w.UINT, c_int, c_int, w.UINT], w.HANDLE
@@ -51,8 +64,24 @@ class WNDCLASS(ctypes.Structure):
                 ("cursor", w.HANDLE), ("fondo", w.HANDLE), ("menu", w.LPCWSTR), ("nombre", w.LPCWSTR)]
 
 
+def lugar(duenia):
+    """El rectángulo de la página adentro de la ventana de Timai (sin su barra de título), en píxeles de pantalla."""
+    r = w.RECT()
+    u32.GetWindowRect(u32.FindWindowExW(duenia, None, "Chrome_RenderWidgetHostHWND", None) or duenia, byref(r))
+    return r
+
+
+def entra(duenia):
+    """¿Hay lugar para ponerlo al costado de esa ventana?"""
+    if not duenia or not u32.IsWindow(duenia) or u32.IsIconic(duenia):
+        return False
+    r = lugar(duenia)
+    return (r.right - r.left) * 96 / (u32.GetDpiForWindow(duenia) or 96) >= MINIMO
+
+
 class Navegador:
-    def __init__(self, interfaz, datos, oculta=False, dll=DLL):
+    def __init__(self, interfaz, datos, oculta=False, dll=DLL, duenia=0):
+        self.duenia, self.hueco, self.tapada = duenia, None, False
         self.interfaz, self.ficha, self.oculta = interfaz, "", oculta
         self.ancha = True                                  # sin página abierta, la columna ocupa toda la ventana
         self.fallo = ""
@@ -65,15 +94,40 @@ class Navegador:
         self._proc = WNDPROC(self._ventana)                # hay que guardarlo: si Python lo borra, se cae
         c = WNDCLASS(proc=self._proc, nombre="NavegadorTimai", fondo=6)
         u32.RegisterClassW(byref(c))
-        self.h = u32.CreateWindowExW(0, c.nombre, "Navegador · Timai", 0x02CF0000, -2147483648, -2147483648, 1280, 860,
-                                     None, None, None, None)   # WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, todavía sin mostrar
+        if duenia:                                         # WS_POPUP | WS_CLIPCHILDREN, sin bordes y con dueña
+            self.h = u32.CreateWindowExW(0, c.nombre, "Navegador · Timai", 0x82000000, 0, 0, 600, 600, duenia, None, None, None)
+            self._sigo = HOOK(lambda k, e, h, *x: self._seguir() if h == duenia else None)
+            pid = w.DWORD()
+            u32.GetWindowThreadProcessId(duenia, byref(pid))
+            u32.SetWinEventHook(0x800B, 0x800B, None, self._sigo, pid.value, 0, 0)   # EVENT_OBJECT_LOCATIONCHANGE
+            u32.SetTimer(self.h, 1, 400, None)
+            self._seguir()
+        else:
+            self.h = u32.CreateWindowExW(0, c.nombre, "Navegador · Timai", 0x02CF0000, -2147483648, -2147483648, 1280, 860,
+                                         None, None, None, None)   # WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, todavía sin mostrar
         for grande, lado in ((0, 16), (1, 32)):
             if icono := u32.LoadImageW(None, str(Path(__file__).parent / "web" / "icono.ico"), 1, lado, lado, 0x10):
                 u32.SendMessageW(self.h, 0x80, grande, icono)
         crear_entorno(dll, datos, self._entorno)
 
     # ------------------------------------------------------------------ ventana
+    def _seguir(self):
+        """Se pone en su lugar adentro de la ventana de Timai."""
+        if not u32.IsWindow(self.duenia):
+            return u32.DestroyWindow(self.h)
+        if u32.IsIconic(self.duenia):
+            return
+        r = lugar(self.duenia)
+        x = r.left + round((r.right - r.left) * (1 - PARTE))
+        donde = (x, r.top, r.right - x, r.bottom - r.top)
+        if donde != getattr(self, "_donde", None):
+            self._donde = donde
+            u32.SetWindowPos(self.h, None, *donde, 0x14)   # sin activarla ni cambiarla de orden
+
     def _ventana(self, h, m, wp, lp):
+        if m == 0x0113 and self.duenia:                    # WM_TIMER
+            self._seguir()
+            return 0
         if m == 0x0005:                                    # WM_SIZE (1 = minimizada: se pausa el dibujo)
             for c in (self.cui, self.cweb):
                 if c:
@@ -101,6 +155,21 @@ class Navegador:
             return
         r = w.RECT()
         u32.GetClientRect(self.h, byref(r))
+        if self.duenia:                                    # la interfaz ocupa todo y la página va en el hueco que ella deja
+            met(self.cui, 6, w.RECT)(w.RECT(0, 0, r.right, r.bottom))
+            ver = bool(self.hueco) and not self.ancha and not self.tapada
+            if ver:
+                k = u32.GetDpiForWindow(self.h) / 96
+                x, y, ancho, alto = (round(v * k) for v in self.hueco)
+                met(self.cweb, 6, w.RECT)(w.RECT(x, y, x + ancho, y + alto))
+            met(self.cweb, 4, w.BOOL)(ver)
+            hija, q = None, w.RECT()
+            while ver and (hija := u32.FindWindowExW(self.h, hija, None, None)):   # la interfaz, que ocupa todo, va debajo de la página
+                u32.GetClientRect(hija, byref(q))
+                if (q.right, q.bottom) == (r.right, r.bottom):
+                    u32.SetWindowPos(hija, 1, 0, 0, 0, 0, 0x13)
+                    break
+            return
         x = r.right if self.ancha else min(round(ANCHO_TIMAI * u32.GetDpiForWindow(self.h) / 96), r.right // 2)
         met(self.cui, 6, w.RECT)(w.RECT(0, 0, x, r.bottom))
         met(self.cweb, 4, w.BOOL)(not self.ancha)
@@ -266,6 +335,12 @@ class Navegador:
             ir(self.web, "about:blank")
         elif que == "frente":
             self._al_frente()
+        elif que == "hueco":
+            self.hueco = [max(0, float(d.get(k) or 0)) for k in ("x", "y", "ancho", "alto")]
+            self.tapada = bool(d.get("tapada"))            # un menú o una pregunta de Timai tiene que verse por encima
+            self._acomodar()
+        elif que == "cerrar":
+            u32.DestroyWindow(self.h)
         elif que in ("atras", "adelante", "recargar", "parar"):
             met(self.web, {"atras": 40, "adelante": 41, "recargar": 31, "parar": 43}[que])()
         elif que in ("paleta", "senalar", "texto"):
@@ -345,13 +420,13 @@ class Navegador:
             u32.DispatchMessageW(byref(m))
 
 
-def abrir(puerto, url="", tema="", oculta=False):
+def abrir(puerto, url="", tema="", oculta=False, duenia=0):
     """El proceso del navegador. Si esta PC no tiene WebView2, se abre el navegador de siempre."""
     datos = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "TimaiPrint" / "navegador"
     datos.mkdir(parents=True, exist_ok=True)
     motivo = ""
     try:
-        n = Navegador(f"http://127.0.0.1:{puerto}/navegador.html?tema={quote(tema)}&ir={quote(url, safe='')}", datos, oculta)
+        n = Navegador(f"http://127.0.0.1:{puerto}/navegador.html?tema={quote(tema)}&ir={quote(url, safe='')}{'&costado=1' if duenia else ''}", datos, oculta, duenia=duenia)
         n.correr()
         motivo = n.fallo
     except OSError as e:
@@ -367,15 +442,30 @@ class Lanzador:
     def __init__(self, eventos):
         self.eventos, self.proceso = eventos, None
         self.pendiente = ""   # lo que hay que hacer apenas abra (Timai navega por vos)
+        self.costado = False  # ¿está abierto adentro de la ventana de Timai?
 
-    def abrir(self, puerto, url="", tema="", pedido=""):
+    def abrir(self, puerto, url="", tema="", pedido="", modo="costado"):
         if self.proceso and self.proceso.poll() is None:
             self.eventos.publicar("navegar", {"url": url, "pedido": pedido})
             return
         self.pendiente = pedido
         orden = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).parents[1] / "iniciar.py")]
-        self.proceso = subprocess.Popen([*orden, "--navegador", url, "--tema", tema, "--puerto", str(puerto)])
+        from . import manos_pc
+        duenia = next((h for h, _ in manos_pc.ventanas() if manos_pc.es_timai(h)), 0) if modo == "costado" else 0
+        duenia = duenia if entra(duenia) else 0
+        self.proceso = subprocess.Popen([*orden, "--navegador", url, "--tema", tema, "--puerto", str(puerto), *(["--duenia", str(duenia)] if duenia else [])])
+        if duenia:
+            self.costado = True
+            self.eventos.publicar("costado", {"abierto": True})
+            threading.Thread(target=self._esperar, args=(self.proceso,), daemon=True).start()
+
+    def _esperar(self, proceso):
+        proceso.wait()
+        if proceso is self.proceso:
+            self.costado = False
+            self.eventos.publicar("costado", {"abierto": False})
 
     def cerrar(self):
         if self.proceso and self.proceso.poll() is None:
             self.proceso.terminate()
+            self.proceso.wait(5)

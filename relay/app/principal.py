@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.9.59"
+VERSION = "0.9.60"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -869,7 +869,7 @@ async def admin_marcar_idea(id_: int, req: Request):
 
 
 # ====================================================================== «avisame cuando salga» (Mi cuenta en timaitec.com)
-PRODUCTOS_AVISO = {"tech", "glasses", "module", "cam", "plug", "sense", "dry", "button",
+PRODUCTOS_AVISO = {"tech", "glasses", "module", "cam", "plug", "sense", "button",
                    # funciones del laboratorio de Timai Desktop
                    "imagenes", "ia_nube", "modelo_propio", "busqueda", "conectores", "terminal", "navegador",
                    "memoria_compartida", "robot", "mac"}

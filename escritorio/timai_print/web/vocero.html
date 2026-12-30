@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>La voz de Timai</title></head><body>
+<script src="mate.js"></script><script src="voz.js"></script>
+<script>
+"use strict";
+// Página sin ventana que lee en voz alta lo que le manda la paleta (vocero.py). Usa la misma voz que la app.
+let n = 0, vivo = null;
+const conVoces = new Promise((ok) => { let i = 0; const r = setInterval(() => { if (Voz.voces.some((v) => /natural|online/i.test(v.name)) || ++i > 24) { clearInterval(r); ok(); } }, 125); });
+(function conectar() {
+  const ws = new WebSocket(`ws://${location.host}/vocero`), contar = (que, m) => ws.readyState === 1 && ws.send(JSON.stringify({ que, n: m }));
+  ws.onopen = async () => { await conVoces; Voz.config({}); Voz.calentar(); ws.send(JSON.stringify({ que: "lista" })); };
+  ws.onmessage = async (ev) => {
+    const d = JSON.parse(ev.data);
+    if (d.que === "calentar") { if (d.nombre !== undefined) Voz.config({ nombre: d.nombre }); Voz.calentar(); return; }
+    if (d.que === "callar") { n = 0; vivo = null; Voz.callar(); return; }
+    if (d.n !== n) {
+      Voz.callar(); n = d.n; vivo = Voz.enVivo();
+      Voz.config({ nombre: d.nombre, velocidad: d.velocidad });
+      Voz.alSonar = () => contar("empezo", d.n);
+    }
+    if (!d.fin) { vivo.sigue(d.texto); return; }
+    await vivo.fin(d.texto);
+    contar("termino", d.n);
+  };
+  ws.onclose = () => { Voz.callar(); setTimeout(conectar, 1500); };
+})();
+</script></body></html>

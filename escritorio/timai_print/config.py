@@ -26,7 +26,7 @@ RELAY_VIEJOS = {"https://timai-print.onrender.com"}
 # Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
 SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token"), ("ia", "gemini_clave"), ("ia", "otra_clave")]
 
-FORMATO = 5   # sube cuando hay que acomodar configuraciones viejas (ver Config.__init__)
+FORMATO = 6   # sube cuando hay que acomodar configuraciones viejas (ver Config.__init__)
 
 POR_DEFECTO = {
     "formato": FORMATO,
@@ -67,7 +67,7 @@ POR_DEFECTO = {
         "palabra_clave": "timai",
         "llamar": False,     # la paleta aparece al decir «Timai» (oido.py: se espera la palabra en la PC, sin internet)
         "nombre": "",        # la voz elegida (vacío = la mejor que haya en español)
-        "velocidad": 1.05,
+        "velocidad": 1.0,
         "seguir": True,      # después de contestar escucha unos segundos más, sin tener que decir «Timai»
     },
     "asistente": {
@@ -91,6 +91,7 @@ POR_DEFECTO = {
     },
     "navegador": {
         "activado": False,   # la primera vez se pregunta (regla 11.11.3 de la Store)
+        "modo": "costado",   # «costado» adentro de la ventana de Timai · «aparte»
         "enlaces": False,    # abrir ahí los enlaces de las charlas
     },
     "retiro": {
@@ -205,6 +206,8 @@ class Config:
                     self.datos["cerebro"]["tipo"] = "auto"   # el modelo propio pasó al Laboratorio
                 if viejo < 5 and self.datos["voz"].get("motor") == "navegador":
                     self.datos["voz"]["motor"] = "auto"      # la 0.5.2 trae una que entiende mucho mejor
+                if viejo < 6 and self.datos["voz"].get("velocidad") == 1.05:
+                    self.datos["voz"]["velocidad"] = 1.0     # desde la 0.9.60 la voz habla más tranquila, y se elige
             except OSError:
                 pass
             except (ValueError, AttributeError, TypeError):

@@ -26,6 +26,8 @@ from ctypes import wintypes
 
 from PIL import Image, ImageDraw, ImageTk
 
+from .vocero import vocero
+
 log = logging.getLogger("timai.acceso")
 
 TEMAS = {
@@ -48,6 +50,9 @@ def _tema_windows():
 
 
 # ====================================================================== voz (micrófono y parlante)
+SILENCIO = 0.8   # segundos callado para entender que terminaste de hablar
+
+
 class SinMicrofono(Exception):
     pass
 
@@ -61,7 +66,7 @@ def grabar_frase(al_nivel=None, maximo=10.0):
         raise SinMicrofono("No encuentro un micrófono. Conectá los auriculares o un micrófono y probá de nuevo.")
     from array import array
     fs = 16000
-    partes, hubo_voz, ultimo_sonido, inicio = [], False, time.time(), time.time()
+    partes, hubo_voz, ultimo_sonido, inicio, ruido = [], False, time.time(), time.time(), 120.0
     with sd.RawInputStream(samplerate=fs, channels=1, dtype="int16", blocksize=1600) as flujo:
         while True:
             crudo, _ = flujo.read(1600)
@@ -72,9 +77,12 @@ def grabar_frase(al_nivel=None, maximo=10.0):
             if al_nivel:
                 al_nivel(min(1.0, rms / 3000))
             ahora = time.time()
-            if rms > 500:
+            # Se acomoda al ruido del lugar: con un ventilador prendido no se queda esperando un silencio que no llega.
+            if rms > max(380, ruido * 2.4):
                 hubo_voz, ultimo_sonido = True, ahora
-            if (hubo_voz and ahora - ultimo_sonido > 1.2) or (not hubo_voz and ahora - inicio > 5) \
+            else:
+                ruido += (min(rms, 1500) - ruido) * 0.15
+            if (hubo_voz and ahora - ultimo_sonido > SILENCIO) or (not hubo_voz and ahora - inicio > 5) \
                     or ahora - inicio > maximo:
                 break
     if not hubo_voz:
@@ -101,34 +109,82 @@ def para_voz(texto):
     return ". ".join(lineas)[:450]
 
 
-_hablando = None
+# La voz natural (vocero.py) y, si no se puede, la de Windows. Todo pasa en otro hilo: la paleta no espera.
+_turno, _dicho = 0, None
 
 
-def hablar(texto):
-    """Lee en voz alta con las voces de Windows (prefiere español)."""
-    global _hablando
-    callar()
-    script = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-              "$v = $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo } | "
-              "Where-Object { $_.Culture.Name -like 'es-*' } | Sort-Object { $_.Culture.Name -ne 'es-MX' } | "
-              "Select-Object -First 1; if ($v) { $s.SelectVoice($v.Name) }; $s.Rate = 1; $s.Speak($env:TIMAI_TEXTO)")
-    env = {**os.environ, "TIMAI_TEXTO": para_voz(texto)}
-    try:
-        _hablando = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env,
-                                     creationflags=0x08000000)
-    except OSError:
-        _hablando = None
+class Dicho:
+    """Algo que se dice en voz alta. Con `sigue()` va hablando mientras la respuesta se escribe; `fin()` trae el texto entero."""
+
+    def __init__(self, cfg=None):
+        global _turno, _dicho
+        callar()
+        _turno += 1
+        self.turno, self.cfg, self.activo, self.proceso = _turno, cfg or {}, True, None
+        self.texto, self.cerrado, self._hay = "", False, threading.Event()
+        _dicho = self
+        threading.Thread(target=self._correr, daemon=True, name="voz").start()
+
+    def sigue(self, texto):
+        self.texto = texto
+        self._hay.set()
+
+    def fin(self, texto):
+        self.texto, self.cerrado = texto, True
+        self._hay.set()
+
+    def cortar(self):
+        self.activo = False
+        self._hay.set()
+        if self.proceso and self.proceso.poll() is None:
+            self.proceso.kill()
+        vocero.callar()
+
+    def _correr(self):
+        try:
+            natural = vocero.esperar()
+            while self.activo:
+                self._hay.wait()
+                self._hay.clear()
+                cerrado = self.cerrado
+                if self.activo and natural:
+                    vocero.decir(self.turno, self.texto, cerrado, self.cfg)
+                if cerrado:
+                    break
+            if self.activo and natural and vocero.empezo():
+                vocero.termino()
+            elif self.activo:
+                vocero.callar()
+                self._de_windows()
+        finally:
+            self.activo = False
+
+    def _de_windows(self):
+        script = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  "$v = $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo } | "
+                  "Where-Object { $_.Culture.Name -like 'es-*' } | Sort-Object { $_.Culture.Name -ne 'es-MX' } | "
+                  "Select-Object -First 1; if ($v) { $s.SelectVoice($v.Name) }; $s.Speak($env:TIMAI_TEXTO)")
+        try:
+            self.proceso = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                                            env={**os.environ, "TIMAI_TEXTO": para_voz(self.texto)}, creationflags=0x08000000)
+            if not self.activo:
+                self.proceso.kill()
+            self.proceso.wait()
+        except OSError:
+            pass
+
+
+def hablar(texto, cfg=None):
+    Dicho(cfg).fin(texto)
 
 
 def hablando():
-    return bool(_hablando and _hablando.poll() is None)
+    return bool(_dicho and _dicho.activo)
 
 
 def callar():
-    global _hablando
-    if _hablando and _hablando.poll() is None:
-        _hablando.kill()
-    _hablando = None
+    if hablando():
+        _dicho.cortar()
 
 
 # ====================================================================== atajo global
@@ -407,7 +463,7 @@ class AccesoRapido:
             self.abrir(enfocar=False)
         self._aplicar_tamano()
         if hablar_tambien and self.nucleo.config.get("voz").get("responder_hablando", True):
-            hablar(texto)
+            hablar(texto, self.nucleo.config.get("voz"))
         self.cerrar_en = time.time() + segundos if segundos else None
 
     def _mostrar_pregunta(self, p):

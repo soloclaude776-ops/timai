@@ -12,7 +12,7 @@ import logging
 import re
 import threading
 
-from . import alinstante, buscador, creativo, diseno, mente, negocio
+from . import alinstante, buscador, creativo, diseno, mente, negocio, manos_pc
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -183,6 +183,12 @@ class Charlas:
             return
         if not adjuntos and d.get("modo") in (None, "", "hablada") and not d.get("conector") and (exacta := self._al_instante(cid, texto)):
             yield self._fin(cid, {"texto": exacta})
+            return
+        if not adjuntos and d.get("modo") in (None, "", "hablada") and not d.get("conector") and not d.get("senalado") and not charla["proyecto_id"] and (pc := manos_pc.entender(texto)):
+            if pregunta := manos_pc.CONFIRMAR.get(pc["que"]):
+                yield self._fin(cid, {"texto": pregunta, "confirmar": {"accion": "pc", "args": pc}})
+            else:
+                yield self._fin(cid, {"texto": self.nucleo.ejecutar("pc", pc)["texto"]})
             return
         directa = None if adjuntos or d.get("modo") not in (None, "", "hablada") or d.get("conector") or (charla["proyecto_id"] and ia) else self._orden_directa(texto, bool(ia))
         if directa is not None:

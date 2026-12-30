@@ -1,5 +1,5 @@
 "use strict";
-// El navegador de Timai se abre en una ventana aparte (navegador.py). Acá: activarlo, abrirlo y lo que guardaste como inspiración.
+// El navegador de Timai se abre al costado, adentro de la ventana, o aparte (navegador.py). Acá: activarlo, abrirlo y lo que guardaste como inspiración.
 
 const navActivo = () => !!app.config?.navegador?.activado;
 async function activarNavegador() {
@@ -22,7 +22,7 @@ function abrirNavegador(url = "") {
 let navegarPorVos = (pedido) => intentar(async () => {
   if (!(await activarNavegador())) return;
   await post("/api/navegador/abrir", { pedido, tema: document.documentElement.dataset.tema });
-  aviso("Lo hago en la ventana del navegador. Podés mirar y frenarme cuando quieras.");
+  aviso("Lo hago en el navegador. Podés mirar y frenarme cuando quieras.");
 });
 
 // Una página hecha en Timai, en grande: la ventana del navegador la muestra aislada, igual que acá.

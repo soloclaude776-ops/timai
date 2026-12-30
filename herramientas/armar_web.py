@@ -110,7 +110,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   </div>
   <div class="pie-col">
     <b>Conocé más</b>
-    <a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a>
+    <a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -882,7 +882,7 @@ def desktop():
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
         ("Tareas programadas", "El clima cada mañana, avisarte si se cae tu página, noticias o un recordatorio. Corren en nuestro servidor y te avisan al celular."),
-        ("Navegador", "Un navegador adentro de Timai, con búsqueda segura. Pedile que te resuma la página o saque sus colores para tu diseño."),
+        ("Navegador", "Un navegador que se abre al costado, adentro de Timai, con búsqueda segura. Pedile que te resuma la página o saque sus colores para tu diseño."),
         ("Navega por vos", "Le decís qué buscar y lo hace a la vista: abre páginas, busca y te cuenta. Antes de mandar, comprar o aceptar algo, te pregunta."),
         ("Charla hablada", "Conversás de corrido con la carita: te escucha, te contesta en voz alta y vuelve a escuchar. En la PC y en el celular."),
         ("Corre el código", "Probás un programa en JavaScript ahí mismo, aislado de tu PC. Si falla, Timai lo arregla."),
@@ -890,6 +890,8 @@ def desktop():
         ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
         ("Cuentas exactas, al instante", "«El 20% de 500», «70 kilos en libras», «¿cuántos días faltan para Navidad?», «sorteá entre Ana, Luis y Juan». Contesta en el momento, en la PC y en el celular, sin gastar tus mensajes de la IA."),
         ("Encontrá lo que charlaste", "Escribís una palabra y Timai te lleva justo al mensaje donde lo dijiste, aunque sea de hace meses. Y podés guardar la charla entera en un archivo."),
+        ("Maneja la compu si se lo pedís", "«Subí el volumen», «cerrá esta ventana», «abrí el Bloc de notas y escribí una lista de compras». Lo hace a la vista, pregunta antes de mandar, comprar o borrar, y lo frenás con Esc."),
+        ("Timai siempre a mano", "La paleta de la pantalla ahora es la misma charla que la ventana grande: contesta mientras piensa, con una voz natural que elegís vos, y lo que necesita lugar lo abre en la app."),
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
         ("Siempre a mano", "Una barrita de vidrio vive arriba de tus ventanas. Le pasás el mouse, o Ctrl + Alt + T, y le escribís o le hablás. Si molesta, le decís «escondete»."),
         ("Decís «Timai» y aparece", "Si lo activás, espera su nombre en tu PC. Hasta que lo nombrás, no manda nada a internet."),
@@ -1158,6 +1160,7 @@ def privacidad():
       <li>Ningún archivo tuyo cambia sin que aceptes el cambio. Si sumaste archivos a la charla, Timai también te pide permiso antes de abrir programas o páginas.</li>
       <li>El navegador viene apagado y lo activás vos. Tu historial y las cookies de las páginas quedan en tu PC. La búsqueda es DuckDuckGo en modo seguro. Timai lee una página solo cuando se lo pedís, y ahí su texto va a la IA para contestarte.</li>
       <li>Si le pedís que navegue por vos, usa ese mismo navegador a la vista y podés frenarlo cuando quieras. El texto y los botones de cada página van a la IA para decidir el paso siguiente. Antes de mandar, comprar, aceptar o borrar algo te pregunta, y nunca escribe contraseñas ni tarjetas.</li>
+      <li>Si le pedís que maneje la computadora, te lo consulta la primera vez. Los botones y textos de la ventana que está usando, y los títulos de las ventanas abiertas, van a la IA para decidir cada paso; no saca fotos de la pantalla. No lee tus chats ni tu correo si no se lo pedís, frena si te ponés a usar otra cosa, no lee ni escribe claves, no toca bancos ni la seguridad de Windows, y lo frenás con Esc. Lo simple, como subir el volumen, se resuelve en tu PC.</li>
       <li>El código que corrés con «Correr» funciona aislado en tu equipo, sin internet y sin ver tus archivos.</li>
       <li>El micrófono se usa cuando tocás hablar, en una charla hablada o si prendiste «Manos libres», y lo apagás cuando quieras.</li>
       <li>En Ajustes → Memoria podés apagar la memoria, bajar una copia de tus charlas o borrarlas todas.</li>
@@ -1603,6 +1606,68 @@ def aprender():
     pagina("aprender", "Aprender a programar desde cero, en español rioplatense", "Guía gratis para aprender a programar desde cero, en rioplatense: variables, if, bucles y funciones con ejemplos en JavaScript que podés probar en el navegador.", cuerpo)
 
 
+def ia_para_pc():
+    dudas = [
+        ("¿Hay una IA gratis en español para Windows?", "Sí, hay varias. Timai es una de ellas: se baja de Microsoft Store, habla rioplatense y es gratis durante la beta, con un tope de mensajes por día."),
+        ("¿Necesito una computadora potente?", "Si la IA piensa por internet, no: alcanza con una PC común con Windows 10 u 11. Para correr un modelo entero adentro de tu PC sí conviene tener bastante memoria."),
+        ("¿Una IA puede manejar mi computadora?", "Algunas sí. Fijate que muestre cada paso, que pregunte antes de mandar, comprar o borrar, y que la puedas frenar. No le des claves ni datos del banco."),
+        ("¿Qué quiere decir Timai?", "Es el nombre de nuestro agente de IA, hecho en Uruguay por Timai Tec. También lo vas a ver escrito TimAI o Timai Tec."),
+    ]
+    cuerpo = f"""
+  <article class="legal guia">
+    <h1>IA para tu PC: cómo elegir una y qué pedirle</h1>
+    <p>Una inteligencia artificial en la computadora sirve para bastante más que contestar preguntas. Esta guía te dice qué mirar antes de instalar una, qué pedirle el primer día y qué cosas conviene no darle nunca.</p>
+
+    <h2>Chat, asistente o agente: no es lo mismo</h2>
+    <ul>
+      <li><b>Un chat</b> te contesta con texto. Vos copiás, pegás y hacés el resto.</li>
+      <li><b>Un asistente</b> además cumple órdenes sueltas: pone una alarma o abre un programa.</li>
+      <li><b>Un agente de IA</b> hace trabajos de varios pasos: busca, compara, escribe y revisa. Tiene que mostrarte lo que va haciendo.</li>
+    </ul>
+
+    <h2>Cinco cosas para mirar antes de instalar</h2>
+    <ol>
+      <li><b>De dónde se baja.</b> Mejor de Microsoft Store o de la página de quien la hace. Nunca de un enlace que te mandaron.</li>
+      <li><b>Qué hace con tus datos.</b> Tiene que decir qué queda en tu PC, qué sale y a qué empresas va.</li>
+      <li><b>Si pregunta antes.</b> Mandar un mensaje, comprar o borrar son cosas que tenés que aprobar vos.</li>
+      <li><b>Cómo te habla.</b> Si tenés que pensar cómo escribirle, la vas a dejar de usar.</li>
+      <li><b>Qué cuesta de verdad.</b> Fijate el tope de la versión gratis y si te pide la tarjeta.</li>
+    </ol>
+
+    <h2>Diez pedidos para el primer día</h2>
+    <ul>
+      <li>«Explicame este texto como si no supiera nada del tema.»</li>
+      <li>«Tomame una prueba de historia, de a una pregunta.»</li>
+      <li>«Escribime un mensaje para reclamar, corto y sin pelear.»</li>
+      <li>«Haceme una página para mi feria, con precios y WhatsApp.»</li>
+      <li>«¿Por qué no anda este código?»</li>
+      <li>«Recordame mañana a las 3 llamar al dentista.»</li>
+      <li>«Buscá cuánto sale un rollo de PLA y compará tres lugares.»</li>
+      <li>«Un afiche para la rifa del sábado.»</li>
+      <li>«¿Cuánto es el 22% de 1.850?»</li>
+      <li>«Subí el volumen» o «abrí el Bloc de notas y escribí esta lista.»</li>
+    </ul>
+
+    <h2>Lo que no conviene darle a ninguna IA</h2>
+    <ul>
+      <li>Contraseñas, códigos que te llegan por mensaje, tarjetas o documentos.</li>
+      <li>Datos o fotos de otras personas sin su permiso.</li>
+      <li>La última palabra en salud, plata o temas legales. Puede equivocarse con mucha seguridad: revisá lo importante.</li>
+    </ul>
+
+    <h2>Cómo lo hace Timai</h2>
+    <p><a href="/agente">Timai es un agente de IA hecho en Uruguay</a>, y esta guía la escribimos nosotros, así que tomalo como lo que es: nuestra propuesta. Habla rioplatense, vive en una paleta chiquita que queda en la pantalla, <a href="/programar">programa</a>, diseña y navega con vos. Tus charlas quedan en tu PC y en <a href="/privacidad">Privacidad</a> está nombrada cada empresa que recibe algo.</p>
+    <p><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Bajar Timai gratis de Microsoft Store</a></p>
+
+    <h2>Preguntas</h2>
+    {preguntas(dudas)}
+  </article>"""
+    pagina("ia-para-pc", "IA para PC en español: cómo elegir una y qué pedirle", "Guía simple para usar inteligencia artificial en tu PC con Windows, en español y gratis: qué mirar antes de instalar, diez pedidos para empezar y qué datos no darle.",
+           cuerpo, "", "img/app-pagina.webp", extra_head=datos_para_buscadores(ORGANIZACION, {"@type": "Article", "headline": "IA para tu PC: cómo elegir una y qué pedirle", "inLanguage": "es-UY", "datePublished": "2026-12-30", "image": f"{SITIO}/img/app-pagina.webp",
+                                                                              "mainEntityOfPage": f"{SITIO}/ia-para-pc", "author": {"@id": f"{SITIO}/#timai"}, "publisher": {"@id": f"{SITIO}/#timai"}},
+                                                                             {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": p, "acceptedAnswer": {"@type": "Answer", "text": r}} for p, r in dudas]}))
+
+
 def mapa():
     """robots.txt y sitemap.xml: por acá empieza Google."""
     (WEB / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO}/sitemap.xml\n", encoding="utf-8")
@@ -1614,4 +1679,4 @@ if __name__ == "__main__":
     admin()
     conector()
     inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); ideas(); cuenta(); privacidad(); cookies()
-    agente(); programar(); aprender(); mapa()
+    agente(); programar(); aprender(); ia_para_pc(); mapa()

@@ -65,8 +65,19 @@ const AJUSTES = {
 
   voz(c) {
     const v = app.config.voz, motor = el("select", {}, [["auto", "La de Timai (recomendada)"], ["navegador", "La del navegador"], ["groq", "Groq, con tu propia clave"]].map(([x, t]) => el("option", { value: x, textContent: t, selected: x === (v.motor || "auto") }))), palabra = el("input", { value: v.palabra_clave || "timai" });
-    c.replaceChildren(formAjuste(() => guardarConfig({ voz: { motor: motor.value, palabra_clave: palabra.value.trim() || "timai" } }), campoAjuste("Cómo te escucha", motor), campoAjuste("Palabra para llamarlo", palabra, "Con manos libres prendido, decí esta palabra y después la orden.")),
-      el("section", { className: "tarjeta" }, llave("Contestar hablando", v.responder_hablando ?? true, (x) => guardarConfig({ voz: { responder_hablando: x } }, ""), "Solo cuando le hablaste vos."), boton("Escuchar una prueba", () => Voz.hablar("Hola, soy Timai. Así sueno."), { ico: "parlante", clase: "btn chico" })));
+    // Primero las naturales. El nombre que da Windows («Microsoft Elena Online (Natural) - Spanish (Argentina)») queda en «Elena, de Argentina».
+    const natural = (x) => /natural|online/i.test(x.name), pais = (x) => { try { return new Intl.DisplayNames("es", { type: "region" }).of(x.lang.split("-")[1]); } catch (e) { return x.lang; } };
+    const cual = el("select", {}), ritmo = el("select", {}, [["0.88", "Tranquila"], ["1", "Normal"], ["1.15", "Rápida"]].map(([x, t]) => el("option", { value: x, textContent: t, selected: +x === [0.88, 1, 1.15].reduce((a, b) => (Math.abs(b - (v.velocidad ?? 1)) < Math.abs(a - (v.velocidad ?? 1)) ? b : a)) })));
+    const llenar = () => {
+      const cerca = ["es-UY", "es-AR", "es-CL", "es-MX", "es-ES"], orden = (x) => (natural(x) ? 0 : 100) + (cerca.indexOf(x.lang) + 1 || 50), usada = app.config.voz.nombre || "";
+      cual.replaceChildren(el("option", { value: "", textContent: "La recomendada" }), ...[...Voz.voces].sort((a, b) => orden(a) - orden(b)).map((x) => el("option", { value: x.name, textContent: `${x.name.replace(/^Microsoft |Google /, "").split(/ Online| - | \(/)[0]}, de ${pais(x)}${natural(x) ? "" : " (robótica)"}`, selected: x.name === usada })));
+    };
+    const probar = () => { const cfg = { nombre: cual.value, velocidad: +ritmo.value }; app.config.voz = { ...app.config.voz, ...cfg }; Voz.config(cfg); Voz.hablar("Hola, soy Timai. Así sueno cuando charlamos. ¿Te gusta?"); return intentar(() => guardarConfig({ voz: cfg }, "")); };
+    llenar(); speechSynthesis?.addEventListener?.("voiceschanged", llenar);
+    cual.onchange = ritmo.onchange = probar;
+    c.replaceChildren(el("section", { className: "tarjeta" }, el("h2", { textContent: "Cómo suena Timai" }), el("p", { className: "tenue", textContent: "Elegí una y la escuchás. Es la misma acá y en la paleta de la pantalla." }), campoAjuste("Voz", cual), campoAjuste("Ritmo", ritmo), boton("Escuchar", probar, { ico: "parlante", clase: "btn chico" })),
+      formAjuste(() => guardarConfig({ voz: { motor: motor.value, palabra_clave: palabra.value.trim() || "timai" } }), campoAjuste("Cómo te escucha", motor), campoAjuste("Palabra para llamarlo", palabra, "Con manos libres prendido, decí esta palabra y después la orden.")),
+      el("section", { className: "tarjeta" }, llave("Contestar hablando", v.responder_hablando ?? true, (x) => guardarConfig({ voz: { responder_hablando: x } }, ""), "Solo cuando le hablaste vos.")));
   },
 
   memoria(c) {

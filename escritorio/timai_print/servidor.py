@@ -22,6 +22,7 @@ from .mente import ErrorMente
 from .permisos import ErrorPermiso
 from .relay_cliente import ErrorRelay, version_nueva
 from .rutas import crear_rutas
+from .vocero import vocero
 
 log = logging.getLogger("timai.servidor")
 WEB = Path(__file__).parent / "web"
@@ -86,6 +87,16 @@ def crear_app(nucleo):
             loop.call_soon_threadsafe(difundir, {"tipo": tipo, "datos": datos})
 
     nucleo.eventos.suscribir(puente)
+    ventanas_app = []
+
+    def a_la_app(datos):
+        """La paleta le pasa un pedido a la última ventana que se abrió. False si no hay ninguna."""
+        if not ventanas_app or not estado_loop["loop"]:
+            return False
+        estado_loop["loop"].call_soon_threadsafe(ventanas_app[-1].put_nowait, {"tipo": "pedir_app", "datos": datos})
+        return True
+
+    nucleo.a_la_app = a_la_app
 
     @app.on_event("startup")
     async def _inicio():
@@ -106,6 +117,7 @@ def crear_app(nucleo):
             "recordatorios": nucleo.asistente.publica(),
             "hay_impresora": nucleo.hay_impresora(),
             "ia": estado_ia(),
+            "costado": nucleo.navegador.costado,
             "funciones": nucleo.relay.funciones(),
             "conectores": nucleo.conectores.usables(),
             "roto": nucleo.config.roto or nucleo.almacen.roto,
@@ -124,6 +136,9 @@ def crear_app(nucleo):
         await w.accept()
         q = asyncio.Queue(maxsize=300)
         clientes.add(q)
+        es_app = w.query_params.get("app") == "1"
+        if es_app:
+            ventanas_app.append(q)
 
         async def emisor():
             while True:
@@ -132,12 +147,48 @@ def crear_app(nucleo):
         tarea = asyncio.create_task(emisor())
         try:
             await w.send_json({"tipo": "hola", "datos": foto_inicial()})
+            if es_app and nucleo.para_la_app:
+                pendiente, nucleo.para_la_app = nucleo.para_la_app, None
+                await w.send_json({"tipo": "pedir_app", "datos": pendiente})
             while True:
                 await w.receive_text()
         except WebSocketDisconnect:
             pass
         finally:
             clientes.discard(q)
+            if es_app:
+                ventanas_app.remove(q)
+            tarea.cancel()
+
+    @app.websocket("/vocero")
+    async def voz_natural(w: WebSocket):
+        """La página sin ventana que habla por la paleta (vocero.py)."""
+        if not _es_local(w.headers):
+            await w.close(1008)
+            return
+        await w.accept()
+        loop, q = asyncio.get_running_loop(), asyncio.Queue()
+        mandar = lambda d: loop.call_soon_threadsafe(q.put_nowait, d)   # noqa: E731
+
+        async def emisor():
+            while True:
+                await w.send_json(await q.get())
+
+        tarea = asyncio.create_task(emisor())
+        try:
+            while True:
+                d = json.loads(await w.receive_text())
+                if d.get("que") == "lista":
+                    vocero.mandar = mandar
+                    vocero.lista.set()
+                else:
+                    vocero.llega(d)
+        except (WebSocketDisconnect, ValueError):
+            pass
+        finally:
+            if vocero.mandar is mandar:
+                vocero.mandar = None
+                vocero.lista.clear()
             tarea.cancel()
 
     @app.get("/api/quien")

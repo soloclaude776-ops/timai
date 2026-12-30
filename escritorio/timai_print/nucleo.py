@@ -29,11 +29,13 @@ from .relay_cliente import ErrorRelay
 from .retiro import Retiro
 from .taller import Taller
 from .vestidor import Vestidor
+from . import manos_pc
+from .vocero import vocero
 
 log = logging.getLogger("timai.nucleo")
 
 # Abren cosas o muestran archivos de esta PC: solo se aceptan desde la PC, nunca desde el celular.
-SOLO_LOCAL = {"abrir", "abrir_archivo", "buscar_archivos", "buscar_web", "conector", "negocio"}
+SOLO_LOCAL = {"pc", "abrir", "abrir_archivo", "buscar_archivos", "buscar_web", "conector", "negocio"}
 
 OCUPADA = ("RUNNING", "PAUSE", "PREPARE", "SLICING")
 
@@ -53,6 +55,9 @@ class Nucleo:
         self.almacen = Almacen(CARPETA / "timai.db")
         self.negocio = Negocio(self.almacen, config, self.eventos)
         self.taller = Taller(self.almacen)
+        self.paleta = False          # ¿está la paleta en la pantalla?
+        self.a_la_app = lambda d: False   # servidor.py: le pasa algo a la ventana grande, si está abierta
+        self.para_la_app = None      # lo que espera a que se abra
         self.charlas = Charlas(self)
         self.retiro = Retiro(self)
         self.asistente = Asistente(config, self.eventos, CARPETA)
@@ -131,7 +136,7 @@ class Nucleo:
 
     def aplicar_cerebro(self):
         tipo = self.config.get("cerebro").get("tipo")
-        self.cerebro = (CerebroIA(ia.desde_config(self.config, self.relay)) if tipo in ("auto", "gemini", "otra", "nube") else
+        self.cerebro = (CerebroIA(ia.desde_config(self.config, self.relay)) if tipo in ("auto", "groq", "gemini", "otra", "nube") else
                         crear_cerebro(self.config.get("cerebro"), self.config.get("groq"), self._guardar_modelo_groq))
 
     def proveedor(self):
@@ -151,20 +156,26 @@ class Nucleo:
         self.eventos.aviso(f"Groq cambió de modelo: ahora uso {modelo}.")
 
     def transcribir(self, audio, mime):
-        g = self.config.get("groq")
-        if g.get("clave") and self.config.get("voz").get("motor") == "groq" or not self.relay.funciones().get("voz"):
-            return groq.transcribir(audio, mime, g.get("clave", ""), g.get("modelo_voz") or "whisper-large-v3-turbo")
-        try:   # la incluida con la cuenta
-            return self.relay.transcribir(audio, mime)
-        except ErrorRelay as e:
-            if g.get("clave"):
-                return groq.transcribir(audio, mime, g["clave"], g.get("modelo_voz") or "whisper-large-v3-turbo")
-            raise groq.ErrorGroq(str(e))
+        """De voz a texto, con la incluida en la cuenta o con la clave propia. Si la elegida falla, prueba la otra."""
+        g, formas = self.config.get("groq"), []
+        if self.relay.funciones().get("voz"):
+            formas.append(lambda: self.relay.transcribir(audio, mime))
+        if g.get("clave"):
+            formas.insert(0 if self.config.get("voz").get("motor") == "groq" else len(formas),
+                          lambda: groq.transcribir(audio, mime, g["clave"], g.get("modelo_voz") or "whisper-large-v3-turbo"))
+        error = groq.ErrorGroq("Para entenderte cuando hablás, entrá con tu cuenta de Timai.")
+        for n, forma in enumerate(formas):
+            try:
+                return forma()
+            except (ErrorRelay, groq.ErrorGroq) as e:
+                error = error if n else groq.ErrorGroq(str(e))
+        raise error
 
     def aplicar_plugins(self):
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
 
     def detener(self):
+        vocero.apagar()
         self.negocio.detener()
         self.navegador.cerrar()
         self.asistente.detener()
@@ -219,6 +230,19 @@ class Nucleo:
             return quitar.recordando(self.negocio, texto, lambda: self.negocio.hacer(pedido))
         except ErrorNegocio as e:
             return {"texto": str(e)}
+
+    # ------------------------------------------------------------------ la compu y la ventana
+    def _a_pc(self, que="", **k):
+        """Volumen, ventanas, escribir… (manos_pc.py). Lo de varios pasos lo lleva la paleta, que muestra cada uno y se puede frenar."""
+        if que == "control":
+            if not self.paleta:
+                return {"ok": False, "texto": "Para manejar la compu uso la paleta que queda en la pantalla. Prendela en Ajustes → General y pedímelo de nuevo."}
+            self.eventos.publicar("controlar", {"texto": k.get("texto", "")})
+            return {"ok": True, "texto": "Dale. Te voy mostrando cada paso en la paleta de arriba, y ahí me podés frenar."}
+        try:
+            return {"ok": True, "texto": manos_pc.hacer(que, **k)}
+        except manos_pc.ErrorManos as e:
+            return {"ok": False, "texto": str(e)}
 
     # ------------------------------------------------------------------ acciones
     def ejecutar(self, accion, args=None, remoto=False):

@@ -154,12 +154,13 @@ function pintarVersion(v) {
 function repartir(tipo, datos) { try { vistaActual?.alEvento?.(tipo, datos); } catch (e) { console.error(e); } }
 let primeraVez = true;
 function conectarWS() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
+  const ws = new WebSocket(`ws://${location.host}/ws?app=1`);
   let latido;
   ws.onopen = () => { $("#banner-conexion").hidden = true; latido = setInterval(() => ws.send("ping"), 25000); };
   ws.onmessage = (ev) => {
     const { tipo, datos } = JSON.parse(ev.data);
     if (tipo === "hola") {
+      alCostado(!!datos.costado);
       tomarFoto(datos); pintarVersion(datos.version_nueva); pintarCuenta(datos.cuenta); pintarRetiro(datos.pregunta_retiro);
       if (primeraVez) { primeraVez = false; iniciarVoz(); if (datos.cuenta?.vinculado) mirarTareas(); }
     } else if (tipo === "estado") app.estado = datos;
@@ -170,6 +171,9 @@ function conectarWS() {
     else if (tipo === "funciones") { app.funciones = datos; Voz.config({ servidor: !!datos.voz }); }
     else if (tipo === "conectores" && datos.usables) app.conectores = datos.usables;
     else if (tipo === "tarea") { if (app.vista !== "tareas") mirarTareas(); }
+    else if (tipo === "charlas") document.dispatchEvent(new CustomEvent("charlas"));
+    else if (tipo === "costado") alCostado(datos.abierto);
+    else if (tipo === "pedir_app") atenderPaleta(datos);
     else if (tipo === "aviso") { aviso(datos.texto, datos.nivel, true); if (!datos.solo_pc) hablarAviso(datos.texto, datos.nivel); }
     repartir(tipo, datos);
   };
@@ -247,6 +251,19 @@ $$("[data-retiro]").forEach((b) => { b.onclick = () => accion("retiro", { respue
 const ESTADOS_VOZ = { apagado: "Manos libres", esperando: "Decí «Timai…»", siguiendo: "¿Algo más?", escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…" };
 Voz.alEstado((e) => { const b = $("#btn-manos"); $("span", b).textContent = ESTADOS_VOZ[e] || e; b.classList.toggle("activo", e !== "apagado"); });
 Voz.alError((t) => aviso(t, "error"));
+// El navegador está abierto adentro de la ventana, a la derecha: se le deja el lugar y el menú queda angosto.
+function alCostado(si) {
+  if (document.body.classList.contains("con-nav") === si) return;
+  document.body.classList.toggle("con-nav", si);
+  let plegado = si;
+  try { plegado = plegado || localStorage.getItem("plegado") === "1"; } catch (e) {}
+  $("#app").classList.toggle("plegado", plegado);
+}
+// La paleta de la pantalla le pasa a la ventana lo que necesita lugar: una charla para seguir o algo para crear.
+async function atenderPaleta(d) {
+  if (d.ir) { if (location.hash === d.ir) enrutar(); else ir(d.ir); }
+  if (d.pedir) { ir("#/"); await new Promise((ok) => setTimeout(ok, 120)); vistaActual?.hilo?.enviar(d.pedir); }
+}
 async function pedirPorVoz(texto) {
   if (!vistaActual?.hilo || app.vista === "codigo") ir("#/");
   await new Promise((ok) => setTimeout(ok, 50));

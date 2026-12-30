@@ -8,8 +8,8 @@
 
 const Voz = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const cfg = { motor: "auto", servidor: false, responder_hablando: true, palabra_clave: "timai", nombre: "", velocidad: 1.05, seguir: true };
-  let hablando = false, alHablar = null, soltar = null;   // soltar(): deja de escuchar ya mismo
+  const cfg = { motor: "auto", servidor: false, responder_hablando: true, palabra_clave: "timai", nombre: "", velocidad: 1, seguir: true };
+  let hablando = false, alHablar = null, alSonar = null, soltar = null;   // soltar(): deja de escuchar ya mismo
   let reconocedorFondo = null;
   let fondoActivo = false;
   let ocupado = false;          // atendiendo una orden: el fondo no dispara
@@ -93,11 +93,11 @@ const Voz = (() => {
         const frase = faltan.shift(), u = new SpeechSynthesisUtterance(frase);
         diciendo.add(u);   // sin esto el navegador a veces lo olvida y nunca avisa que terminó
         if (vozElegida) { u.voice = vozElegida; u.lang = vozElegida.lang; } else u.lang = "es-AR";
-        u.rate = Number(cfg.velocidad) || 1.05;
+        u.rate = Number(cfg.velocidad) || 1;
         let reloj = 0;
         const listo = () => { if (!diciendo.delete(u)) return; clearTimeout(reloj); sonando--; empujar(); };
         const vigilar = (ms) => { clearTimeout(reloj); reloj = setTimeout(() => { if (vivo() && diciendo.has(u)) { speechSynthesis.cancel(); listo(); } }, ms); };
-        u.onstart = () => vigilar(5000 + frase.length * 130 / u.rate);
+        u.onstart = () => { despierta = performance.now(); alSonar?.(); vigilar(5000 + frase.length * 130 / u.rate); };
         u.onend = u.onerror = listo;
         sonando++;
         if (sonando === 1) vigilar(12000 + frase.length * 130);   // si la voz se cuelga, sigue con lo que queda
@@ -159,6 +159,15 @@ const Voz = (() => {
       },
     };
   }
+  // La primera vez, la voz natural tarda unos dos segundos en conectarse. Se la despierta sin sonido mientras la persona habla.
+  let despierta = -1e9;
+  function calentar() {
+    if (hablando || !/natural|online/i.test(vozElegida?.name || "") || performance.now() - despierta < 45000) return;
+    despierta = performance.now();
+    const u = new SpeechSynthesisUtterance("a");
+    u.voice = vozElegida; u.lang = vozElegida.lang; u.volume = 0;
+    speechSynthesis.speak(u);
+  }
   function callar() { turno++; cortar(); if ("speechSynthesis" in window) speechSynthesis.cancel(); diciendo.clear(); quieto(); }
   // El iPhone solo deja hablar si la primera vez fue adentro de un toque: esto lo habilita sin que se oiga nada.
   function activarHabla() {
@@ -216,7 +225,7 @@ const Voz = (() => {
           if (seguidos >= 3) hubVoz = true;
           if (fuerte) ultimoSonido = ahora;
           const silencio = ahora - ultimoSonido;
-          if (dejar || (hubVoz && silencio > 1100) || (!hubVoz && ahora - inicio > 6000) || ahora - inicio > segundosMax * 1000) { clearInterval(reloj); ok(); }
+          if (dejar || (hubVoz && silencio > 800) || (!hubVoz && ahora - inicio > 6000) || ahora - inicio > segundosMax * 1000) { clearInterval(reloj); ok(); }
         }, 40);
       });
       grabador.stop();
@@ -236,6 +245,7 @@ const Voz = (() => {
   async function escuchar() {
     pausarFondo();
     alEstado("escuchando");
+    calentar();
     try {
       const conServidor = cfg.motor === "groq" || (cfg.motor !== "navegador" && cfg.servidor && navigator.mediaDevices && window.MediaRecorder);
       if (!conServidor) return await escucharNavegador(15);
@@ -316,9 +326,10 @@ const Voz = (() => {
     get hablando() { return hablando; },
     get voces() { return voces(); },
     disponible: !!SR || !!navigator.mediaDevices,
-    hablar, enVivo, callar, activarHabla, escuchar, manosLibres,
+    hablar, enVivo, callar, calentar, activarHabla, escuchar, manosLibres,
     soltarMicrofono() { soltar?.(); },
     set alHablar(fn) { alHablar = fn; },
+    set alSonar(fn) { alSonar = fn; },   // cuando de verdad se empieza a oír
     alOrden(fn) { alOrden = fn; },
     alEstado(fn) { alEstado = fn; },
     alError(fn) { alError = fn; },
