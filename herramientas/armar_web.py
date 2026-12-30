@@ -260,7 +260,7 @@ def inicio():
   </section>
 
   <section class="cifras">
-    <div><b>10</b><span>productos, un mismo Timai</span></div>
+    <div><b>9</b><span>productos, un mismo Timai</span></div>
     <div><b>1</b><span>cuenta para todo</span></div>
     <div><b>100%</b><span>en español rioplatense</span></div>
     <div><b>0</b><span>cookies sin tu permiso</span></div>
