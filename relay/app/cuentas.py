@@ -46,7 +46,7 @@ def _hash_token(token: str) -> str:
 
 # ------------------------------------------------------------------ usuarios
 def registrar(email: str, clave: str):
-    email = (email or "").strip().lower()
+    email, clave = str(email or "").strip().lower(), str(clave or "")
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ErrorCuenta("El email no parece válido.")
     if not 8 <= len(clave or "") <= 200:
@@ -62,7 +62,7 @@ def registrar(email: str, clave: str):
 
 
 def login(email: str, clave: str):
-    email = (email or "").strip().lower()
+    email, clave = str(email or "").strip().lower(), str(clave or "")
     with db.motor.connect() as c:
         u = c.execute(select(db.usuarios).where(db.usuarios.c.email == email)).mappings().first()
     if not _verificar_clave(clave or "", u["clave_hash"] if u else _NADIE) or not u:   # sin cuenta tarda lo mismo

@@ -40,6 +40,11 @@ def pagina_ejemplo(eid):
     return (Path(__file__).parent / "web" / "ejemplos" / f"{eid}.html").read_text("utf-8").strip()
 
 
+def _num(x):
+    """Un número de lista que manda la ventana, o 0 si no es un número: con 0 no se borra nada."""
+    return int(x) if re.fullmatch(r"\d{1,15}", str(x)) else 0
+
+
 def crear_rutas(nucleo):
     r = APIRouter()
     a = nucleo.almacen
@@ -90,10 +95,15 @@ def crear_rutas(nucleo):
         return {"charlas": a.charlas(tipo, proyecto or None, buscar.strip()[:80], max(1, min(limite, 1000)))}
 
     @r.get("/api/charla/{cid}")
-    def charla(cid: str):
+    def charla(cid: str, todo: str = ""):
+        """Los últimos 400 mensajes; con «todo», enteros (para ver lo de antes o guardarla en un archivo)."""
         casa = nucleo.charlas.casa(cid)
         c = casa.charla(cid)
-        return {"charla": {**c, "temporal": casa is not a}, "mensajes": casa.mensajes(cid)} if c else JSONResponse({"error": "Esa charla ya no está."}, 404)
+        if not c:
+            return JSONResponse({"error": "Esa charla ya no está."}, 404)
+        m = casa.mensajes(cid, -1 if todo else 401)
+        antes = not todo and len(m) > 400
+        return {"charla": {**c, "temporal": casa is not a}, "mensajes": m[1:] if antes else m, "antes": antes}
 
     @r.post("/api/charla/{cid}")
     async def cambiar_charla(cid: str, req: Request):
@@ -102,11 +112,11 @@ def crear_rutas(nucleo):
             casa.borrar_charla(cid)
             return {"ok": True}
         if d.get("version"):
-            casa.elegir_version(cid, int(d["version"]))
+            casa.elegir_version(cid, _num(d["version"]))
         if d.get("pagina") and casa.charla(cid):
             casa.agregar_mensaje(cid, "yo", str(d.get("dije") or "Cambié la página.")[:300])
             casa.agregar_mensaje(cid, "timai", "Listo.\n\n```html\n" + str(d["pagina"])[:2_000_000].strip() + "\n```", {"a_mano": True})
-        return {"charla": casa.cambiar_charla(cid, d.get("titulo"), d.get("fijada"), d.get("proyecto"))}
+        return {"charla": casa.cambiar_charla(cid, str(d.get("titulo") or ""), d.get("fijada"), None if d.get("proyecto") is None else str(d["proyecto"]))}
 
     @r.get("/api/buscar")
     def buscar(q: str = ""):
@@ -235,7 +245,7 @@ def crear_rutas(nucleo):
     @r.post("/api/memoria")
     async def cambiar_memoria(req: Request):
         d = await cuerpo(req)
-        return {"memoria": a.olvidar(int(d["olvidar"])) if d.get("olvidar") else a.recordar(str(d.get("texto") or ""))}
+        return {"memoria": a.olvidar(_num(d["olvidar"])) if d.get("olvidar") else a.recordar(str(d.get("texto") or ""))}
 
     # ------------------------------------------------------------- proyectos
     @r.get("/api/proyectos")
@@ -247,7 +257,7 @@ def crear_rutas(nucleo):
         d = await cuerpo(req)
 
         def crear():
-            ejemplo = d.get("ejemplo") if d.get("ejemplo") in EJEMPLOS else None
+            ejemplo = d["ejemplo"] if str(d.get("ejemplo")) in EJEMPLOS else None
             nombre = str(d.get("nombre") or "").strip() or (EJEMPLOS[ejemplo]["titulo"] if ejemplo else "")
             if not nombre:
                 raise ErrorTaller("Ponele un nombre al proyecto.")
@@ -275,7 +285,7 @@ def crear_rutas(nucleo):
                 return {"ok": True}
             if d.get("carpeta"):
                 d["carpeta"] = taller.validar_carpeta(d["carpeta"])
-            nombre = (d.get("nombre") or "").strip() or None
+            nombre = str(d.get("nombre") or "").strip() or None
             return {"proyecto": a.cambiar_proyecto(pid, nombre=nombre, instrucciones=d.get("instrucciones"), carpeta=d.get("carpeta"))}
         return await hacer(cambiar)
 
@@ -401,7 +411,7 @@ def crear_rutas(nucleo):
     async def guardar_inspiracion(req: Request):
         d = await cuerpo(req)
         if d.get("sacar"):
-            a.sacar_inspiracion(int(d["sacar"]))
+            a.sacar_inspiracion(_num(d["sacar"]))
         elif re.match(r"https?://[^/\s]", str(d.get("url") or "")):
             foto = str(d.get("foto") or "")
             colores = lambda k: [c for c in d.get(k) or [] if re.fullmatch(r"#[0-9a-f]{6}", str(c))][:6]   # noqa: E731
@@ -428,8 +438,8 @@ def crear_rutas(nucleo):
         mini = str(d.get("miniatura") or "")
         if not mini.startswith("data:image/") or len(mini) > 400_000:
             mini = ""
-        return {"id": await run_in_threadpool(a.guardar_diseno, d.get("id"), str(d.get("nombre") or "Diseño"),
-                                              diseno.limpiar(d.get("datos") or {}), mini, d.get("proyecto"))}
+        return {"id": await run_in_threadpool(a.guardar_diseno, str(d.get("id") or ""), str(d.get("nombre") or "Diseño"),
+                                              diseno.limpiar(d.get("datos") or {}), mini, str(d.get("proyecto") or ""))}
 
     @r.post("/api/disenos/pedir")
     async def pedir_diseno(req: Request):
@@ -498,7 +508,7 @@ def crear_rutas(nucleo):
         d = await cuerpo(req)
         if que == "prender":
             return await hacer(lambda: modelo_propio.prender(nucleo.config) or {"ok": True})
-        return await hacer(lambda: {"texto": modelo_propio.charlar(nucleo.config, d.get("mensajes") or [])})
+        return await hacer(lambda: {"texto": modelo_propio.charlar(nucleo.config, d["mensajes"] if isinstance(d.get("mensajes"), list) else [])})
 
     @r.post("/api/imagenes")
     async def imagenes(req: Request):

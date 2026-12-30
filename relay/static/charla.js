@@ -240,15 +240,30 @@ class Hilo {
   get vacio() { return !this.lista.childElementCount; }
   bajar(forzar) { if (forzar || this.pegado) this.caja.scrollTop = this.caja.scrollHeight; }
 
-  async cargar(cid) {
-    const d = await api(`/api/charla/${encodeURIComponent(cid)}`);
+  async cargar(cid, todo = false) {
+    const d = await api(`/api/charla/${encodeURIComponent(cid)}${todo ? "?todo=1" : ""}`);
     this.charla = d.charla;
     this.lista.replaceChildren(...d.mensajes.map((m, i) => this.pintar(m, i === d.mensajes.length - 1)));
+    if (d.antes) this.lista.prepend(boton("Ver los mensajes de antes", () => intentar(async () => {
+      const abajo = this.caja.scrollHeight - this.caja.scrollTop;   // lo que se estaba leyendo queda en el mismo lugar
+      await this.cargar(cid, true);
+      requestAnimationFrame(() => { this.caja.scrollTop = this.caja.scrollHeight - abajo; });
+    }), { clase: "btn ver-antes" }));
     const f = enCurso.get(cid);
     if (f) this.engancharse(f);
     else if (d.mensajes.length && d.mensajes.at(-1).rol === "yo") this.lista.append(this.nodoError({ texto: "Este mensaje quedó sin respuesta." }, d.mensajes.at(-1)));
     this.bajar(true);
     requestAnimationFrame(() => this.bajar(true));
+    // Se llegó desde la búsqueda: va derecho al mensaje encontrado, aunque sea de hace mucho.
+    const busca = app.irA; app.irA = null;
+    if (busca?.charla !== cid || !busca.mensaje) return;
+    if (d.antes && !d.mensajes.some((m) => m.id === busca.mensaje)) { app.irA = busca; return this.cargar(cid, true); }
+    const nodo = [...this.lista.children].find((n) => n.m?.id === busca.mensaje);
+    if (!nodo) return;
+    this.pegado = false;
+    nodo.classList.add("hallado"); setTimeout(() => nodo.classList.remove("hallado"), 2600);
+    const mostrar = () => nodo.scrollIntoView({ block: nodo.offsetHeight > this.caja.clientHeight * .7 ? "start" : "center" });
+    setTimeout(mostrar, 60); setTimeout(mostrar, 500);   // otra vez cuando los dibujos y las páginas ya tomaron su alto
   }
   soltar() { if (this.flujo) this.flujo.oyente = null; }
   // «‹ 2/3 ›»: ver otra versión de un mensaje, con lo que siguió después.
@@ -565,7 +580,7 @@ function menuCharla(ancla, c, despues) {
     { ico: "lapiz", texto: "Cambiar nombre", hacer: async () => { const r = await dialogo({ titulo: "Nombre de la charla", campos: [{ id: "titulo", etiqueta: "Nombre", valor: c.titulo }], aceptar: "Guardar" }); if (r?.titulo) intentar(async () => listo((await post(`/api/charla/${c.id}`, { titulo: r.titulo })).charla)); } },
     { ico: "pin", texto: c.fijada ? "Dejar de fijar" : "Fijar arriba", hacer: () => intentar(async () => listo((await post(`/api/charla/${c.id}`, { fijada: !c.fijada })).charla)) },
     { ico: "bajar", texto: "Guardar o compartir", hacer: () => intentar(async () => {
-      const { mensajes } = await api(`/api/charla/${c.id}`);
+      const { mensajes } = await api(`/api/charla/${c.id}?todo=1`);
       const nodos = mensajes.map((m) => el("section", {}, el("h3", { textContent: m.rol === "yo" ? "Vos" : "Timai" }), markdown(m.texto || "")));
       menuGuardar(ancla, c.titulo, nodos, mensajes.map((m) => `**${m.rol === "yo" ? "Vos" : "Timai"}**\n\n${m.texto}`).join("\n\n---\n\n"));
     }) },

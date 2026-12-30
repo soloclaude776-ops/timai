@@ -82,7 +82,7 @@ def prender(config):
 
 
 def charlar(config, mensajes):
-    limpios = [{"role": "assistant" if m.get("rol") == "timai" else "user", "content": str(m.get("texto") or "")[:800]} for m in mensajes[-6:]]
+    limpios = [{"role": "assistant" if m.get("rol") == "timai" else "user", "content": str(m.get("texto") or "")[:800]} for m in mensajes[-6:] if isinstance(m, dict)]
     if not limpios:
         raise ErrorIA("Escribí algo primero.")
     return desde_config(config, tipo="timai").completar(limpios, max_tokens=220).strip() or "(no le salió nada)"

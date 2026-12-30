@@ -5,15 +5,18 @@ ningún certificado y la app se instala sin ese bloqueo.
 
 Producto: `9P9FJLK5NHVQ` · https://partner.microsoft.com/es-ES/dashboard/products/9P9FJLK5NHVQ/overview
 
-## Cómo está el envío 1
+## Cómo está
 
-Enviado el 23/12/2026 con el paquete 0.5.0: «En proceso de certificación» (hasta 3 días hábiles). Si la aprueban se publica sola.
-
+- Envío 2 aprobado el 30/12/2026: la 0.9.44 está publicada. El envío 3 lleva la 0.9.59.
 - Los revisores entran con una cuenta de prueba cargada en *Información adicional sobre pruebas*. No borrarla ni cambiarle
   la contraseña mientras revisan. La clave de Groq tiene que seguir puesta en `timaitec.com/admin`.
-- Cuando la aprueben: cambiar el botón de descarga de timaitec.com por el de la Store.
-- En el próximo envío, corregir la descripción: «Notion o Canva» → «Notion o Trello» (Canva todavía no está).
-- Si la rechazan: el motivo aparece en la ficha y llega por correo al titular.
+- Un paquete nuevo cada unas 10 versiones, siempre después de las pruebas grandes.
+
+## Subirlo sin arrastrar
+
+La ventana de Playwright acepta el .msix entero (los otros navegadores cortan en 10 MB). El usuario inicia sesión ahí y después:
+Paquetes → `input[name=fileuploader]` con `dist\TimaiDesktop.msix` → esperar la versión → Guardar; Descripciones → Español →
+`#releaseNotes` → Guardar; al final, «Enviar para certificación». Nunca «Eliminar envío».
 
 ## Versiones nuevas
 

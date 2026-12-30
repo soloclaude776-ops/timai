@@ -69,7 +69,7 @@ Vistas.charlas = {
     async function pintar() {
       const q = campo.value.trim(), n = ++turno, cs = q ? await Local.buscar(q) : await Local.charlas();
       if (n !== turno) return;
-      lista.replaceChildren(...cs.map((c) => { const mas = botonIcono("puntos", `Opciones de ${c.titulo}`, () => menuCharla(mas, c, pintar)); return el("div", { className: "charla-fila" }, el("a", { href: `#/chat/${c.id}` }, c.fijada ? icono("pin", 15) : null, el("span", {}, el("b", { textContent: c.titulo }), el("small", { textContent: c.pedazo || hace(c.tocado) }))), mas); }));
+      lista.replaceChildren(...cs.map((c) => { const mas = botonIcono("puntos", `Opciones de ${c.titulo}`, () => menuCharla(mas, c, pintar)); return el("div", { className: "charla-fila" }, el("a", { href: `#/chat/${c.id}`, onclick: () => { app.irA = q ? { charla: c.id, mensaje: c.mensaje } : null; } }, c.fijada ? icono("pin", 15) : null, el("span", {}, el("b", { textContent: c.titulo }), el("small", { textContent: c.pedazo || hace(c.tocado) }))), mas); }));
       if (!cs.length) lista.append(q ? el("p", { className: "tenue", textContent: "No encontré nada con eso." }) : vacio("chat", "Todavía no hay charlas", "Quedan guardadas acá, en este celular.", boton("Empezar una", () => ir("#/"), { clase: "btn primario" })));
     }
     pintar();

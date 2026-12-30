@@ -39,7 +39,7 @@ class _SinLlaves(logging.Filter):
 for _n in ("uvicorn.error", "uvicorn.access"):
     logging.getLogger(_n).addFilter(_SinLlaves())
 ESTATICOS = Path(__file__).resolve().parent.parent / "static"
-VERSION = "0.9.58"
+VERSION = "0.9.59"
 SERVIDOR_NUEVO = "https://timai.187-4-210-106.sslip.io"
 MAX_ARCHIVO = 60 * 1024 * 1024
 
@@ -172,6 +172,11 @@ def _exigir_pago(u):
 @app.exception_handler(cuentas.ErrorCuenta)
 async def _error_cuenta(req, e):
     return JSONResponse({"detail": str(e)}, 400)
+
+
+@app.exception_handler(OverflowError)
+async def _error_numero(req, e):
+    return JSONResponse({"detail": "Ese número no existe."}, 404)   # un id imposible en la dirección
 
 
 @app.on_event("startup")
@@ -407,7 +412,7 @@ def admin_datos(req: Request):
 @app.post("/api/admin/ajustes")
 async def admin_ajustes(req: Request):
     _admin(req)
-    d = await req.json()
+    d = await _json(req)
     for clave in db.AJUSTES_POR_DEFECTO:
         if clave in d:
             valor = str(d[clave]).strip()
@@ -567,7 +572,7 @@ def admin_ia_probar(req: Request):
 @app.post("/api/admin/usuarios/{uid}/pagado")
 async def admin_pagado(uid: int, req: Request):
     _admin(req)
-    d = await req.json() if (await req.body()) else {}
+    d = await _json(req)
     hasta = cuentas.marcar_pagado(uid, d.get("hasta"), int(d.get("dias") or 30))
     await _avisar_cuenta(uid)
     return {"ok": True, "pagado_hasta": hasta}
@@ -854,7 +859,7 @@ def admin_ideas(req: Request):
 @app.post("/api/admin/ideas/{id_}")
 async def admin_marcar_idea(id_: int, req: Request):
     _admin(req)
-    d = await req.json()
+    d = await _json(req)
     with db.motor.begin() as c:
         if d.get("borrar"):
             c.execute(db.delete(db.ideas).where(db.ideas.c.id == id_))
@@ -884,7 +889,7 @@ def ver_avisos(req: Request):
 @app.post("/api/cuenta/avisos")
 async def cambiar_aviso(req: Request):
     u = _dueno(req)
-    d = await req.json()
+    d = await _json(req)
     prod = str(d.get("producto") or "")
     if prod not in PRODUCTOS_AVISO:
         raise HTTPException(400, "Producto desconocido.")

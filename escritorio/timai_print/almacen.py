@@ -41,9 +41,29 @@ def nuevo_id():
     return uuid.uuid4().hex[:12]
 
 
+class _Llanas(dict):
+    """Cada letra rara, sin tilde. Se calcula una vez sola: buscar pasa por todos los mensajes."""
+    def __missing__(self, n):
+        self[n] = r = "".join(c for c in unicodedata.normalize("NFD", chr(n)) if not unicodedata.combining(c)).lower()
+        return r
+
+
+_LLANAS = _Llanas()
+
+
 def limpio(texto):
     """Minúsculas y sin tildes, para que «cronometro» encuentre «cronómetro»."""
-    return "".join(c for c in unicodedata.normalize("NFD", texto or "") if not unicodedata.combining(c)).lower()
+    t = (texto or "").lower()
+    if t.isascii():
+        return t
+    for a, b in ("áa", "ée", "íi", "óo", "úu", "ñn"):   # casi siempre es solo esto, y así es mucho más rápido
+        t = t.replace(a, b)
+    return t if t.isascii() else t.translate(_LLANAS)
+
+
+def _como(texto):
+    """Para LIKE con ESCAPE: que «50%» o «mi_archivo» se busquen tal cual."""
+    return "%" + limpio(texto).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 def pedazo(texto, busca, largo=110):
@@ -153,7 +173,7 @@ class Almacen:
             sql += " AND proyecto_id=?"
             args.append(proyecto_id)
         if buscar:
-            b = "%" + limpio(buscar).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            b = _como(buscar)
             sql += (" AND (limpio(titulo) LIKE ? ESCAPE '\\' OR id IN (SELECT charla_id FROM mensajes WHERE limpio(texto) LIKE ? ESCAPE '\\'))")
             args += [b, b]
         return self._leer(sql + " ORDER BY fijada DESC, tocado DESC LIMIT ?", *args, limite)
@@ -188,7 +208,7 @@ class Almacen:
 
     def todo(self):
         """Charlas y memoria, para que la persona se las lleve en un archivo."""
-        return {"memoria": [m["texto"] for m in self.memoria()], "charlas": [
+        return {"memoria": [m["texto"] for m in self.memoria(-1)], "charlas": [
             {"titulo": c["titulo"], "creado": c["creado"], "mensajes": [{"de": "vos" if m["rol"] == "yo" else "timai", "texto": m["texto"]} for m in self._leer(
                 "SELECT rol, texto FROM mensajes WHERE charla_id=? ORDER BY id", c["id"])]} for c in self._leer("SELECT * FROM charlas ORDER BY creado")]}
 
@@ -271,8 +291,8 @@ class Almacen:
         self._hacer("DELETE FROM disenos WHERE id=?", did)
 
     # ---------------------------------------------------------------- memoria
-    def memoria(self):
-        return self._leer("SELECT * FROM memoria ORDER BY id DESC LIMIT 200")
+    def memoria(self, limite=200):
+        return self._leer("SELECT * FROM memoria ORDER BY id DESC LIMIT ?", limite)
 
     # ---------------------------------------------------------------- páginas guardadas como inspiración (navegador)
     def inspiracion(self):
@@ -309,11 +329,11 @@ class Almacen:
         return v
 
     def buscar(self, texto):
-        b = f"%{limpio(texto)}%"
+        b = _como(texto)
         charlas = self.charlas(buscar=texto, limite=12)
         for c in charlas:
-            m = self._uno("SELECT texto FROM mensajes WHERE charla_id=? AND limpio(texto) LIKE ? ORDER BY id DESC LIMIT 1", c["id"], b)
-            c["pedazo"] = pedazo(m["texto"], texto) if m else ""
+            m = self._uno("SELECT id, texto FROM mensajes WHERE charla_id=? AND limpio(texto) LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 1", c["id"], b)
+            c["pedazo"], c["mensaje"] = (pedazo(m["texto"], texto), m["id"]) if m else ("", None)
         return {"charlas": charlas,
-                "proyectos": self._leer("SELECT id,nombre FROM proyectos WHERE limpio(nombre) LIKE ? LIMIT 8", b),
-                "disenos": self._leer("SELECT id,nombre FROM disenos WHERE limpio(nombre) LIKE ? LIMIT 8", b)}
+                "proyectos": self._leer("SELECT id,nombre FROM proyectos WHERE limpio(nombre) LIKE ? ESCAPE '\\' LIMIT 8", b),
+                "disenos": self._leer("SELECT id,nombre FROM disenos WHERE limpio(nombre) LIKE ? ESCAPE '\\' LIMIT 8", b)}

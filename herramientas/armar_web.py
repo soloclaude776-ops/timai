@@ -898,6 +898,7 @@ def desktop():
         ("Conectores", "Sumá los servicios que ya usás, como Notion o Trello. Ves qué puede hacer cada uno y te pregunta antes de cambiar algo."),
         ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
         ("Cuentas exactas, al instante", "«El 20% de 500», «70 kilos en libras», «¿cuántos días faltan para Navidad?», «sorteá entre Ana, Luis y Juan». Contesta en el momento, en la PC y en el celular, sin gastar tus mensajes de la IA."),
+        ("Encontrá lo que charlaste", "Escribís una palabra y Timai te lleva justo al mensaje donde lo dijiste, aunque sea de hace meses. Y podés guardar la charla entera en un archivo."),
         ("La IA, como quieras", "La de Timai, incluida con tu cuenta y con un tope de mensajes por día. O tu propia clave gratis de Google Gemini o Groq, un modelo en tu PC, o nada."),
         ("Siempre a mano", "Una barrita de vidrio vive arriba de tus ventanas. Le pasás el mouse, o Ctrl + Alt + T, y le escribís o le hablás. Si molesta, le decís «escondete»."),
         ("Decís «Timai» y aparece", "Si lo activás, espera su nombre en tu PC. Hasta que lo nombrás, no manda nada a internet."),

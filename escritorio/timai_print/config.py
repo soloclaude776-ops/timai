@@ -9,6 +9,7 @@ import copy
 import ctypes
 import ctypes.wintypes
 import json
+import re
 import os
 import threading
 import time
@@ -151,6 +152,32 @@ def _descifrar(texto: str) -> str:
         return ""
 
 
+def sanear(nuevo, base=POR_DEFECTO) -> dict:
+    """Deja solo lo que tiene el mismo tipo que el valor de fábrica. Un «null» donde va una sección rompía la app hasta borrar el archivo."""
+    r = {}
+    for k, v in (nuevo if isinstance(nuevo, dict) else {}).items():
+        b = base.get(k)
+        if isinstance(b, dict):
+            if isinstance(v, dict):
+                r[k] = sanear(v, b)
+        elif b is None or k not in base:
+            r[k] = v
+        elif isinstance(b, bool):
+            if isinstance(v, (bool, int)):
+                r[k] = bool(v)
+        elif isinstance(b, (int, float)):
+            if isinstance(v, str) and re.fullmatch(r"-?\d{1,11}(?:\.\d+)?", v.strip()):   # lo que manda una lista desplegable
+                v = float(v) if "." in v else int(v)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e12:   # ni infinito ni «no es un número»
+                r[k] = v
+        elif isinstance(b, str):
+            if v is None or isinstance(v, (str, int, float)) and not isinstance(v, bool):
+                r[k] = "" if v is None else str(v)
+        elif isinstance(v, type(b)):
+            r[k] = v
+    return r
+
+
 def _mezclar(base: dict, nuevo: dict) -> dict:
     for k, v in (nuevo or {}).items():
         if isinstance(v, dict) and isinstance(base.get(k), dict):
@@ -171,7 +198,7 @@ class Config:
         if archivo.exists():
             try:
                 leido = json.loads(archivo.read_text(encoding="utf-8"))
-                leido = {k: v for k, v in leido.items() if not isinstance(POR_DEFECTO.get(k), dict) or isinstance(v, dict)}
+                leido = sanear({**leido})
                 viejo = leido.get("formato", 0)
                 _mezclar(self.datos, {**leido, "formato": FORMATO})
                 if viejo < 4 and self.datos["cerebro"].get("tipo") in ("timai", "comandos"):
@@ -198,7 +225,7 @@ class Config:
 
     def actualizar(self, cambios: dict):
         with self._lock:
-            _mezclar(self.datos, cambios)
+            _mezclar(self.datos, sanear(cambios))
             self._guardar()
 
     def _guardar(self):

@@ -130,7 +130,7 @@ def _color(v, defecto):
 
 def limpiar(d):
     """Deja solo campos conocidos y con valores posibles (la IA o un archivo pueden traer cualquier cosa)."""
-    elementos = []
+    d, elementos = d if isinstance(d, dict) else {}, []
     for i, e in enumerate(d["elementos"][:300] if isinstance(d.get("elementos"), list) else []):
         e = {k: v for k, v in e.items() if isinstance(v, (str, int, float))} if isinstance(e, dict) else {}
         if e.get("tipo") not in TIPOS:

@@ -127,7 +127,7 @@ const Local = {
     const b = this.limpio(q.trim()), salida = [];
     for (const c of await this.charlas()) {
       const m = b && (await this.guardado.deCharla(c.id)).reverse().find((x) => this.limpio(x.texto).includes(b));
-      if (m || this.limpio(c.titulo).includes(b)) salida.push({ ...c, pedazo: m ? this.pedazo(m.texto, q) : "" });
+      if (m || this.limpio(c.titulo).includes(b)) salida.push({ ...c, pedazo: m ? this.pedazo(m.texto, q) : "", mensaje: m?.id });
       if (salida.length >= 30) break;
     }
     return salida;

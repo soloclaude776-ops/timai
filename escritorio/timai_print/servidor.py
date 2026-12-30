@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 
 from . import VERSION, entrar_pc, groq
+from .config import sanear
 from .impresora import descubrir
 from .impresora.bambu import serie_desde_certificado
 from .mente import ErrorMente
@@ -24,6 +25,15 @@ from .rutas import crear_rutas
 
 log = logging.getLogger("timai.servidor")
 WEB = Path(__file__).parent / "web"
+
+
+async def _cuerpo(req):
+    """Lo que manda la ventana. Si llega vacío o mal armado, un diccionario vacío: nunca un error interno."""
+    try:
+        d = await req.json()
+    except ValueError:
+        d = None
+    return d if isinstance(d, dict) else {}
 
 
 def crear_app(nucleo):
@@ -54,6 +64,12 @@ def crear_app(nucleo):
         if not ruta.startswith("/api/"):
             resp.headers.setdefault("Cache-Control", "no-cache")   # al actualizar la app no queda la ventana vieja
         return resp
+    @app.exception_handler(Exception)
+    async def _falla(req: Request, e: Exception):
+        """Una falla nuestra: queda en el registro con el detalle, y la ventana dice algo que se entienda."""
+        log.error("Falló %s %s", req.method, req.url.path, exc_info=e)
+        return JSONResponse({"error": "Algo no anduvo. Probá de nuevo."}, 500)
+
     estado_loop = {"loop": None}
 
     # ------------------------------------------------------------- eventos → websockets
@@ -136,7 +152,7 @@ def crear_app(nucleo):
 
     @app.post("/api/config")
     async def guardar_config(req: Request):
-        cambios = await req.json()
+        cambios = sanear(await _cuerpo(req))
         imp = cambios.get("impresora")
         if imp is not None:
             if not imp.get("codigo_acceso"):
@@ -175,7 +191,7 @@ def crear_app(nucleo):
 
     @app.post("/api/cuenta/vincular")
     async def cuenta_vincular(req: Request):
-        d = await req.json()
+        d = await _cuerpo(req)
         try:
             res = await run_in_threadpool(nucleo.relay.vincular, d.get("url"), d.get("email", ""), d.get("clave", ""),
                                           d.get("crear") or "auto", d.get("nombre") or "")
@@ -202,7 +218,7 @@ def crear_app(nucleo):
         if not secreto:
             return JSONResponse({"error": "Pasó mucho tiempo. Tocá «Continuar con Google» de nuevo."}, 400)
         try:
-            res = await run_in_threadpool(nucleo.relay.vincular_codigo, secreto, (await req.json()).get("codigo"))
+            res = await run_in_threadpool(nucleo.relay.vincular_codigo, secreto, (await _cuerpo(req)).get("codigo"))
         except ErrorRelay as e:
             return JSONResponse({"error": str(e)}, 400)
         entrar_pc.terminar()
@@ -252,12 +268,12 @@ def crear_app(nucleo):
     # ------------------------------------------------------------- acciones y chat
     @app.post("/api/accion/{accion}")
     async def accion(accion: str, req: Request):
-        args = await req.json() if (await req.body()) else {}
+        args = await _cuerpo(req) if (await req.body()) else {}
         return await run_in_threadpool(nucleo.ejecutar, accion, args)
 
     @app.post("/api/chat")
     async def chat(req: Request):
-        texto = (await req.json()).get("texto", "")
+        texto = str((await _cuerpo(req)).get("texto") or "")[:20_000]
         return await run_in_threadpool(nucleo.chat, texto)
 
     @app.post("/api/voz/transcribir")

@@ -98,13 +98,13 @@ function abrirBusqueda() {
   const d = el("dialog", { className: "cuadro busqueda" }, el("div", { className: "busqueda-campo" }, icono("lupa"), campo), lista);
   const cerrar = () => { d.close(); d.remove(); };
   let turno = 0;
-  const fila = (ico, texto, hash, pedazo) => el("button", { type: "button", onclick: () => { cerrar(); ir(hash); } }, icono(ico, 17), el("span", {}, texto, pedazo ? el("small", { textContent: pedazo }) : null));
+  const fila = (ico, texto, hash, pedazo, irA) => el("button", { type: "button", onclick: () => { cerrar(); app.irA = irA || null; if (irA && location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange")); else ir(hash); } }, icono(ico, 17), el("span", {}, texto, pedazo ? el("small", { textContent: pedazo }) : null));
   const pintar = async () => {
     const t = campo.value.trim(), n = ++turno, limpio = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const secciones = [...(app.modo === "empresa" ? MENU_EMPRESA.slice(0, -1) : []), ...MENU, ...SECCIONES_AJUSTES.map(([id, x, i]) => [`ajustes/${id}`, `Ajustes: ${x}`, i]), ["imagenes", "Imágenes con IA", "imagen"], ["ayuda", "Ayuda", "foco"]].filter(([, x]) => !t || limpio(x).includes(limpio(t)));
     const r = t ? await api(`/api/buscar?q=${encodeURIComponent(t)}`).catch(() => ({ charlas: [], proyectos: [], disenos: [] })) : { charlas: [], proyectos: [], disenos: [] };
     if (n !== turno) return;
-    lista.replaceChildren(...r.charlas.map((c) => fila("chat", c.titulo, `#/chat/${c.id}`, c.pedazo)), ...r.proyectos.map((p) => fila("proyectos", p.nombre, `#/proyectos/${p.id}`)), ...r.disenos.map((x) => fila("diseno", x.nombre, `#/diseno/${x.id}`)), ...secciones.slice(0, t ? 6 : 8).map(([id, x, i]) => fila(i, x, id === "chat" ? "#/" : `#/${id}`)));
+    lista.replaceChildren(...r.charlas.map((c) => fila("chat", c.titulo, `#/chat/${c.id}`, c.pedazo, { charla: c.id, mensaje: c.mensaje })), ...r.proyectos.map((p) => fila("proyectos", p.nombre, `#/proyectos/${p.id}`)), ...r.disenos.map((x) => fila("diseno", x.nombre, `#/diseno/${x.id}`)), ...secciones.slice(0, t ? 6 : 8).map(([id, x, i]) => fila(i, x, id === "chat" ? "#/" : `#/${id}`)));
     if (!lista.childElementCount) lista.append(el("p", { className: "tenue", textContent: "No encontré nada con eso." }));
     $("button", lista)?.classList.add("actual");
   };

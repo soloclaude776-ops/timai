@@ -49,7 +49,7 @@ def crear_carpeta(nombre):
 
 def validar_carpeta(ruta):
     """Una carpeta elegida por el usuario: que exista y que no sea medio disco."""
-    p = Path(ruta)
+    p = Path(str(ruta))
     if not p.is_absolute() or not p.is_dir():
         raise ErrorTaller("Esa carpeta no existe.")
     p = p.resolve()

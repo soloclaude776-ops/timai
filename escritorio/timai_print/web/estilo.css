@@ -133,7 +133,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--acento); ou
 /* ---- chat */
 .vista.vista-chat { max-width: none; padding: 0; height: 100%; display: flex; }
 .chat-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.hilo { flex: 1; min-height: 0; overflow-y: auto; } .hilo-lista { max-width: 780px; margin: 0 auto; padding: 20px 26px 30px; display: flex; flex-direction: column; gap: 24px; }
+.hilo { flex: 1; min-height: 0; overflow-y: auto; } .hilo-lista { max-width: 780px; margin: 0 auto; padding: 20px 26px 30px; display: flex; flex-direction: column; gap: 24px; } .ver-antes { align-self: center; } .msj { scroll-margin: 16px; } .msj.hallado { animation: hallado 2.4s ease-out; border-radius: 14px; } @keyframes hallado { 0%, 45% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--acento) 16%, transparent); background: color-mix(in srgb, var(--acento) 16%, transparent); } }
 .chat-pie { width: 100%; max-width: 820px; margin: 0 auto; padding: 0 20px 18px; }
 .vacia .chat-col { justify-content: center; padding-bottom: 6vh; } .vacia .hilo { display: none; }
 .inicio { text-align: center; padding: 20px 20px 26px; } .inicio h1 { font-size: 32px; margin-top: 18px; } .inicio svg, .inicio-cara { width: 92px; height: 92px; }
