@@ -3240,4 +3240,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import anual, atajos, cuotas, cumples, dichos, enredos, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import anual, atajos, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
