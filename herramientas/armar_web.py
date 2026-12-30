@@ -437,7 +437,7 @@ def tech():
   <section class="seccion">
     <h2 class="titulo">Preguntas</h2>
     {preguntas([
-        ("¿Cuándo sale?", "Está en desarrollo, con prototipos en prueba. Creá tu cuenta y te avisamos antes que a nadie."),
+        ("¿Cuándo sale?", "Está en desarrollo: estamos armando la primera versión. Creá tu cuenta y te avisamos antes que a nadie."),
         ("¿Cuánto va a costar?", "Todavía no tiene precio definido. Va a haber dos opciones: el combo con Module, o solo la carcasa para quien ya tenga un Module."),
         ("¿Funciona sin la PC?", "Sí, para hablarle, recordatorios y su carita. Los avisos de tus otros Timai necesitan Timai Desktop."),
         ("¿Escucha todo el tiempo?", "Espera a oír «Timai» y recién ahí empieza a mandar lo que decís. Con el botón de silencio el micrófono queda cortado por hardware."),
