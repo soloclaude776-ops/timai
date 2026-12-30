@@ -2816,7 +2816,7 @@ class Negocio:
             return {"texto": f"{c['nombre']} te debe {S(c['me_debe'])}." + self._que_cuotas(c) if c["me_debe"] > 0 else f"{c['nombre']} no te debe nada."}
         if que == "stock":
             p = next(p for p in self.productos() if p["id"] == pedido["producto"])
-            return {"texto": f"De «{p['nombre']}» te quedan {corto(p['stock'])}." if p["stock"] is not None else f"Todavía no sé cuántas tenés. Decime, por ejemplo: «me quedan 10 {p['nombre'].lower()}»."}
+            return {"texto": f"De «{p['nombre']}» te quedan {corto(p['stock'])}." if p["stock"] is not None else f"Todavía no sé cuántas tenés. Decime, por ejemplo: «stock: {p['nombre'].lower()} 10»."}
         if que == "pedidos":
             hoy, per = date.today(), pedido["periodo"]
             tope = {"hoy": hoy, "manana": hoy + timedelta(days=1), "semana": hoy + timedelta(days=6 - hoy.weekday())}.get(per, date.max).isoformat()
@@ -2891,6 +2891,8 @@ class Negocio:
             self.a._hacer("UPDATE neg_movimientos SET monto=? WHERE id=?", monto, u["id"])
             self._cambio()
             return {"texto": f"Corregido: {_LA.get(u['tipo'], 'el ' + u['tipo'])}{' de ' + u['que'] if u['que'] else ''} queda en {S(monto)}{' en total' if n != 1 else ''}. Antes decía {S(u['monto'])}."}
+        if que == "existencias":
+            return existencias.hacer(self, pedido)
         if que == "quitar":
             return quitar.hacer(self, pedido)
         if que == "deshacer":
@@ -3272,4 +3274,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
