@@ -19,6 +19,10 @@ _OTRA = re.compile(rf"(?P<a>{_CUANDO}(?:(?:le |les )?vend(?:i|imos)|{_C} (?:me |
 _HICE = re.compile(rf"(?P<c>{_CUANDO})(?P<a>(?:hice|hicimos|prepare|preparamos|cocine|cocinamos) (?P<n>{_K}) (?P<q>{_Q}))(?:{_Y}|, )(?P<v>vend(?:i|imos)) (?P<m>{_K}|tod[oa]s|la mitad)(?P<f>(?: (?:a|por) \$?\d[\d.,]*(?: pesos)?)?)")
 
 
+_COBRO = (re.compile(rf"(?:(?:hola,? )?{_C} (?:me |nos )?(?:quiere|pide|pidio|encargo|necesita) )?(?P<n>{_K}) (?P<q>{_Q}),? ¿?(?:cuanto|a cuanto) (?:le |les )?(?:es|son|sale|salen|cobro|pido|seria|serian|tengo que cobrar(?:le)?)"),)
+_COSTO = re.compile(rf"cuanto (?:me |nos )?(?:cuesta|cuestan|sale|salen|gasto en|gasto para) (?:hacer |preparar |producir )?(?P<n>{_K}) (?P<q>{_Q})")
+
+
 def _compra(neg, q, hasta):
     """El último gasto de dos meses que nombra eso y alcanza para lo devuelto."""
     busca = set(neg._raiz(q).split())
@@ -28,9 +32,17 @@ def _compra(neg, q, hasta):
 
 
 def entender(p, o, neg, pregunta):
+    de = lambda m, g: o[m.start(g):m.end(g)] if m[g] else ""
+    # ---- «Ana quiere 20 tortas, ¿cuánto le cobro?» y «¿cuánto me sale hacer 5 tortas?»
+    if (m := next((x for r in _COBRO if (x := r.fullmatch(p))), None)) and neg.producto(de(m, "q"))[0]:
+        return f"¿cuánto son {de(m, 'n')} {de(m, 'q')}?"
+    if (m := _COSTO.fullmatch(p)) and (n := N.CANT.get(m["n"]) or int(m["n"])) > 1:
+        x, por = neg.producto(de(m, "q"))
+        if x and x["costo"]:
+            c, v, t = x["costo"] * por * n, (x["precio"] or 0) * por * n, f"{n} {de(m, 'q')}"
+            return {"que": "dice", "texto": f"Hacer {t} te cuesta {neg.plata(c)}." + (f" A {neg.plata(x['precio'] * por)} por unidad son {neg.plata(v)}: te quedan {neg.plata(v - c)}." if v > c else f" Ojo: al precio de hoy se venden a {neg.plata(v)}." if v else "")}
     if pregunta:
         return None
-    de = lambda m, g: o[m.start(g):m.end(g)] if m[g] else ""
     # ---- lo que traen de vuelta
     def vuelve(frase, con_plata):
         r = N.entender(frase, neg)

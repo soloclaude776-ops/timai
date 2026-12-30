@@ -16,15 +16,21 @@ const SALUDOS = [
   ["halloween", "Halloween", "Halloween", "¡Feliz Halloween!", "Acá los sustos no se cobran.", 2, "estrellas", "(?:feliz )?halloween"],
   ["navidad", "Navidad", "Navidad", "¡Feliz Navidad!", "Que no falte la mesa larga ni la gente querida.", 0, "nieve", "(?:feliz )?(?:navidad|nochebuena)"],
   ["cumple", "Un cumpleaños", "", "¡Feliz cumpleaños{q}!", "Que lo pases lindo hoy.", 5, "papelitos", "(?:feliz )?cumple(?:anos)?"],
+  ["miano", "Cómo fue mi año", "", "¡Gracias por este {b}!", "", 2, "fuegos", "(?:(?:mi|nuestro|el) (?:ano|20\\d\\d)|como (?:me|nos) fue (?:este|el) ano|resumen (?:del|de mi) ano|cierre del ano)"],
   ["gracias", "Dar las gracias", "", "¡Gracias!", "Por elegirnos y por volver.", 3, "corazones", "gracias|agradecimiento"],
 ];
 
 /** El año que se saluda: hasta enero es el que corre o acaba de empezar; después, el que viene. */
 const anoSaludo = (hoy) => +hoy.slice(0, 4) + (+hoy.slice(5, 7) > 2 ? 1 : 0);
-/** Lo que va en la imagen. `quien` es para el cumpleaños. */
-function saludoDe(clave, hoy, quien = "") {
+/** Lo del año que se puede contar: ventas, gente y lo que más salió. Sin plata y sin nombres. */
+function bajadaAno(a) {
+  const n = (x) => x.toLocaleString("es-UY"), l = [a?.ventas > 1 ? `${n(a.ventas)} ventas` : "", a?.clientes > 2 ? `${n(a.clientes)} clientes` : ""].filter(Boolean).join(" y ");
+  return `${l ? `Fueron ${l}. ` : ""}${a?.producto ? `Lo que más salió: ${a.producto}. ` : ""}${l || a?.producto ? "¡Nos vemos el año que viene!" : "Gracias por acompañarnos. ¡Nos vemos el año que viene!"}`;
+}
+/** Lo que va en la imagen. `quien` es para el cumpleaños; `a`, los números del año. */
+function saludoDe(clave, hoy, quien = "", a = null) {
   const [k, , , titulo, bajada, color, adorno] = SALUDOS.find((x) => x[0] === clave) || SALUDOS.at(-1);
-  return { tipo: "frase", saludo: k, titulo: titulo.replace("{a}", anoSaludo(hoy)).replace("{q}", quien ? `, ${quien}` : ""), bajada, color, adorno };
+  return { tipo: "frase", saludo: k, titulo: titulo.replace("{a}", anoSaludo(hoy)).replace("{b}", a?.ano || anoSaludo(hoy) - 1).replace("{q}", quien ? `, ${quien}` : ""), bajada: k === "miano" ? bajadaAno(a) : bajada, color, adorno };
 }
 /** La fecha más cerca de las que vienen; si ninguna está en la lista, las gracias. */
 const saludoCerca = (d) => (d.fechas || []).map(([f]) => SALUDOS.find((x) => x[2] && f.startsWith(x[2]))?.[0]).find(Boolean) || "gracias";
@@ -51,7 +57,7 @@ function pideSaludo(texto) {
   return null;
 }
 function abrirSaludo(d, s = {}) {
-  return placaRedes(d, saludoDe(s.clave || saludoCerca(d), d.hoy, s.quien), "", !!s.movida, s.medida || "");
+  return placaRedes(d, saludoDe(s.clave || saludoCerca(d), d.hoy, s.quien, d.ano), "", !!s.movida, s.medida || "");
 }
 
 /** Los dibujos: [x, y, tamaño, giro] de 0 a 1 dentro de la franja. Siempre los mismos, para que la imagen no cambie sola. */

@@ -162,7 +162,7 @@ function placaRedes(d, promo, tipo = "", movida = false, medida = "") {
     }
     if (p.tipo === "frase") {
       if (!promo) { p.titulo = "Hoy abrimos hasta las 20"; p.precio = p.bajada = ""; }
-      const fecha = p.saludo ? el("select", { onchange: () => { Object.assign(p, saludoDe(fecha.value, d.hoy)); marcarColor(); armar(); } }, SALUDOS.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === p.saludo }))) : null;
+      const fecha = p.saludo ? el("select", { onchange: () => { Object.assign(p, saludoDe(fecha.value, d.hoy, "", d.ano)); marcarColor(); armar(); } }, SALUDOS.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === p.saludo }))) : null;
       datos.replaceChildren(fecha ? el("label", { className: "campo" }, el("span", { textContent: "¿Para qué fecha?" }), fecha) : "", campo("Qué dice", "titulo", "Hoy abrimos hasta las 20", true), campo("Más chico, abajo", "bajada", "Ejemplo: te esperamos", true), campo("Abajo de todo", "pie", "Tu negocio o cómo pedirte"));
       return pintar();
     }

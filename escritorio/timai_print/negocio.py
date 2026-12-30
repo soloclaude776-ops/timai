@@ -2415,7 +2415,7 @@ class Negocio:
         mes = mes if re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", mes or "") else hoy.isoformat()[:7]
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
-        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
+        return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "ano": anual.de_la_imagen(self, hoy), "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
                 "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy), "efectivo": self.efectivo(),
                 "me_deben": sum(max(c["me_debe"], 0) for c in cs), "senas": sum(max(-c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas) OR EXISTS(SELECT 1 FROM neg_fijos)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
@@ -2480,6 +2480,8 @@ class Negocio:
             return ofertas.hacer(self, pedido)
         if que == "cambio":
             return ventas.hacer(self, pedido)
+        if que in ("ano", "ano_total", "mejor_cliente"):
+            return anual.hacer(self, pedido)
         if que == "compra_devuelta":
             return vueltas.hacer(self, pedido)
         if que == "hice_y_vendi":
@@ -2574,7 +2576,7 @@ class Negocio:
         if que == "mas_vendido":
             suma, nombres = {}, {p["id"]: p["nombre"] for p in self.productos()}
             d, h, titulo = self.periodo(pedido["periodo"]) if pedido.get("periodo") else (date.today() - timedelta(days=60), date.max, "")
-            for m in self.movimientos(d.isoformat(), h.isoformat()):
+            for m in self.movimientos(d.isoformat(), h.isoformat(), limite=1_000_000):
                 if m["tipo"] in ("venta", "devolucion") and (nom := nombres.get(m["producto_id"]) or m["que"]):
                     k = self._raiz(nom)
                     suma[k] = (suma.get(k, (nom, 0))[0], suma.get(k, (nom, 0))[1] + (m["monto"] if m["tipo"] == "venta" else -m["monto"]))
@@ -3238,4 +3240,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import atajos, cuotas, cumples, dichos, enredos, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import anual, atajos, cuotas, cumples, dichos, enredos, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

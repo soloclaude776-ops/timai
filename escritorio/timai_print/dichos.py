@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from . import lista
 from . import negocio as N
-from . import atajos, dinero, enredos, fechas, mezclas, ofertas, pedidos, sabe, ventas, vueltas
+from . import anual, atajos, dinero, enredos, fechas, mezclas, ofertas, pedidos, sabe, ventas, vueltas
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _ART = r"(?:el |la |los |las |mis |un |una )?"
@@ -36,7 +36,7 @@ def entender(p, o, neg, hoy, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
     if r := pedidos.entender(p, o, neg, pregunta) or lista.entender(p, o, neg, pregunta):
         return r
-    if r := sabe.de_otra_forma(p, o, neg) or atajos.entender(p, o, neg, pregunta) or ofertas.entender(p, o, neg, pregunta) or dinero.entender(p, o, neg, pregunta) or fechas.entender(p, o, neg, pregunta) or enredos.entender(p, o, neg, pregunta) or vueltas.entender(p, o, neg, pregunta) or mezclas.entender(p, o, neg, pregunta) or ventas.entender(p, o, neg, pregunta):
+    if r := sabe.de_otra_forma(p, o, neg) or atajos.entender(p, o, neg, pregunta) or ofertas.entender(p, o, neg, pregunta) or dinero.entender(p, o, neg, pregunta) or fechas.entender(p, o, neg, pregunta) or anual.entender(p, o, neg, pregunta) or enredos.entender(p, o, neg, pregunta) or vueltas.entender(p, o, neg, pregunta) or mezclas.entender(p, o, neg, pregunta) or ventas.entender(p, o, neg, pregunta):
         return r
     # ---- preguntas
     if m := _MAS_VENDI.fullmatch(p):
