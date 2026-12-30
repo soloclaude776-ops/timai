@@ -39,7 +39,7 @@ def entender(p, o, neg, hoy, pregunta):
     if r := pedidos.entender(p, o, neg, pregunta) or lista.entender(p, o, neg, pregunta):
         return r
     if r := preguntas.entender(p, o, neg, pregunta, hoy):
-        return r
+        return r if isinstance(r, dict) else entender(N.llano(r), r, neg, hoy, pregunta) or r
     if r := quitar.entender(p, o, neg, pregunta, hoy) or existencias.devuelto(p, o) or (existencias.entender(p, o, neg, pregunta) if "stock" in p else None):
         return r
     if r := sabe.de_otra_forma(p, o, neg) or atajos.entender(p, o, neg, pregunta) or ofertas.entender(p, o, neg, pregunta) or dinero.entender(p, o, neg, pregunta) or fechas.entender(p, o, neg, pregunta) or anual.entender(p, o, neg, pregunta) or enredos.entender(p, o, neg, pregunta) or vueltas.entender(p, o, neg, pregunta) or entregas.entender(p, o, neg, pregunta) or mensual.entender(p, o, neg, pregunta) or servicios.entender(p, o, neg, pregunta) or conversa.entender(p, o, neg, pregunta) or repetir.entender(p, o, neg, pregunta) or sigue.entender(p, o, neg, pregunta) or avisale.entender(p, o, neg, pregunta) or mezclas.entender(p, o, neg, pregunta) or ventas.entender(p, o, neg, pregunta):

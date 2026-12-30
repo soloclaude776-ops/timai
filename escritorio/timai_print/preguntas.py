@@ -6,6 +6,7 @@ import time
 from datetime import date, timedelta
 
 from . import negocio as N
+from . import pedidos
 
 _D = "|".join(N._DIAS)
 _PER = rf"(?: {N._PERIODO})?"
@@ -81,12 +82,81 @@ def periodos(p, o, hoy=None):
     return (o[:m.start()] + nuevo + o[m.end():]).strip()
 
 
+def _pelada(t):
+    return N._limpiar(re.sub(r"[¿?¡!]", " ", t))
+
+
+def repregunta(texto, neg):
+    """«¿y ayer?», «¿y Marta?», «¿y panes?»: la pregunta de recién, con eso cambiado. None si no sabe."""
+    x, (antes, cuando) = _pelada(texto), neg.pregunta
+    p = N.llano(x)
+    if not p.startswith("y ") or not antes or time.time() - cuando > 600 or len(p) != len(x) or not 3 < len(p) < 60:
+        return None
+    x, p, b = x[2:].strip(), p[2:].strip(), N.llano(antes)
+    if len(b) != len(antes):
+        return None
+    es = lambda t: re.fullmatch(N._PERIODO, t) or _ULTIMOS.fullmatch(t) or _FINDE.fullmatch(t) or _DESDE.fullmatch(t)
+    trozos = [(m.start(), m.end()) for m in re.finditer(r"\S+", b)]
+    tramos = [(trozos[i][0], trozos[j][1]) for n in range(min(10, len(trozos)), 0, -1) for i in range(len(trozos) - n + 1) for j in (i + n - 1,)]
+    if es(p) or es("el " + p) and (p := "el " + p) and (x := "el " + x):
+        i, j = next(((i, j) for i, j in tramos if es(b[i:j])), (len(b), len(b)))
+        return _pelada(antes[:i] + " " + x + " " + antes[j:])
+    m = re.match(r"(?:a |de |con |por |en |del |al )?(?:el |la |los |las |lo de )?", p)
+    x, p = x[m.end():], p[m.end():]
+    if not p:
+        return None
+    vale = lambda i, j: re.fullmatch(r"(?!(?:el|la|los|las|de|a|me|en|que|cuanto|quien)\b).{2,}", b[i:j])
+    for busca in (neg.contacto, lambda t: neg.producto(t)[0], neg.fijo):
+        if busca(p) and (t := next(((i, j) for i, j in tramos if j - i < 45 and vale(i, j) and busca(antes[i:j])), None)):
+            return _pelada(antes[:t[0]] + x + antes[t[1]:])
+    if m := re.fullmatch(r"((?:ya )?(?:pague|pagamos) |cuanto (?:gaste|gastamos|pague) (?:en|de) )(?:el |la |los |las )?[a-z ]{2,30}?((?: este mes| hoy| esta semana)?)", b):
+        return _pelada(antes[:m.end(1)] + x + antes[m.start(2):])
+    return None
+
+
+def lapso_de(neg, per, si_no="mes"):
+    d, h, titulo = neg.periodo(N._periodo_dicho(per, si_no))
+    return neg.movimientos(d.isoformat(), h.isoformat()), titulo, d, h
+
+
+def _ocupado(neg, dia, hora):
+    """Lo que hay anotado a menos de media hora de esa hora."""
+    mm = lambda h: int(h[:2]) * 60 + int(h[3:])
+    return next((x for x in neg.notas() if not x["hecha"] and x["para"] == dia and x["hora"] and abs(mm(x["hora"]) - mm(hora)) < 30), None)
+
+
 def entender(p, o, neg, pregunta, hoy=None):
     hoy, S, de = hoy or date.today(), neg.plata, lambda m, g: o[m.start(g):m.end(g)]
+    if pregunta and (m := re.fullmatch(r"(?P<b>(?:cuant|quien|que |como |me |tengo ).+?),? (?:ahora|hasta ahora|por ahora|al dia de hoy|a hoy)", p)):
+        return de(m, "b")
+    if p == "cuanto le debo" or p == "cuanto debo todavia":
+        return "a quién le debo"
+    if m := re.fullmatch(rf"cuanto (?:llevo |he )?(?:retire|retirado|saque|sacado|saco)(?: para mi| del negocio| de la caja)*{_PER}", p):
+        l, titulo, *_ = lapso_de(neg, m["per"])
+        l = [x for x in l if x["tipo"] == "retiro" and x["que"] not in ("Al banco", "Del banco")]
+        return _dice(f"{titulo} sacaste {S(sum(x['monto'] for x in l))} para vos" + (f", en {len(l)} veces." if len(l) > 1 else ".") if l else f"{titulo} no anotaste que sacaras plata para vos.")
+    if pregunta and (m := re.fullmatch(r"(?P<c>[^\d$,?]{2,40}?) (?:tiene|tenia|saco) (?:un |algun )?(?:turno|cita|hora)(?: anotad[oa])?", p)) and neg.contacto(de(m, "c")):
+        return "cuándo viene " + de(m, "c")
+    if (m := re.fullmatch(r"(?:que huecos (?:tengo|hay|me quedan)|(?:tengo|hay|me queda) (?:algun )?(?:hueco|lugar|turno libre|turnos libres)) (?:para )?(?P<d>hoy|manana|pasado manana|(?:el )?(?:%s))" % _D, p)):
+        return "qué horas libres tengo " + de(m, "d")
+    if pregunta and re.match(r"(?:tengo|hay|esta|estoy|queda|me queda)\b.*\b(?:libre|ocupad[oa]|lugar|hueco|disponible)\b", p) and (h := N.una_hora(o)):
+        d = N.para_cuando(o) or N.para_cuando("para " + o) or hoy.isoformat()
+        x, cual = _ocupado(neg, d, h), N.dia_dicho(d)
+        si, no = ("No", "Sí") if "ocupad" in p else ("Sí", "No")
+        return _dice(f"{no}, {cual} a las {x['hora']} tenés «{x['texto'].split(chr(10))[0][:80]}»." if x else f"{si}, {cual} a las {h} no tenés nada anotado.")
+    if m := re.fullmatch(r"que (?:pedidos? )?(?:tengo que entregar|hay que entregar|entrego|pedidos tengo|pedidos hay) (?:para )?(?P<d>(?:el )?(?:%s))" % _D, p):
+        return "qué tengo " + de(m, "d")
+    if not pregunta:
+        if (m := re.fullmatch(r"(?P<c>[^\d$,]{2,40}?) (?:ya )?(?:(?:me )?termino de pagar(?:me)?|saldo (?:la |su )?(?:deuda|cuenta)|(?:me )?cancelo (?:la |su )?(?:deuda|cuenta)|(?:me )?pago lo que (?:me )?debia|quedo al dia|se puso al dia)(?: todo)?", p)) and (c := neg.contacto(de(m, "c"))):
+            return f"{c['nombre']} pagó todo"
+        if (m := re.fullmatch(r"(?:ya )?(?:le )?(?:entregue|lleve|di)(?: (?:el|su) pedido| todo| lo suyo)? a (?P<c>[^\d$,]{2,40})", p)) and (c := neg.contacto(de(m, "c"))) and pedidos.abiertos(neg, c["nombre"]):
+            return f"entregué el pedido de {c['nombre']}"
+        if m := re.fullmatch(r"(?:hoy )?(?:me |nos )?(?:tuve|regalaron|hice|dieron|junte|recibi|saque) \$?(?P<n>\d[\d.,]*)(?: pesos)? (?:de|en) propinas?(?: hoy)?", p):
+            return f"me dejaron {m['n']} de propina"
+        if (m := re.fullmatch(rf"(?:hoy )?(?:perdi|perdimos|(?:se )?(?:me |nos )?(?:rompieron|rompio|quemaron|quemo|cayeron|cayo|echaron a perder|vencieron|vencio)|use|usamos|me comi|comimos|regale|regalamos|tire|tiramos) (?P<n>\d{{1,4}}|{'|'.join(N.CANT)}) (?P<q>[^\d$,]{{2,40}}?)(?:,? (?:porque |que )?(?:se (?:me |nos )?(?:rompi|quem|cay|ech|venc|pas).+|(?:para|en) (?:mi|la|el|casa|nosotros|probar|muestra).*|de muestra|a la basura|venci.+|rot[oa]s?|quemad[oa]s?|pasad[oa]s?))?", p)) and (x := neg.producto(de(m, "q"))[0]) and x["stock"] is not None:
+            return f"sacá {de(m, 'n')} {de(m, 'q')} del stock"
 
-    def lapso(per, si_no="mes"):
-        d, h, titulo = neg.periodo(N._periodo_dicho(per, si_no))
-        return neg.movimientos(d.isoformat(), h.isoformat()), titulo, d, h
+    lapso = lambda per, si_no="mes": lapso_de(neg, per, si_no)
     if re.fullmatch(rf"cuanto (?:vendi|vendimos|gaste|gastamos|gane|ganamos) (?:desde|entre|hasta) (?!.*{N._PERIODO.replace('?P<per>', '?:')}).+", p) and not re.search(r" y ", p):
         return {"que": "falta", "texto": "No entendí de qué fechas. Probá, por ejemplo: «cuánto vendí del 1 al 15», «en los últimos 7 días» o «en noviembre»."}
     if m := _VENTAS.fullmatch(p):
@@ -156,6 +226,10 @@ def entender(p, o, neg, pregunta, hoy=None):
         return _dice(f"{cada}. " + ("Este mes ya está pago." if f["pagado"] else "Este mes todavía no lo pagaste." if f["dia"] or not m["v"] else f"No anotaste qué día vence. Decime, por ejemplo: «{f['que'].lower()} vence el 10»."))
     if not pregunta and (m := re.fullmatch(r"(?:el |la |los |las )?(?P<q>[^\d$,?]{2,40}?) (?:vencen?|se paga|lo pago|la pago) (?:los |el |todos los )?(?:dia )?(?P<n>\d{1,2})(?: de cada mes| de todos los meses)?", p)) and (f := neg.fijo(de(m, "q"))) and 1 <= int(m["n"]) <= 31 and not f["cuotas"]:
         return f"{f['que']} son {N.corto(f['monto'] / 100)} por mes, el {m['n']}"
+    if pregunta and (m := re.fullmatch(r"(?:ya )?(?:pague|pagamos) (?:el |la |los |las )?(?P<q>[^\d$,?]{2,40}?)(?: este mes| del mes)?", p)) and not neg.contacto(de(m, "q")):
+        raiz, (l, *_) = set(neg._raiz(m["q"]).split()), lapso("")
+        l = [x for x in l if x["tipo"] == "gasto" and raiz and raiz <= set(neg._raiz(x["que"] or "").split())]
+        return _dice(f"Sí: este mes anotaste {S(sum(x['monto'] for x in l))} de «{l[0]['que']}», {N.dia_dicho(l[0]['fecha'])}." if l else f"Este mes no encontré un pago de «{de(m, 'q')}». Si ya lo pagaste, escribí, por ejemplo: «pagué 800 de {de(m, 'q').lower()}».")
     if (m := _PAGO.fullmatch(p)) and (c := neg.contacto(de(m, "c"))):
         d, h, titulo = neg.periodo(N._periodo_dicho(m["per"])) if m["per"] else (date.min, date.max, "En total")
         l = [x for x in neg.movimientos(d.isoformat(), h.isoformat(), c["id"]) if x["tipo"] == "cobro" or x["tipo"] == "venta" and not x["fiado"]]

@@ -1624,7 +1624,7 @@ class Negocio:
     def __init__(self, almacen, config, eventos=None):
         self.a, self.config, self.eventos = almacen, config, eventos
         self._copia, self.error_copia, self._parar, self._precios_antes = None, "", threading.Event(), None
-        self._avisados, self.ultima = set(), ({}, 0)
+        self._avisados, self.ultima, self.pregunta = set(), ({}, 0), ("", 0)
         self.veces, self.vuelta, self.volviendo = 0, [], False   # lo último que se hizo escribiendo, para «deshacer» (quitar.py)
         with almacen._lock:
             almacen._db.executescript(ESQUEMA)
@@ -3260,7 +3260,12 @@ class Negocio:
             raise ErrorNegocio("Escribí qué querés anotar.")
         if not leer_pedido(texto):
             texto = texto[:2000]
-        if r := entender(texto, self):
+        r = entender(texto, self)
+        if not r and (otra := preguntas.repregunta(texto, self)) and (r := entender(otra + "?", self)):
+            texto = otra
+        if r:
+            if preguntas._INICIO.match(llano(preguntas._pelada(texto))) or "?" in texto or texto.startswith("ya "):
+                self.pregunta = (preguntas._pelada(texto), time.time())
             return self.hacer(r)
         if "?" in texto or "¿" in texto or re.match(r"(?:quien|cuant[oa]s?|que|como|cual|donde|por que|ayudame|haceme|escribime|dame|decime|armame) ", llano(texto)):
             return {"chat": texto}
