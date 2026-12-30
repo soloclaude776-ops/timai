@@ -6,7 +6,7 @@ import re
 import time
 from datetime import date, timedelta
 
-from . import negocio as N
+from . import negocio as N, repetir
 
 _C = r"(?P<c>[^\d$,:?]{2,40}?)"
 _NO = r"(?:(?:no|uy|ay|ah|perdon|me equivoque|mejor|al final|en realidad|digo|era|es),? )"
@@ -21,7 +21,8 @@ _CITA = r"(?P<cita>turno|cita|clase|consulta|sesion|reunion|entrenamiento|ensayo
 _SEM = rf"(?:todos |todas )?(?:los|las) (?P<dias>(?:{_DIAS})s?(?:(?:,| y| y los) (?:{_DIAS})s?)*)"
 _FIJO = [re.compile(x) for x in (
     rf"{_C} (?:tiene|viene a|reservo) (?:un |una |su )?{_CITA} {_SEM}(?:,? (?P<x>(?:de|a) las? .+))?", rf"{_SEM} (?P<x>a las? [^a-z]*(?:y media |y cuarto |de la (?:tarde|manana|noche) )?)?(?:tengo |viene )?(?:un |una )?{_CITA} (?:con|de|para) {_C}(?P<x2> a las? .+)?",
-    rf"(?:anota |agenda )?{_CITA} (?:de|para|con) {_C} {_SEM}(?:,? (?P<x>a las? .+))?", rf"tengo {_CITA} (?:con|de) {_C} {_SEM}(?:,? (?P<x>a las? .+))?")]
+    rf"{_C} viene (?P<cita>){_SEM},? (?P<x>a las? .+)", rf"(?:anota |agenda )?{_CITA} (?:de|para|con) {_C} {_SEM}(?:,? (?P<x>a las? .+))?", rf"tengo {_CITA} (?:con|de) {_C} {_SEM}(?:,? (?P<x>a las? .+))?")]
+_MUDA = re.compile(rf"(?:pasa|pasame|cambia|cambiame|move) (?:todos )?los turnos de {_C} (?:para |a )?(?:todos )?los (?P<dias>(?:{_DIAS})(?:(?:,| y| y los) (?:{_DIAS}))*)(?P<x>,? a las? .+)?")
 _CORTA_UNO = re.compile(rf"(?:cancela|cancelame|cancelar|saca|sacame|borra|borrame) (?:el |la )?(?:turno|cita|clase) (?:de|con) {_C}(?: del? (?P<d>\d{{1,2}}/\d{{1,2}}))?|(?P<c2>[^\d$,:?]{{2,40}}?) (?:cancelo|me cancelo|no puede venir(?: al?)?|falta(?: al?)?) (?:el |la )?(?:turno|cita|clase)")
 _CORTA = re.compile(r"(?:cancela|cancelame|cancelar|saca|sacame|borra|borrame) (?:todos )?los turnos de (?P<c>[^\d$,:?]{2,40})")
 
@@ -115,14 +116,18 @@ def entender(p, o, neg, pregunta, hoy=None):
             return {"que": "falta", "texto": f"{quien} tiene {len(l)} turnos. ¿Cuál cancelo?", "opciones": [{"texto": f"El {N.dia_dicho(x['para']).removeprefix('el ')}", "frase": f"cancelá el turno de {quien} del {corta(x)}"} for x in l[:3]] + [{"texto": "Todos", "frase": f"cancelá los turnos de {quien}"}]}
     if m := _CORTA.fullmatch(p):
         return {"que": "conversa", "hace": "cortar", "de": N._nombre(de(m, "c"))}
+    if (m := _MUDA.fullmatch(p)) and (l := neg._turnos_de(N._nombre(de(m, "c")))):
+        hora = N.una_hora(m["x"] or "") or l[0]["hora"]
+        r = entender(f"{N.llano(de(m, 'c'))} viene los {m['dias']} a las {hora}", f"{de(m, 'c')} viene los {m['dias']} a las {hora}", neg, False, hoy) if hora else None
+        return {**r, "antes": N._nombre(de(m, "c"))} if r else None
     for r in _FIJO:
         if m := r.fullmatch(p):
             hora = N.una_hora((m["x"] or m.groupdict().get("x2") or "").strip())
             if not hora:
                 return {"que": "falta", "texto": "¿A qué hora? Escribilo, por ejemplo: «Ana tiene turno todos los martes a las 18»."}
             dias = sorted({next(i for i, d in enumerate(N._DIAS) if d.rstrip("s") == t.rstrip("s")) for t in re.findall(rf"(?:{_DIAS})s?", m["dias"])})
-            cita = {"sesion": "Sesión", "reunion": "Reunión"}.get(m["cita"], m["cita"].capitalize())
-            return {"que": "conversa", "hace": "semanal", "texto": f"{cita} {'de' if m['cita'] in ('turno', 'cita') else 'con'} {N._nombre(de(m, 'c'))}", "dias": dias, "hora": hora}
+            cita = {"sesion": "Sesión", "reunion": "Reunión"}.get(m["cita"], (m["cita"] or "turno").capitalize())
+            return {"que": "conversa", "hace": "semanal", "texto": f"{cita} {'de' if (m['cita'] or 'turno') in ('turno', 'cita') else 'con'} {N._nombre(de(m, 'c'))}", "dias": dias, "hora": hora}
     return None
 
 
@@ -140,16 +145,22 @@ def hacer(neg, d, hoy=None):
         return {"texto": f"Corregido: quedó fiado. {c['nombre']} te debe {neg.plata(c['me_debe'])}." if d["fiado"] else "Corregido: quedó pago." + (f" {c['nombre']} todavía te debe {neg.plata(c['me_debe'])}." if c["me_debe"] > 0 else "")}
     if hace == "cortar":
         l = [x for x in neg._turnos_de(d["de"]) if "ids" not in d or x["id"] in d["ids"]]
+        for x in l if "ids" not in d else []:
+            if r := repetir.leer(x):
+                neg.a._hacer("UPDATE neg_notas SET repite='' WHERE repite LIKE ?", r[0] + "|%")
         for x in l:
             neg.guardar_nota(id=x["id"], hecha=True)
         return {"texto": f"Listo, taché {len(l)} {'turno' if len(l) == 1 else 'turnos'} de {d['de']}." if l else f"{d['de']} no tiene turnos."}
+    if d.get("antes"):
+        hacer(neg, {"hace": "cortar", "de": d["antes"]})
     fechas = sorted(hoy + timedelta(days=(k - hoy.weekday()) % 7 + 7 * s) for k in d["dias"] for s in range(4))
     if fechas[0] == hoy and d["hora"] <= time.strftime("%H:%M"):
         fechas = sorted([*fechas[1:], fechas[0] + timedelta(days=28)])
     ya = {(x["texto"], x["para"]) for x in neg.notas() if not x["hecha"]}
-    for f in fechas:
-        if (d["texto"], f.isoformat()) not in ya:
-            neg.guardar_nota(d["texto"], para=f.isoformat(), hora=d["hora"])
+    for k in d["dias"]:
+        primera = next(f for f in fechas if f.weekday() == k)
+        if (d["texto"], primera.isoformat()) not in ya:
+            repetir.poner(neg, d["texto"], "7", primera, d["hora"], 4)
     nombres = [("lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos")[k] for k in d["dias"]]
     cuales = nombres[0] if len(nombres) == 1 else ", ".join(nombres[:-1]) + " y " + nombres[-1]
-    return {"texto": f"Anotado: {d['texto']}, los {cuales} a las {d['hora']}. Dejé anotadas las próximas 4 semanas, hasta el {fechas[-1].day}/{fechas[-1].month}. Te aviso media hora antes de cada uno."}
+    return {"texto": f"Anotado: {d['texto']}, los {cuales} a las {d['hora']}. Se anotan solos, siempre 4 semanas para adelante, hasta que me digas «{d['texto'].split(' ', 2)[-1]} no viene más». Te aviso media hora antes."}

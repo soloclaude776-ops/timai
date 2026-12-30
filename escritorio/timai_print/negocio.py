@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT,
   que TEXT DEFAULT '', cantidad REAL, unidades REAL DEFAULT 0, contacto_id INTEGER, producto_id INTEGER, fiado INTEGER DEFAULT 0,
   fecha TEXT NOT NULL, creado REAL, medio TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS i_neg_mov ON neg_movimientos(fecha);
-CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL, para TEXT DEFAULT '', hora TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS neg_notas(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, hecha INTEGER DEFAULT 0, creado REAL, para TEXT DEFAULT '', hora TEXT DEFAULT '', repite TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_fijos(id INTEGER PRIMARY KEY AUTOINCREMENT, que TEXT NOT NULL, monto INTEGER NOT NULL, dia INTEGER DEFAULT 0, creado REAL, cuotas INTEGER DEFAULT 0, van INTEGER DEFAULT 0, desde TEXT DEFAULT '');
 """
 log = logging.getLogger("timai.negocio")
@@ -50,7 +50,7 @@ TABLAS = {
     "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
     "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
     "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float, "medio": str},
-    "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str, "hora": str},
+    "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str, "hora": str, "repite": str},
     "neg_fijos": {"id": int, "que": str, "monto": int, "dia": int, "creado": float, "cuotas": int, "van": int, "desde": str},
 }
 # Unidad → de qué clase es y cuánto vale en la más chica de su clase.
@@ -588,7 +588,7 @@ _CITA = r"(?P<cita>turno|cita|reunion|visita)"
 _TURNOS = [re.compile(x) for x in (
     rf"(?:(?:agend[ae]|anot[ae]|pone|reserv[ae]|da)(?:me|le|r)? |nuevo |nueva )?(?:un |una |el |la )?{_CITA}:? (?P<resto>.+)", r"(?:agend[ae]|reserv[ae])(?:me|lo|la|r)? (?P<resto>(?:a|al) .+)",
     rf"(?P<c>[^\d$,]{{2,40}}?) (?:tiene|reservo|pidio|quiere|saco) (?:un |una )?{_CITA} (?P<resto>.+)")]
-_MOVER = re.compile(rf"(?:pasa|pasar|pase|cambia|cambiar|cambie|move|mover|movi|corre|correr|corri)(?:me|le)? (?:el |la )?{_CITA} (?:de |con |a )(?P<c>[^\d$,]{{2,40}}?) (?P<resto>(?:para |al |a las? |el |manana|pasado|hoy).*)")
+_MOVER = re.compile(rf"(?:pasa|pasar|pase|cambia|cambiar|cambie|move|mover|movi|corre|correr|corri)(?:me|le)? (?:el |la )?{_CITA} (?:de |con |a )(?P<c>[^\d$,]{{2,40}}?)(?: del (?P<del>\d{{1,2}}/\d{{1,2}}))? (?P<resto>(?:para |al |a las? |el |manana|pasado|hoy).*)")
 
 
 def _cuando_turno(p):
@@ -604,7 +604,7 @@ def _turno(p, o):
     if m := _MOVER.fullmatch(p):
         dia, hora = _cuando_turno(m["resto"])
         solo_hora = hora and not para_cuando("turno " + re.sub(r"\bal (?=\d|" + "|".join(_DIAS) + ")", "el ", m["resto"]))
-        return {"que": "mover_turno", "de": _nombre(o[m.start("c"):m.end("c")]), "dia": "" if solo_hora else dia, "hora": hora} if dia else None
+        return {"que": "mover_turno", "de": _nombre(o[m.start("c"):m.end("c")]), "dia": "" if solo_hora else dia, "hora": hora, "del": "{1:02d}-{0:02d}".format(*map(int, m["del"].split("/"))) if m["del"] else ""} if dia else None
     m = next((x for r in _TURNOS if (x := r.fullmatch(p))), None)
     if not m:
         return None
@@ -1627,7 +1627,7 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
-            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_contactos", "mensual"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta"), ("neg_productos", "prox")):   # venía de una versión de antes
+            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_contactos", "mensual"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_notas", "repite"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta"), ("neg_productos", "prox")):   # venía de una versión de antes
                 if not any(c[1] == col for c in almacen._db.execute(f"PRAGMA table_info({tabla})")):
                     almacen._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} TEXT DEFAULT ''")
             for col in ("promo_n", "promo_precio", "antes"):   # venía de la 0.9.37 o antes
@@ -1650,6 +1650,7 @@ class Negocio:
     def _reloj(self):
         while not self._parar.wait(60):
             try:
+                repetir.renovar(self)
                 self.avisar_entregas()
                 self.avisar_turnos()
             except Exception:   # un error puntual no puede dejar mudo el aviso de mañana
@@ -1814,7 +1815,7 @@ class Negocio:
             for m in d["datos"]["neg_notas"]:
                 if m.get("para"):
                     date.fromisoformat(m["para"])
-                if m.get("hora") and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(m["hora"])):
+                if m.get("hora") and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(m["hora"])) or m.get("repite") and not repetir.vale(m["repite"]):
                     raise mala
             for m in d["datos"].get("neg_fijos", []):
                 if not str(m["que"]).strip() or not 0 < int(m["monto"]) <= TOPE or not 0 <= int(m["dia"] or 0) <= 31 or not 0 <= int(m.get("van") or 0) <= int(m.get("cuotas") or 0) <= 99:
@@ -2210,6 +2211,7 @@ class Negocio:
         hora = "" if not para else una_hora(texto) if hora is None else hora if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(hora)) else ""
         if id and hecha is not None:
             self.a._hacer("UPDATE neg_notas SET hecha=? WHERE id=?", int(bool(hecha)), int(id))
+            repetir.renovar(self) if hecha else repetir.desmarcar(self, id)
         elif not texto:
             raise ErrorNegocio("La anotación está vacía.")
         elif id:
@@ -2220,6 +2222,9 @@ class Negocio:
             id = self.a._hacer("INSERT INTO neg_notas(texto, creado, para, hora) VALUES(?,?,?,?)", texto, time.time(), para, hora)
         self._cambio()
         return id
+
+    def no_repetir(self, id):
+        repetir.basta(self, id)
 
     def borrar_nota(self, id):
         self.a._hacer("DELETE FROM neg_notas WHERE id=?", int(id))
@@ -2414,6 +2419,7 @@ class Negocio:
         """Todo lo que muestra la ventana, de una vez."""
         hoy = date.today()
         mes = mes if re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", mes or "") else hoy.isoformat()[:7]
+        repetir.renovar(self, hoy)
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
         return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "ano": anual.de_la_imagen(self, hoy), "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
@@ -2511,6 +2517,8 @@ class Negocio:
             return cumples.anotar(self, pedido)
         if que == "mensual":
             return mensual.hacer(self, pedido)
+        if que == "repetir":
+            return repetir.hacer(self, pedido)
         if que == "mensaje":
             return avisale.hacer(self, pedido)
         if que == "conversa":
@@ -2621,6 +2629,12 @@ class Negocio:
             return {"texto": f"Anotado: {pedido['texto']}, {dia_dicho(pedido['dia'])}{f' a las ' + pedido['hora'] if pedido['hora'] else ''}." + (" Te aviso media hora antes." if pedido["hora"] and self.config.get("negocio").get("avisar", "9") else "") + self._choca(mid), "nota": mid}
         if que == "mover_turno":
             l = self._turnos_de(pedido["de"])
+            if pedido.get("del"):
+                l = [x for x in l if x["para"][5:] == pedido["del"]]
+            if len(l) > 1 and all(x["para"] for x in l):
+                corta = lambda x: f"{int(x['para'][8:])}/{int(x['para'][5:7])}"
+                a = (f" al {dia_dicho(pedido['dia']).split(' ')[-1] if '/' in dia_dicho(pedido['dia']) else dia_dicho(pedido['dia'])}" if pedido["dia"] else "") + (f" a las {pedido['hora']}" if pedido["hora"] else "")
+                return {"texto": f"{pedido['de']} tiene {len(l)} turnos. ¿Cuál cambio?", "falta": True, "opciones": [{"texto": f"El {dia_dicho(x['para']).removeprefix('el ')}", "frase": f"pasá el turno de {pedido['de']} del {corta(x)}{a}"} for x in l[:4]]}
             if len(l) != 1:
                 return {"texto": f"No encontré un turno de {pedido['de']}." if not l else f"{pedido['de']} tiene {len(l)} turnos. Cambiá el que va en Anotaciones.", "falta": True}
             dia, hora = pedido["dia"] or l[0]["para"], pedido["hora"] or l[0]["hora"] or ""
@@ -2796,7 +2810,7 @@ class Negocio:
         if que == "saldo":
             c = next(c for c in self.contactos() if c["id"] == pedido["contacto"])
             if pedido.get("yo"):
-                return {"texto": f"Le debés {S(c['le_debo'])} a {c['nombre']}." if c["le_debo"] > 0 else f"No le debés nada a {c['nombre']}."}
+                return {"texto": f"Le debés {S(c['le_debo'])} a {c['nombre']}." if c["le_debo"] > 0 else f"No le debés nada a {c['nombre']}." if c["me_debe"] >= 0 else f"{c['nombre']} tiene {S(-c['me_debe'])} a favor: pagó de más."}
             return {"texto": f"{c['nombre']} te debe {S(c['me_debe'])}." + self._que_cuotas(c) if c["me_debe"] > 0 else f"{c['nombre']} no te debe nada."}
         if que == "stock":
             p = next(p for p in self.productos() if p["id"] == pedido["producto"])
@@ -3250,4 +3264,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import anual, atajos, avisale, conversa, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

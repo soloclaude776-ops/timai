@@ -7,7 +7,7 @@ from . import negocio as N
 _DATO = (r"(?:es (?:muy )?(?:alergic[oa]|celiac[oa]|diabetic[oa]|intolerante|vegan[oa]|vegetarian[oa]|hipertens[oa])\b.*"
          r"|(?:siempre |no |ya no |nunca )*(?:le |les )?(?:prefieren?|gustan?|encantan?|(?:cae|caen|hace|hacen) (?:muy )?mal)\b.+"
          r"|(?:no|nunca) (?:comen?|toman?|puede (?:comer|tomar)|pueden (?:comer|tomar))\b.+"
-         r"|siempre (?:pide|piden|lleva|llevan|compra|quiere)\b.+|(?:calza|usa talle|es talle)\b.+)")
+         r"|siempre (?:pide|piden|lleva|llevan|compra|quiere)\b.+|(?:calza|usa talle|es talle)\b.+|vive en (?!pareja|concubinato).{3,80})")
 _CUIDADO = re.compile(r"alergi|celiac|diabet|intoleran|vegan|vegetarian|hipertens|no come|no toma|no puede|nunca come|(?:cae|caen|hace|hacen) (?:muy )?mal")
 _GUSTO = re.compile(_CUIDADO.pattern + r"|prefiere|gusta|encanta|siempre (?:pide|lleva|compra|quiere)|calza|talle")
 
