@@ -12,7 +12,7 @@ import logging
 import re
 import threading
 
-from . import buscador, creativo, diseno, mente, negocio
+from . import alinstante, buscador, creativo, diseno, mente, negocio
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -166,6 +166,13 @@ class Charlas:
             return None
         return r if r.accion else None
 
+    def _al_instante(self, cid, texto):
+        """Una cuenta, una medida o una fecha: exacta y sin gastar IA. Si Timai recién preguntó algo, «3 por 4» puede ser la respuesta."""
+        antes = next((m for m in reversed(self.casa(cid).mensajes(cid, 4)) if m["rol"] == "timai"), None)
+        if antes and (antes["texto"] or "").rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", texto):
+            return None
+        return alinstante.contestar(texto)
+
     def _chat(self, d, charla, texto, adjuntos, parar):
         cid, ia = charla["id"], self.nucleo.proveedor()
         if not adjuntos and not d.get("modo") and not d.get("conector") and (corto := mente.creativo.saludo(texto)):
@@ -173,6 +180,9 @@ class Charlas:
             return
         if not adjuntos and not d.get("modo") and not d.get("conector") and (cuenta := self.nucleo.orden_negocio(texto)):
             yield self._fin(cid, {"texto": cuenta["texto"]})
+            return
+        if not adjuntos and d.get("modo") in (None, "", "hablada") and not d.get("conector") and (exacta := self._al_instante(cid, texto)):
+            yield self._fin(cid, {"texto": exacta})
             return
         directa = None if adjuntos or d.get("modo") not in (None, "", "hablada") or d.get("conector") or (charla["proyecto_id"] and ia) else self._orden_directa(texto, bool(ia))
         if directa is not None:

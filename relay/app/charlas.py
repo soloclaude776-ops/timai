@@ -8,7 +8,7 @@ import re
 import time
 from datetime import datetime
 
-from . import agendar, buscador, estudio, ia, mente, tareas
+from . import alinstante, agendar, buscador, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
@@ -93,6 +93,11 @@ def responder(u, d, impresora=None, al_agendar=lambda: None):
             if texto is not None:
                 al_agendar()
                 yield {"t": "texto", "v": texto}
+                yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
+                return
+            pregunto = len(mensajes) > 1 and mensajes[-2]["texto"].rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", mensajes[-1]["texto"])
+            if not mensajes[-1]["extra"].get("adjuntos") and not pregunto and (texto := alinstante.contestar(mensajes[-1]["texto"], datetime.now(tareas.zona(_texto(d.get("zona"), 60))))):
+                yield {"t": "texto", "v": texto}   # una cuenta o una fecha: exacta y sin gastar un mensaje
                 yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
                 return
             if not mensajes[-1]["extra"].get("adjuntos") and (c := buscador.clima(mensajes[-1]["texto"], [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"])) is not None:

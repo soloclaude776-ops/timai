@@ -6,13 +6,11 @@
 Solo abre cosas y busca: nunca borra, mueve ni modifica archivos de la PC.
 """
 
-import ast
 import difflib
 import http.client
 import json
 import locale
 import logging
-import operator
 import os
 import re
 import subprocess
@@ -24,7 +22,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import agenda, buscador
+from . import agenda, alinstante, buscador
 
 log = logging.getLogger("timai.asistente")
 
@@ -128,8 +126,11 @@ def entender(texto, ahora=None):
     if m and "tarjeta" not in t:
         return "buscar_archivos", {"texto": _limpiar(texto[m.start(1):])}
 
+    m = re.match(rf"\W*(?:abri|abrime|abre|abrir|entra a)\s+{_EN}\s+y\s+(?:busca(?:me)?|pone(?:me)?|reproduci)\s+(.+)", t)
+    if m:   # «abrí youtube y poné música tranquila»
+        return "buscar_web", {"texto": _limpiar(texto[m.start(2):]), "sitio": _sitio(m.group(1))}
     m = re.match(r"\W*(?:abri|abrime|abre|abrir|ejecuta)\s+(?:el |la |los |las |mi |mis )?(.+)", t)
-    if m and not re.match(r"(?:con|paso|un[ao]?\s+\S+\s+\S+\s+\S+)\b", m.group(1)) and not re.search(r"[:\n]\s", m.group(1)):
+    if m and not re.match(r"(?:con|paso|un[ao]?\s+\S+\s+\S+\s+\S+)\b", m.group(1)) and not re.search(r"[:\n]\s|\sy\s+(?:escrib|pone|pon |busca|manda|toca|hace|deci|guarda|cerra|crea|dibuja|reproduc|imprimi|copia|pega)", m.group(1)):
         return "abrir", {"nombre": _limpiar(texto[m.start(1):])}   # «abrí un debate sobre el clima» es para la IA
 
     m = re.search(r"\b(?:que hora (?:es|son|sera|tenes|tenemos)|(?:decime|me decis|sabes) la hora|la hora es)\b(.*)", t) or re.fullmatch(r"\W*(?:la )?hora()\W*", t)
@@ -152,44 +153,24 @@ def entender(texto, ahora=None):
 
 
 # ---------------------------------------------------------------- cuentas
-_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
-        ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
-
-
 def _en_cuenta(cuenta):
-    """La cuenta con números y signos, o None si hay algo que no es una cuenta."""
-    c = re.sub(r"^(el|la)\s+", "", plano(cuenta))
-    c = re.sub(r"(\d+(?:[.,]\d+)?)\s*(?:%|por ciento)\s+de\s+", r"\1/100*", c)
-    for patron, op in ((r"\bdividido(?: por| entre)?\b", "/"), (r"\belevado a(?: la)?\b", "**"), (r"\bpor\b", "*"),
-                       (r"(?<=\d)\s*x\s*(?=\d)", "*"), (r"\bmas\b", "+"), (r"\bmenos\b", "-"), (r"\^", "**")):
-        c = re.sub(patron, op, c)
-    c = c.replace(",", ".").replace("÷", "/").replace("×", "*").strip(" ?¿!¡=")
-    return c if re.fullmatch(r"[\d\s.+\-*/()]{1,80}", c) and re.search(r"\d", c) else None
+    """¿Es una cuenta de verdad, y no «la mitad de un tercio»?"""
+    try:
+        return alinstante.cuenta(re.sub(r"^(?:el|la)\s+", "", plano(cuenta))) is not None
+    except (ZeroDivisionError, ValueError):
+        return True
 
 
 def calcular(cuenta):
-    c = _en_cuenta(cuenta)
-    if not c:
-        raise ErrorAsistente("No entendí la cuenta. Probá con «cuánto es 25 por 4».")
-
-    def ev(n):
-        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
-            return n.value
-        if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
-            a, b = ev(n.left), ev(n.right)
-            if isinstance(n.op, ast.Pow) and (abs(b) > 64 or abs(a) > 1e6):
-                raise ErrorAsistente("Ese número es demasiado grande para mí.")
-            return _OPS[type(n.op)](a, b)
-        if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
-            return _OPS[type(n.op)](ev(n.operand))
-        raise ErrorAsistente("No entendí la cuenta.")
     try:
-        r = ev(ast.parse(c, mode="eval").body)
+        r = alinstante.cuenta(re.sub(r"^(?:el|la)\s+", "", plano(cuenta)))
     except ZeroDivisionError:
         raise ErrorAsistente("No se puede dividir por cero.")
-    except (SyntaxError, OverflowError):
+    except ValueError:
+        raise ErrorAsistente("Ese número es demasiado grande para mí.")
+    if r is None:
         raise ErrorAsistente("No entendí la cuenta. Probá con «cuánto es 25 por 4».")
-    return str(int(r)) if float(r).is_integer() else f"{r:.6g}".replace(".", ",")
+    return alinstante.escrito(r, 6)
 
 
 # ---------------------------------------------------------------- ejecutar
