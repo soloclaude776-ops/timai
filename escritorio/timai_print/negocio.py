@@ -1623,6 +1623,7 @@ class Negocio:
         self.a, self.config, self.eventos = almacen, config, eventos
         self._copia, self.error_copia, self._parar, self._precios_antes = None, "", threading.Event(), None
         self._avisados, self.ultima = set(), ({}, 0)
+        self.veces, self.vuelta, self.volviendo = 0, [], False   # lo último que se hizo escribiendo, para «deshacer» (quitar.py)
         with almacen._lock:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
@@ -1727,6 +1728,7 @@ class Negocio:
         return plata(c, self.moneda)
 
     def _cambio(self):
+        self.veces += 1
         if self.eventos:
             self.eventos.publicar("negocio", {})
             if not self._copia:   # una sola copia por tanda de cambios
@@ -2889,7 +2891,13 @@ class Negocio:
             self.a._hacer("UPDATE neg_movimientos SET monto=? WHERE id=?", monto, u["id"])
             self._cambio()
             return {"texto": f"Corregido: {_LA.get(u['tipo'], 'el ' + u['tipo'])}{' de ' + u['que'] if u['que'] else ''} queda en {S(monto)}{' en total' if n != 1 else ''}. Antes decía {S(u['monto'])}."}
+        if que == "quitar":
+            return quitar.hacer(self, pedido)
         if que == "deshacer":
+            if pedido.get("notas"):
+                if r := quitar.deshacer(self):
+                    return r
+                self.volviendo = True   # borrar lo último dos veces borra dos cosas, no la trae de vuelta
             u = self.a._uno("SELECT * FROM neg_movimientos WHERE ?='' OR tipo=? ORDER BY id DESC LIMIT 1", pedido["tipo"], pedido["tipo"])
             nota = self.a._uno("SELECT * FROM neg_notas ORDER BY id DESC LIMIT 1") if pedido.get("notas") else None
             q = self.a._uno("SELECT * FROM neg_arqueos ORDER BY creado DESC, id DESC LIMIT 1") if pedido.get("notas") else None
@@ -3231,7 +3239,7 @@ class Negocio:
         return {**r, "texto": r["texto"] + "\n" + "\n".join(lineas), "opciones": [{"texto": "Actualizar mis costos", "insumos": list(nuevos.values())}]} if nuevos else r
 
     def escribir(self, texto):
-        r = self._escribir(texto)
+        r = quitar.recordando(self, texto, lambda: self._escribir(texto))
         if isinstance(r, dict) and not r.get("falta") and not r.get("chat"):   # «pedido de Ana»: lo que hay que saber de Ana
             if r.get("nota"):
                 n = next((n["texto"] for n in self.notas() if n["id"] == r["nota"]), "")
@@ -3264,4 +3272,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

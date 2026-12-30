@@ -23,6 +23,7 @@ from .impresora.bambu import ImpresoraBambu
 from .impresora.camara import CamaraBambu
 from .mente import ErrorMente, programada, resumen_impresora
 from .negocio import ErrorNegocio, Negocio, entender as entender_negocio
+from . import quitar
 from .plugins import GestorPlugins
 from .relay_cliente import ErrorRelay
 from .retiro import Retiro
@@ -215,7 +216,7 @@ class Nucleo:
         if not self.negocio.activo or not (pedido := entender_negocio(texto, self.negocio)):
             return None
         try:
-            return self.negocio.hacer(pedido)
+            return quitar.recordando(self.negocio, texto, lambda: self.negocio.hacer(pedido))
         except ErrorNegocio as e:
             return {"texto": str(e)}
 
