@@ -1012,6 +1012,8 @@ def _consulta(p, o, neg):
         c = neg.contacto(o[m.start("c"):m.end("c")])
         return {"que": "sumar", "tipo": "venta", "cosa": "", "contacto": c["id"], "periodo": _periodo_dicho(m["per"], "")} if c else _no_esta(o[m.start("c"):m.end("c")])
     if m := (re.fullmatch(rf"cuanto (?:llevo |he )?(?P<tipo>vendi|vendido|vendimos|gaste|gastado|gastamos) (?:de |en )(?P<cosa>.+?)(?: {_PERIODO})?", p) or re.fullmatch(rf"cuant[oa]s (?P<cosa>.+?) (?P<tipo>vendi|vendimos)(?: {_PERIODO})?", p)):
+        if re.search(r"\b(?:ultim[oa]s?|desde|hasta|entre|hace|antes|despues)\b", m["cosa"]) and not neg.producto(m["cosa"])[0]:   # una fecha que no entendió no es «no hay nada»
+            return {"que": "falta", "texto": "No entendí de qué fechas. Probá, por ejemplo: «cuánto vendí del 1 al 15», «en los últimos 7 días» o «en noviembre»."}
         return {"que": "sumar", "tipo": "venta" if m["tipo"][0] == "v" else "gasto", "cosa": m["cosa"], "contacto": None, "periodo": _periodo_dicho(m["per"])}
     if m := re.fullmatch(rf"cuantas horas (?:llevo |he )?(?:trabaje|trabajado|trabajadas|trabajamos|hice|hicimos|cobre|vendi)(?: (?:para|a|en lo de|con) (?P<c>[^\d$,]{{2,40}}?))?(?: {_PERIODO})?", p):
         c = neg.contacto(o[m.start("c"):m.end("c")]) if m["c"] else None
@@ -2129,7 +2131,8 @@ class Negocio:
             self.a._hacer("UPDATE neg_productos SET stock=ROUND(stock+?,3) WHERE id=? AND stock IS NOT NULL", unidades, producto)
 
     # ---- movimientos
-    def movimientos(self, desde="", hasta="9999", contacto=None, limite=2000):
+    def movimientos(self, desde="", hasta="9999", contacto=None, limite=None):
+        limite = limite or (10 ** 6 if desde or contacto else 2000)   # para sumar un año entero hacen falta todas
         return self.a._leer("""SELECT m.*, c.nombre AS contacto FROM neg_movimientos m LEFT JOIN neg_contactos c ON c.id=m.contacto_id
             WHERE m.fecha>=? AND m.fecha<=? AND (? IS NULL OR m.contacto_id=?) ORDER BY m.fecha DESC, m.id DESC LIMIT ?""", desde, hasta, contacto, contacto, limite)
 
@@ -3274,4 +3277,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, existencias, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
