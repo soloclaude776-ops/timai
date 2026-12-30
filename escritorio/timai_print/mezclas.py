@@ -35,6 +35,15 @@ def _lista(neg, *frases):
     return {"que": "varios", "lista": l} if len(l) > 1 else l[0]
 
 
+def _varios(q, n):
+    """«corte» → «cortes» cuando son más de uno y estaba en singular."""
+    a, *resto = q.split(" ")
+    if n == 1 or re.search(r"s$", a, re.I):
+        return q
+    a = a[:-2] + "ones" if a.endswith("ón") else a[:-2] + "ines" if a.endswith("ín") else a[:-1] + "ces" if a.endswith("z") else a + ("s" if a[-1].lower() in "aeiouéá" else "es")
+    return " ".join([a, *resto])
+
+
 def _suelto(q, n):
     """«tortas» → «torta» cuando es una sola."""
     if n != 1:

@@ -25,6 +25,12 @@ _CUANTO = re.compile(rf"cuanto (?:me )?paga {_C}(?: {_CADA})?")
 _SACA = [re.compile(x) for x in (rf"{_C} (?:ya no|no) (?:me )?paga mas(?: {_CADA})?|(?P<c2>[^\d$,:?]{{2,40}}?) ya no (?:me )?paga(?: {_CADA})", rf"(?:saca|borra|quita|elimina)(?:me|r|le)? (?:la |el )?{_ES} (?:de|a) {_C}")]
 
 
+_JUNTOS = re.compile(r"(?P<l>[^\d$:?]{2,40}?(?:, [^\d$:?]{2,40}?)*) y (?P<u>[^\d$,:?]{2,40}?) (?:ya )?(?:me |nos )?pagaron (?:el mes|este mes|la mensualidad|el abono|la cuota)")
+_PLATA = re.compile(rf"{_C} (?:ya )?(?:me |nos )?(?:pago|dio|abono) {_V}(?: pesos)?(?P<mes> (?:del mes|de la mensualidad|del abono|de este mes|de la cuota))?")
+_SUBE = re.compile(rf"(?:subi|subile|aumenta|aumentale|bajale|cambiale|ponele) (?:(?:la |el )?{_ES} )?a {_C} a {_V}(?: pesos)?(?: {_CADA})?")
+_SUBE_TODAS = re.compile(r"(?:subi|aumenta|subir|aumentar) (?:todas )?(?:las mensualidades|los abonos) (?:un |en un |el )?(?P<n>\d{1,3}) ?(?:%|por ciento)")
+
+
 def leer(c):
     """(monto, día, desde) de un contacto, o None."""
     try:
@@ -106,7 +112,7 @@ def entender(p, o, neg, pregunta, hoy=None):
     hoy = hoy or date.today()
     de = lambda m, g: o[m.start(g):m.end(g)]
     dice, falta = lambda t: {"que": "dice", "texto": t}, lambda t, **k: {"que": "falta", "texto": t, **k}
-    if not re.search(r"\b(?:mes|meses|mensual\w*|abonos?|cuota|pago|abono|paga)\b", p):
+    if not re.search(r"\b(?:mes|meses|mensual\w*|abonos?|cuota|pago|abono|paga|pagaron|subile|aumentale|bajale|cambiale|ponele)\b", p):
         return None
     if _FALTAN.fullmatch(p):
         con = [(c, faltan(neg, c, hoy)) for c in neg.contactos() if leer(c)]
@@ -126,6 +132,24 @@ def entender(p, o, neg, pregunta, hoy=None):
         return dice(f"{c['nombre']}: {para_ver(neg, hoy)[c['id']][0].lower()}{para_ver(neg, hoy)[c['id']][1:]}.")
     if pregunta:
         return None
+    if m := _JUNTOS.fullmatch(p):
+        cs = [neg.contacto(x.strip()) for x in [*de(m, "l").split(","), de(m, "u")]]
+        if not all(c and leer(c) for c in cs) or len({c["id"] for c in cs}) < len(cs):
+            return None
+        al_dia = [c["nombre"] for c in cs if not faltan(neg, c, hoy)]
+        return falta(f"{_y(al_dia)} ya {'estaba' if len(al_dia) == 1 else 'estaban'} al día. Decime solo quién te pagó ahora.") if al_dia else {"que": "mensual", "varios": [{"contacto": c["id"], "mes": faltan(neg, c, hoy)[0]} for c in cs]}
+    if m := _SUBE_TODAS.fullmatch(p):
+        return {"que": "mensual", "sube": int(m["n"])} if any(leer(c) for c in neg.contactos()) and 0 < int(m["n"]) <= 300 else None
+    if (m := _SUBE.fullmatch(p)) and (c := neg.contacto(de(m, "c"))) and leer(c):
+        return {"que": "mensual", "quien": c["nombre"], "monto": round(N._valor(m) * 100), "dia": 0}
+    if (m := _PLATA.fullmatch(p)) and (c := neg.contacto(de(m, "c"))) and (x := leer(c)) and c["me_debe"] <= 0 and (l := faltan(neg, c, hoy)):
+        v = round(N._valor(m) * 100)
+        if v == x[0]:
+            return {"que": "mensual", "contacto": c["id"], "mes": l[0], "medio": ""}
+        if m["mes"] and v < x[0]:
+            return {"que": "mensual", "contacto": c["id"], "mes": l[0], "medio": "", "parte": v}
+        if v < x[0]:
+            return falta(f"¿Es una parte de {_nombre_mes(l[0], hoy)}? {c['nombre']} paga {neg.plata(x[0])} por mes.", opciones=[{"texto": "Sí, una parte", "frase": f"{c['nombre']} me pagó {N.corto(v / 100)} del mes"}, {"texto": "No, es otra cosa", "frase": f"le cobré {N.corto(v / 100)} a {c['nombre']}"}])
     for r in _SACA:
         if (m := r.fullmatch(p)) and (c := neg.contacto(de(m, "c" if m["c"] else "c2"))) and leer(c):
             return {"que": "mensual", "contacto": c["id"], "saca": True}
@@ -167,6 +191,14 @@ def entender(p, o, neg, pregunta, hoy=None):
 def hacer(neg, d, hoy=None):
     hoy = hoy or date.today()
     este = hoy.isoformat()[:7]
+    if "varios" in d:
+        return {"texto": "\n".join(hacer(neg, x, hoy)["texto"] for x in d["varios"])}
+    if "sube" in d:
+        l = [(c, leer(c)) for c in neg.contactos() if leer(c)]
+        for c, (v, dia, desde) in l:
+            neg.a._hacer("UPDATE neg_contactos SET mensual=? WHERE id=?", f"{min(round(v * (100 + d['sube']) / 1000) * 10, N.TOPE)}/{dia}/{desde}", c["id"])
+        neg._cambio()
+        return {"texto": f"Listo, subí un {d['sube']}% lo que te {'paga' if len(l) == 1 else 'pagan'} por mes:\n" + "\n".join(f"• {c['nombre']}: {neg.plata(leer(c)[0])}" for c in neg.contactos() if leer(c))}
     if "monto" in d:
         id, nuevo = (c["id"], False) if (c := neg.contacto(d["quien"])) else (neg._persona(d["quien"]), True)
         c = next(c for c in neg.contactos() if c["id"] == id)
@@ -187,6 +219,10 @@ def hacer(neg, d, hoy=None):
         neg._cambio()
         return {"texto": f"Listo, {c['nombre']} ya no paga por mes. Lo que te pagó queda anotado."}
     v = leer(c)[0]
+    if d.get("parte"):   # el mes queda fiado y lo que dio es un cobro: el resto lo debe
+        neg.anotar("venta", v, _detalle(d["mes"]), 1, c["nombre"], 1, hoy.isoformat())
+        neg.anotar("cobro", d["parte"], "", None, c["nombre"], 0, hoy.isoformat())
+        return {"texto": f"Anotado: {c['nombre']} te pagó {neg.plata(d['parte'])} de {_nombre_mes(d['mes'], hoy)}. Te debe {neg.plata(v - d['parte'])}."}
     neg.anotar("venta", v, _detalle(d["mes"]), 1, c["nombre"], 0, hoy.isoformat(), medio=d.get("medio", ""))
     l = faltan(neg, c, hoy)
     return {"texto": f"Anotado: {c['nombre']} te pagó {_nombre_mes(d['mes'], hoy)}, {neg.plata(v)}." + (f" Le falta {_y([_nombre_mes(m, hoy) for m in l])}." if l else " Está al día.")}

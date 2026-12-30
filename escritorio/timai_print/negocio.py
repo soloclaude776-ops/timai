@@ -2511,6 +2511,10 @@ class Negocio:
             return cumples.anotar(self, pedido)
         if que == "mensual":
             return mensual.hacer(self, pedido)
+        if que == "mensaje":
+            return avisale.hacer(self, pedido)
+        if que == "conversa":
+            return conversa.hacer(self, pedido)
         if que == "ver_meta":
             return {"texto": x["texto"] if (x := self.analisis()["meta"]) else "Todavía no pusiste una meta. Decime, por ejemplo: «mi meta es vender 50000 por mes»."}
         if que == "promesa":
@@ -2860,6 +2864,9 @@ class Negocio:
             if otro and (u["creado"] or 0) - (otro["creado"] or 0) < 0.5:
                 return {"texto": "Lo último fueron varias cuentas juntas. Tocá los tres puntitos de la que está mal y cambiala.", "falta": True}
             n, monto = u["cantidad"] or 1, pedido["monto"]
+            una = u["monto"] / n
+            if u["cantidad"] and u["que"] and not pedido["cada"] and not pedido["claro"] and not monto % 100 and not una % 100 and monto < una / 15:   # «un corte» y «no, eran 2»: nadie cobra $2
+                return self.escribir(f"eran {monto // 100} {mezclas._suelto(mezclas._varios(u['que'], monto // 100), monto // 100)}")
             if n != 1 and monto < u["monto"] / 5 and not pedido["cada"] and not pedido["claro"]:   # «eran 3»: ¿tres tortas o tres pesos?
                 return {"texto": "¿Cambió la cantidad o la plata? Si es la plata, decime el total: «eran 600 pesos». Si es la cantidad, escribí «borrá lo último» y anotalo de nuevo.", "falta": True, **({"opciones": [{"texto": f"Son {corto(monto / 100)} {u['que']}", "frase": f"eran {corto(monto / 100)} {u['que']}"}]} if u["que"] and monto % 100 == 0 else {})}
             monto = round(monto * n) if pedido["cada"] else monto
@@ -3243,4 +3250,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import anual, atajos, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import anual, atajos, avisale, conversa, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

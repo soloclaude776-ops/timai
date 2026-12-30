@@ -106,7 +106,7 @@ def entender(p, o, neg, pregunta, hoy=None):
     if m := _FALTO.fullmatch(p):
         l = _turnos(neg, de(m, "c"))
         if l and l[0]["para"] <= (hoy or date.today()).isoformat():
-            return otra(f"{de(m, 'c')} canceló el turno")
+            return otra(f"cancelá el turno de {de(m, 'c')} del {int(l[0]['para'][8:])}/{int(l[0]['para'][5:7])}")
     # ---- mercadería sin cuenta de stock, y presupuesto sin cantidades
     if (m := _LLEGO.fullmatch(p)) and (x := hay(de(m, "q"))) and x["stock"] is None and not _servicio(neg, de(m, "q")):
         return {"que": "falta", "texto": f"Todavía no llevo la cuenta de cuántos te quedan de «{x['nombre']}». Con lo que llegó, ¿cuántos hay en total?", "opciones": [{"texto": f"Hay {de(m, 'n')}", "frase": f"quedan {de(m, 'n')} {de(m, 'q')}"}]}

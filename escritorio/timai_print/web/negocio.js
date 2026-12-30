@@ -275,6 +275,7 @@ function cuadroAnotar(recargar) {
       if (r.sacar) dicho.append(boton("Sacarlo", () => intentar(async () => { await post("/api/negocio/borrar-producto", { id: r.sacar }); campo.value = ""; contestar("Listo, lo saqué de Productos."); recargar(); }), { clase: "btn chico" }));
       recargar();
       if (r.presupuesto) return presupuesto(await api("/api/negocio"), r.presupuesto);
+      if (r.mensaje) return mensajePara(`Mensaje para ${r.mensaje.para}`, r.mensaje.telefono, { "": r.mensaje.texto });
       campo.focus();
     });
   };
