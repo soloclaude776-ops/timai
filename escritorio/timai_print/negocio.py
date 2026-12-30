@@ -787,7 +787,7 @@ def _varios(o, neg):
             verbo, grupo = parte[:v.end()], grupo + 1
         junto += parte if junto or v or not verbo else verbo + parte
         sigue = llano(partes[i + 1][0]) if i + 1 < len(partes) else None
-        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue) or re.match(r"(?:una?|media) .+ a \w|a \w+ (?:una?|media) ", sigue) or ("vend" in llano(verbo) and re.match(rf"(?:{'|'.join(CANT)}) ", sigue) and neg.producto(_MEDIO.sub("", _FIADO.sub("", sigue)).split(" ", 1)[1].strip(" ,"))[0])):
+        if sigue is not None and not (re.search(r"\d", sigue) or _VERBO.match(sigue) or re.match(r"(?:una?|media) .+ a \w|a \w+ (?:una?|media) ", sigue) or ("vend" in llano(verbo) and re.match(rf"(?:{'|'.join(CANT)}) ", sigue) and neg.producto(_MEDIO.sub("", _FIADO.sub("", sigue)).partition(" ")[2].strip(" ,"))[0])):
             junto += sep
             continue
         r = _una(junto, neg)
@@ -2480,6 +2480,13 @@ class Negocio:
             return ofertas.hacer(self, pedido)
         if que == "cambio":
             return ventas.hacer(self, pedido)
+        if que == "compra_devuelta":
+            return vueltas.hacer(self, pedido)
+        if que == "hice_y_vendi":
+            self.hacer(pedido["hice"])
+            venta = self.hacer(pedido["vendi"])
+            quedan = next(x["stock"] for x in self.productos() if x["id"] == pedido["hice"]["producto"])
+            return {**venta, "texto": f"{venta['texto']} Sumé las {corto(pedido['hice']['stock'])} que hiciste y te quedan {corto(quedan)}."}
         if que == "pedido":
             return pedidos.hacer(self, pedido)
         if que == "aprender":
@@ -3231,4 +3238,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import atajos, cuotas, cumples, dichos, enredos, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import atajos, cuotas, cumples, dichos, enredos, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
