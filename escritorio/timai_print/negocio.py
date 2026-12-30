@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS neg_contactos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, telefono TEXT DEFAULT '',
-  nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '', cumple TEXT DEFAULT '');
+  nota TEXT DEFAULT '', creado REAL, cobrar TEXT DEFAULT '', cumple TEXT DEFAULT '', mensual TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0,
   stock REAL, minimo REAL, creado REAL, costo INTEGER DEFAULT 0, receta TEXT DEFAULT '', unidad TEXT DEFAULT '', promo_n INTEGER DEFAULT 0, promo_precio INTEGER DEFAULT 0, antes INTEGER DEFAULT 0, hasta TEXT DEFAULT '', prox TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
@@ -44,7 +44,7 @@ NETO = "CASE tipo WHEN 'venta' THEN monto WHEN 'devolucion' THEN -monto ELSE 0 E
 MONEDAS = ("$", "US$", "€", "R$", "₲", "S/", "Bs")
 # Lo que va en una copia de seguridad: tabla → columnas y de qué clase es cada una.
 TABLAS = {
-    "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str, "cumple": str},
+    "neg_contactos": {"id": int, "nombre": str, "telefono": str, "nota": str, "creado": float, "cobrar": str, "cumple": str, "mensual": str},
     "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str, "unidad": str, "promo_n": int, "promo_precio": int, "antes": int, "hasta": str, "prox": str},
     "neg_cuotas": {"id": int, "movimiento_id": int, "n": int, "cada": str, "primera": str},
     "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
@@ -1627,7 +1627,7 @@ class Negocio:
             almacen._db.executescript(ESQUEMA)
             if not any(c[1] == "costo" for c in almacen._db.execute("PRAGMA table_info(neg_productos)")):   # venía de la 0.7.3 o antes
                 almacen._db.execute("ALTER TABLE neg_productos ADD COLUMN costo INTEGER DEFAULT 0")
-            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta"), ("neg_productos", "prox")):   # venía de una versión de antes
+            for tabla, col in (("neg_contactos", "cobrar"), ("neg_contactos", "cumple"), ("neg_contactos", "mensual"), ("neg_movimientos", "medio"), ("neg_notas", "hora"), ("neg_productos", "receta"), ("neg_productos", "unidad"), ("neg_productos", "hasta"), ("neg_productos", "prox")):   # venía de una versión de antes
                 if not any(c[1] == col for c in almacen._db.execute(f"PRAGMA table_info({tabla})")):
                     almacen._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} TEXT DEFAULT ''")
             for col in ("promo_n", "promo_precio", "antes"):   # venía de la 0.9.37 o antes
@@ -1681,13 +1681,13 @@ class Negocio:
         ayer = {(ahora.date() - timedelta(days=n)).isoformat() for n in (1, 7)}   # lo que no pagó se recuerda al otro día y a la semana, no todos los días
         pagan = [x for x in self.contactos() if x["me_debe"] > 0 and x["cobrar"] and (x["cobrar"] == hoy or x["cobrar"] in ayer)]
         vencen = [f for f in self.fijos(ahora.date()) if f["vence"] and not f["pagado"] and (f["vence"] == hoy or f["vence"] in ayer)]
-        cumplen = cumples.de_hoy(self, ahora.date())
+        cumplen, del_mes = cumples.de_hoy(self, ahora.date()), mensual.para_avisar(self, ahora.date())
         arrancan = [p for p in self.productos() if p["antes"] and (p["prox"] or "")[:10] == hoy]
         clave, fecha = fechas.para_avisar(self, ahora.date(), c.get("fecha_avisada", ""))
-        if not l and not pagan and not vencen and not cumplen and not arrancan and not fecha and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
+        if not l and not pagan and not vencen and not cumplen and not del_mes and not arrancan and not fecha and not self.a._uno("SELECT 1 AS x FROM neg_notas WHERE para<>'' LIMIT 1"):
             return ""   # nunca anotó un pedido con fecha: ni se toca la configuración
         self.config.actualizar({"negocio": {"avisado": hoy, **({"fecha_avisada": clave} if clave else {})}})
-        if not l and not pagan and not vencen and not cumplen and not arrancan and not fecha:
+        if not l and not pagan and not vencen and not cumplen and not del_mes and not arrancan and not fecha:
             return ""
         de_hoy, tarde = [x for x in l if x["para"] == hoy], [x for x in l if x["para"] < hoy]
         corta = lambda x: (x["texto"].replace("\n• ", ", ").replace(", ", ": ", 1) if "\n• " in x["texto"] else x["texto"]).split("\n")[0][:90]
@@ -1702,6 +1702,7 @@ class Negocio:
         for lista, frase in (([f for f in vencen if f["vence"] == hoy], "Hoy vence"), ([f for f in vencen if f["vence"] < hoy], "Falta pagar")):
             if lista:
                 partes.append(f"{frase}: " + ", ".join(f"{f['que'].lower()} ({self.plata(f['monto'])})" for f in lista[:4]) + ".")
+        partes += del_mes
         if cumplen:
             partes.append(f"Hoy {'cumple' if len(cumplen) == 1 else 'cumplen'} años " + ", ".join(c["nombre"] for c in cumplen[:4]) + (f" y {len(cumplen) - 4} más" if len(cumplen) > 4 else "") + ": tenés el saludo listo en Inicio.")
         if fecha:
@@ -1830,7 +1831,7 @@ class Negocio:
             for m in d["datos"]["neg_contactos"]:
                 if m.get("cobrar"):
                     date.fromisoformat(m["cobrar"])
-                if m.get("cumple") and not cumples.vale(str(m["cumple"])):
+                if m.get("cumple") and not cumples.vale(str(m["cumple"])) or m.get("mensual") and not mensual.vale(m["mensual"]):
                     raise mala
             nuevo = {k: str(d["negocio"].get(k) or "")[:160] for k in ("nombre", "rubro", "moneda", "whatsapp") if k != "whatsapp" or d["negocio"].get(k)}   # las copias viejas no lo traen
             if (meta := d["negocio"].get("meta")) and isinstance(meta, int) and not isinstance(meta, bool) and 0 < meta <= TOPE:
@@ -2416,7 +2417,7 @@ class Negocio:
         cs = self.contactos()
         dias = {f["fecha"]: max(f["v"], 0) for f in self.a._leer(f"SELECT fecha, SUM({NETO}) AS v FROM neg_movimientos WHERE tipo IN ('venta','devolucion') AND fecha>=? GROUP BY fecha", (hoy - timedelta(days=13)).isoformat())}
         return {"config": {**self.config.get("negocio"), "moneda": self.moneda}, "mes": mes, "ano": anual.de_la_imagen(self, hoy), "analisis": self.analisis(mes), "hoy": hoy.isoformat(), "fechas": [(q.split(" y ")[0], f.isoformat()) for q, f in fechas_del_ano(hoy)[:6] if "a confirmar" not in q and "Mujer" not in q], "total_hoy": self.totales(hoy.isoformat(), hoy.isoformat()),
-                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy), "efectivo": self.efectivo(),
+                "total_mes": self.totales(f"{mes}-01", f"{mes}-31"), "movimientos": self.movimientos(f"{mes}-01", f"{mes}-31"), "contactos": cs, "mensuales": mensual.para_ver(self), "productos": self.productos(), "insumos": self.insumos(), "notas": self.notas(), "fijos": self.fijos(hoy), "efectivo": self.efectivo(),
                 "me_deben": sum(max(c["me_debe"], 0) for c in cs), "senas": sum(max(-c["me_debe"], 0) for c in cs), "debo": sum(max(c["le_debo"], 0) for c in cs), "hay_algo": bool(self.a._uno("SELECT 1 AS x WHERE EXISTS(SELECT 1 FROM neg_movimientos) OR EXISTS(SELECT 1 FROM neg_notas) OR EXISTS(SELECT 1 FROM neg_fijos)")),
                 "dias": [[d.isoformat(), dias.get(d.isoformat(), 0)] for d in (hoy - timedelta(days=n) for n in range(13, -1, -1))]}
 
@@ -2508,6 +2509,8 @@ class Negocio:
             return repartidos.hacer(self, pedido)
         if que == "cumple":
             return cumples.anotar(self, pedido)
+        if que == "mensual":
+            return mensual.hacer(self, pedido)
         if que == "ver_meta":
             return {"texto": x["texto"] if (x := self.analisis()["meta"]) else "Todavía no pusiste una meta. Decime, por ejemplo: «mi meta es vender 50000 por mes»."}
         if que == "promesa":
@@ -3240,4 +3243,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import anual, atajos, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import anual, atajos, cuotas, cumples, dichos, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

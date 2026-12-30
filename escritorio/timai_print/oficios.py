@@ -23,6 +23,7 @@ _LE_HICE = re.compile(rf"(?P<le>les? )?(?P<hice>{'|'.join(_HACER)}) (?:(?P<n>\d{
 _CLASE = re.compile(rf"(?:les? )?(?:di|dimos) (?:(?P<n>\d{{1,3}}|{_CANT}) )?(?P<que>(?:clases?|cursos?|talleres|taller|masajes?|sesion(?:es)?)(?: (?:de|particular(?:es)?)[^\d$,]*?)?)(?: (?P<prep>a|al|para) {_C})?{_PLATA}(?P<cu> cada una?| c/u)?{_FIN}")
 _NOMBRE = re.compile(rf"(?P<venta>vendi |vendimos )?(?:(?P<n>\d{{1,3}}|{_CANT}) )?(?P<que>(?:{_COSA})\b[^\d$,]*?) (?P<prep>a|al|para) {_C}{_PLATA}{_FIN}")
 _LE_VENDI = re.compile(rf"(?P<a>les? vend(?:i|imos) (?:a|al) [^\d$,]{{2,40}}?) (?=(?:{_COSA})\b)")
+_HORARIO = re.compile(r"\b(?:a las?|tipo|desde las?|el|el dia) \$?$")   # «turno para Juan mañana a las 17» no son $17
 _ADELANTO = re.compile(rf"(?:le )?(?:di|pague|adelante) {N._N.format('v')} (?:de |como )?(?:adelanto|vale) (?:a|al) (?P<c>[^\d$,]{{2,40}})|(?:le )?(?:di|pague) (?:un |una |el )?(?:adelanto|vale) de {N._N.format('w')} (?:a|al) (?P<c2>[^\d$,]{{2,40}})")
 _ANTES = (re.compile(r"(?i)^(?:uy,? |ah,? )?(?:me (?:hab[ií]a )?olvid(?:é|e|ado)|me falt[oó]|no) (?:de )?anot(?:ar|é|e) (?:que )?(?=(?:hoy|ayer|anteayer|el|la|le|les|vend|gast|compr|pagu|cobr)\b|[a-záéíóú]*(?:vend|gast|compr|pagu|cobr))"),)
 
@@ -48,7 +49,7 @@ def acomodar(o, neg):
             return o
         nombre = _HACER[m["hice"]]
         return _vender(m, t, f"{nombre} de {t(m, 'que')}" if nombre and not m["n"] else f"{nombre + ' de ' if nombre else ''}{t(m, 'que')}", c, neg)
-    if (m := _NOMBRE.fullmatch(p)) and not _NO_ES.match(m["c"]):
+    if (m := _NOMBRE.fullmatch(p)) and not _NO_ES.match(m["c"]) and not _HORARIO.search(p[:m.start("v")]):
         c = t(m, "c")
         if m["venta"] or neg.contacto(c) or c[0].isupper() or "fiad" in (m["fin"] or ""):
             return _vender(m, t, t(m, "que"), c, neg)
