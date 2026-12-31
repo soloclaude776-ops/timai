@@ -913,6 +913,8 @@ def desktop():
     <h2 class="titulo">Lo que hace</h2>
     {funciones([
         ("Modo Empresa", "Ventas, gastos, deudas, productos y pedidos, escribiendo como hablás. Y todo lo que necesitás para mostrar lo que hacés."),
+        ("Currículum en PDF", "Lo completás, ves cómo queda y lo bajás. También si buscás tu primer trabajo y nunca trabajaste."),
+        ("Cosas de todos los días", "Un trámite, un paseo, una receta, cuánta carne comprar para el asado o cuántos meses ahorrar para un celular. Lo que cambia lo busca en internet y te dice de dónde lo sacó."),
         ("Piezas 3D", "Decile «un gancho para los auriculares, la mesa tiene 25 mm» y te lo arma. Lo girás, le pedís «más alto» o «12 cm de ancho» y cambia al instante, te avisa si algo no se va a poder imprimir y lo abrís en Bambu Studio."),
         ("Repaso", "Decile qué tenés que estudiar, o soltá tus apuntes en PDF o Word, y te arma las tarjetas. Las que te cuestan vuelven enseguida; las que sabés, cada vez más tarde. Le decís «tengo escrito de historia el viernes» y te las reparte hasta ese día. También te arma un escrito para imprimir. Se las pasás a tus compañeros con un enlace, y las abren sin instalar nada."),
         ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Le decís «explicame con un dibujo el ciclo del agua» y te arma una lámina. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio. Los textos los corregís vos, escribiendo arriba, y en la PC tocás una foto y ponés la tuya, sin gastar mensajes."),
