@@ -28,8 +28,8 @@ const AYUDA = [
     ["Buscame en Wikipedia cuántos habitantes tiene Salto", { modo: "navegar" }], ["Buscame una receta de tortas fritas y pasame los ingredientes", { modo: "navegar" }]] },
   { ico: "codigo", titulo: "Programar", nota: "Trabaja en una carpeta tuya. Ves cada cambio antes de aceptarlo y podés volver atrás.", pc: true, lista: [
     ["Empezar un proyecto", { ir: "#/codigo" }], ["Explicame este código línea por línea: "], ["Escribime un programa en JavaScript que ordene una lista de nombres, y corrélo"]] },
-  { ico: "diseno", titulo: "Diseñar", nota: "Elegís entre varias opciones y después cambiás todo a mano. Se baja en PNG o SVG.", pc: true, lista: [
-    ["Abrir Diseño", { ir: "#/diseno" }], ["Ver las imágenes con IA", { ir: "#/imagenes" }]] },
+  { ico: "diseno", titulo: "Diseñar", nota: "Elegís entre varias opciones y después cambiás todo a mano. Escribí «pasalo a historia» y te hace la copia en ese tamaño. Se baja en PNG o SVG, o lo imprimís.", pc: true, lista: [
+    ["Abrir Diseño", { ir: "#/diseno" }], ["Abrir Piezas 3D", { ir: "#/piezas" }], ["Ver las imágenes con IA", { ir: "#/imagenes" }]] },
   { ico: "texto", titulo: "Escribir", nota: "Pedile el tono: más corto, más serio, más simpático.", lista: [
     ["Escribime un mensaje para avisar que llego tarde, corto y amable"], ["Corregime este texto sin cambiarle el estilo: "], ["Resumime esto en cinco renglones: "]] },
   { ico: "impresora", titulo: "Impresora 3D", nota: "Es opcional: funciona si conectás tu Bambu Lab.", impresora: true, lista: [

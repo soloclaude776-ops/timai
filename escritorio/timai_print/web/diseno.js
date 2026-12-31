@@ -508,6 +508,8 @@ function editorDiseno(raiz, did) {
   const bajarComo = boton("Descargar", () => menu(bajarComo, [
     { ico: "imagen", texto: "Imagen PNG", hacer: () => exportar(1) }, { ico: "imagen", texto: "Imagen PNG, el doble de grande", hacer: () => exportar(2) },
     { ico: "diseno", texto: "SVG (para imprimir o editar)", hacer: () => completo(() => descargar(`${archivo()}.svg`, new XMLSerializer().serializeToString(dibujarDocumento(doc)), "image/svg+xml")) },
+    { ico: "impresora", texto: "Imprimir o guardar en PDF", hacer: () => completo(() => imprimirDiseno(doc, archivo())) },
+    enLaHoja(doc).cols * enLaHoja(doc).filas > 1 ? { ico: "impresora", texto: `Imprimir ${enLaHoja(doc).cols * enLaHoja(doc).filas} en una hoja, para recortar`, hacer: () => completo(() => imprimirDiseno(doc, archivo(), true)) } : null,
     { ico: "copiar", texto: "Copiar como imagen", hacer: () => completo(async () => { const b = await (await fetch(await aImagen(doc, doc.ancho))).blob(); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); aviso("Copiada. Pegala donde quieras con Ctrl+V.", "ok"); }) },
   ]), { ico: "bajar", clase: "btn primario" });
   const archivo = () => (nombre.value.trim() || "diseño").replace(/[\\/:*?"<>|]/g, "");
@@ -516,17 +518,22 @@ function editorDiseno(raiz, did) {
     if (!faltan.length || (await confirmar("Falta completar", `Quedó sin escribir: ${faltan.join(", ")}.`, "Descargar igual"))) return intentar(async () => hacer());
   };
   const exportar = (k) => completo(async () => descargar(`${archivo()}.png`, await (await fetch(await aImagen(doc, doc.ancho * k))).blob()));
+  // El que tenés queda como está: el otro tamaño es una copia.
+  const enTamano = async ([n, w, h]) => { await guardar(); await guardarDisenoNuevo(aOtroTamano(doc, w, h), `${nombre.value.replace(/ \((?:publicación|historia|afiche|presentación|miniatura|tarjeta)\)$/, "")} (${n.toLowerCase()})`, meta.proyecto_id); aviso(`Listo: una copia para ${n.toLowerCase()}. La otra quedó guardada como estaba.`, "ok"); };
   const mas = botonIcono("puntos", "Más opciones", () => menu(mas, [
+    { ico: "diseno", texto: "Pasarlo a otro tamaño…", hacer: () => menu(mas, FORMATOS.filter((f) => f[0] !== "Logo" && Math.abs(f[1] / f[2] - doc.ancho / doc.alto) > 0.02).map((f) => ({ ico: "diseno", texto: `${f[0]} (${f[1]} × ${f[2]})`, hacer: () => intentar(() => enTamano(f)) }))) },
     { ico: "copiar", texto: "Hacer una copia", hacer: () => intentar(async () => { await guardar(); await guardarDisenoNuevo(foto(), `${nombre.value} (copia)`, meta.proyecto_id); }) },
     { ico: "tacho", texto: "Borrar el diseño", peligro: true, hacer: async () => { if (await confirmar("¿Borrar este diseño?", "No se puede recuperar.", "Borrar", true)) intentar(async () => { clearTimeout(porGuardar); porGuardar = null; borrado = true; await post(`/api/disenos/${did}/borrar`); ir("#/diseno"); }); } }]));
   let borrado = false;
   nombre.onchange = guardarLuego;
-  const pedir = el("input", { placeholder: "Pedile un cambio a Timai: «más oscuro», «agregá la fecha»…", "aria-label": "Pedile un cambio a Timai" }), bPedir = el("button", { className: "btn primario", textContent: "Cambiar" });
+  const pedir = el("input", { placeholder: "Pedile un cambio a Timai: «más oscuro», «pasalo a historia»…", "aria-label": "Pedile un cambio a Timai" }), bPedir = el("button", { className: "btn primario", textContent: "Cambiar" });
   const forma = el("form", { className: "pedir-diseno" }, icono("chispa", 18), pedir, bPedir);
   forma.onsubmit = (ev) => {
     ev.preventDefault();
     const pedido = pedir.value.trim();
     if (!pedido) return;
+    const otro = tamanoPedido(pedido);   // «pasalo a historia» no necesita IA
+    if (otro && Math.abs(otro[1] / otro[2] - doc.ancho / doc.alto) > 0.02) { pedir.value = ""; return intentar(() => enTamano(otro)); }
     if (!app.ia.lista) return aviso("Para pedirle cambios hace falta la IA, que viene gratis con tu cuenta. Igual podés tocar cada cosa y cambiarla.", "alerta");
     pedir.disabled = bPedir.disabled = true; bPedir.textContent = "Pensando…"; marcoLienzo.classList.add("pensando-diseno");
     intentar(async () => { const { datos } = await post("/api/disenos/pedir", { pedido, datos: doc }); recordar(); doc = conIds(datos); sel.clear(); pedir.value = ""; escala = 0; encuadrar(); cambio(); })
