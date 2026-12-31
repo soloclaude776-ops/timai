@@ -1,4 +1,4 @@
-"""Lo que tiene una sola respuesta exacta se contesta al instante, sin IA y sin gastar un mensaje: cuentas, porcentajes, medidas, fechas y
+"""Lo que tiene una sola respuesta exacta se contesta al instante, sin IA y sin gastar un mensaje: cuentas, porcentajes, IVA, cuotas, medidas, fechas y
 sorteos. Lo usan la PC y el celular (herramientas/compartir.py lo copia al servidor).
 
 `contestar()` solo mira frases enteras: «explicame cuánto es 15 x 12 paso a paso» sigue siendo para la IA.
@@ -190,6 +190,69 @@ def _cuentas(p, texto):
     return t + "."
 
 
+# ---------------------------------------------------------------- plata: IVA, aguinaldo, cuotas, repartir y regla de tres
+_PLATA = rf"(?:\$ ?|u\$s ?|usd ?)?({_W})(?: ?(?:pesos|dolares|\$))?"
+_TASA = r"(?: (?:al|del|de)(?: el)? (10|22) ?(?:%|por ?ciento)?)?"
+_DECI = r"(?:(?:calcula(?:me|r)?|decime|hace(?:me)?|saca(?:me)?|quiero (?:saber|calcular)|cuanto (?:es|seria|da|queda|sale|son)|(?:a )?cuanto (?:me )?(?:queda|sale)|como (?:queda|calculo)) )"
+
+
+def _centavos(n):
+    """La plata va con dos decimales o ninguno, y el medio centavo para arriba."""
+    n = Fraction(int(abs(n) * 100 + Fraction(1, 2)), 100)
+    e = escrito(n, 2)
+    return e + "0" if re.search(r",\d$", e) else e
+
+
+def _plata(p):
+    p = re.sub(rf"^{_PIDE}", "", p) if not re.match(_DECI, p) else p
+    sumar = (rf"{_DECI}?{_PLATA} (?:mas|\+) (?:el )?iva{_TASA}", rf"{_DECI}{_PLATA} con (?:el )?iva{_TASA}(?: incluido)?", rf"(?:sumale|agregale|ponele|sumar|agregar|sumarle|agregarle) (?:el )?iva{_TASA} a {_PLATA}")
+    sacar = (rf"{_DECI}?{_PLATA} menos (?:el )?iva{_TASA}", rf"{_DECI}{_PLATA} sin (?:el )?iva{_TASA}", rf"(?:sacale|quitale|restale|descontale|sacar|quitar|sacarle|quitarle) (?:el )?iva{_TASA} a {_PLATA}", rf"{_DECI}?(?:el )?precio sin iva{_TASA} de {_PLATA}")
+    for formas, suma in ((sumar, True), (sacar, False)):
+        for i, forma in enumerate(formas):
+            if m := re.fullmatch(forma, p):
+                g = m.groups()
+                tasa, n = (g[0], numero(g[1])) if i >= 2 else (g[1], numero(g[0]))
+                t = int(tasa or 22)
+                if not n:
+                    return None
+                iva = Fraction(int((n * t / 100 if suma else n - n * 100 / (100 + t)) * 100 + Fraction(1, 2)), 100)
+                return f"{_centavos(n)} {'más' if suma else 'sin'} IVA {'es' if suma else 'queda en'} {_centavos(n + iva if suma else n - iva)}. El IVA ({t}%) es {_centavos(iva)}."
+    if m := re.fullmatch(rf"{_DECI}?(?:(?:de |el )*(?:cuanto (?:es|seria) )?)?(?:el )?iva{_TASA} (?:de|a|para|sobre) {_PLATA}", p):
+        t, n = int(m[1] or 22), numero(m[2])
+        if not n:
+            return None
+        return f"Con IVA del {t}%: si {_centavos(n)} ya lo tiene incluido, son {_centavos(n - n * 100 / (100 + t))}. Si hay que sumárselo, son {_centavos(n * t / 100)} y el total queda en {_centavos(n * (100 + t) / 100)}."
+    cobro = rf"(?:gano|cobro|ganando|cobrando|un sueldo de|sueldo de|mi sueldo es(?: de)?|un sueldo nominal de) {_PLATA}(?: (?:nominales?|por mes|al mes|mensuales?))*"
+    meses = rf"(?:,? (?:y |si )?(?:trabaje|trabajando|hace|llevo|por) (?P<k>{_W}) mes(?:es)?(?: trabajados)?)?"
+    if m := re.fullmatch(rf"(?:{_DECI}|(?:cuanto|que) (?:me (?:toca|corresponde|dan|pagan)|cobro|voy a cobrar|es|seria) )?(?:de |el |mi |un )*(?:medio )?aguinaldo(?: (?:me (?:toca|corresponde)))?(?:,? (?:si|con|para|de) (?:{cobro}|{_PLATA})){meses}", p):
+        n, k = numero(m[1] or m[2]), numero(m["k"]) if m["k"] else Fraction(6)
+        if not n or k is None or not 0 < k <= 6 or k.denominator != 1:
+            return None
+        return f"Medio aguinaldo: {_centavos(n * k / 12)}, antes de los descuentos. Es lo cobrado en {'el mes' if k == 1 else f'los {escrito(k)} meses'} ({_centavos(n * k)}) dividido 12, como se hace en Uruguay."
+    if m := re.fullmatch(rf"{_DECI}?(?:de cuanto (?:son|es|queda|quedan) (?:cada cuota|las cuotas) (?:de|si son) )?{_PLATA} en ({_W}) (?:cuotas|pagos)(?: (?:sin (?:recargo|interes(?:es)?)|iguales|con (?:un )?({_NUM}) ?(?:%|por ?ciento)(?: de)? (?:recargo|interes)))*", p):
+        n, k, r = numero(m[1]), numero(m[2]), numero(m[3]) if m[3] else Fraction(0)
+        if not n or not k or k.denominator != 1 or k > 600:
+            return None
+        total = n * (100 + r) / 100
+        return f"{escrito(k)} {'cuota' if k == 1 else 'cuotas'} de {_centavos(total / k)}" + (f". Con el {escrito(r)}% de recargo pagás {_centavos(total)} en total." if r else ", sin contar recargos.")
+    junta = (rf"(?:cuanto (?:paga|pone|le toca a|toca a|es para|tiene que poner) cada uno|cuanto (?:ponemos|pagamos|nos toca)(?: cada uno)?),? si (?:somos|son|eramos) (?P<k>{_W}),? y (?:gastamos|salio|sale|la cuenta (?:es|fue|dio)(?: de)?|pagamos|gastaron|fueron|son) {_PLATA}",
+             rf"(?:somos|son|eramos) (?P<k>{_W}) y (?:gastamos|la cuenta (?:es|fue|dio)(?: de)?|salio|pagamos) {_PLATA},? (?:cuanto (?:paga|pone|le toca a|es para) cada uno|cuanto (?:ponemos|pagamos|nos toca)(?: cada uno)?)",
+             rf"(?:reparti(?:me|r)?|dividi(?:me|r)?|cuanto es|cuanto son) {_PLATA} (?:entre|en|dividido) (?P<k>{_W}) (?:personas|amigos|partes(?: iguales)?)")
+    for i, forma in enumerate(junta):
+        if m := re.fullmatch(forma, p):
+            k, n = numero(m["k"]), numero(m[1 if i == 2 else 2])
+            if not n or not k or k.denominator != 1 or k < 2:
+                return None
+            return f"{_centavos(n / k)} cada {'parte' if 'parte' in p else 'uno'}." + ("" if (n * 100 / k).denominator == 1 else " Está redondeado al centavo.")
+    if m := re.fullmatch(rf"si ({_W}) (?P<u>[a-z]+)(?: de [a-z]+)? (?P<v>cuestan?|valen?|salen?) {_PLATA},? (?:cuanto|a cuanto) (?:me )?(?:cuestan?|valen?|salen?) ({_W})(?: (?P<w>[a-z]+)(?: de [a-z]+)?)?", p):
+        a, precio, b = numero(m[1]), numero(m[4]), numero(m[5])
+        raiz = lambda x: re.sub(r"(?:es|s)$", "", x)
+        if not a or not precio or not b or m["w"] and raiz(m["w"]) != raiz(m["u"]):
+            return None   # tres kilos contra cinco litros no se comparan
+        return f"{_centavos(precio * b / a)}. Cada uno sale {_centavos(precio / a)}." if a != 1 else f"{_centavos(precio * b)}."
+    return None
+
+
 # ---------------------------------------------------------------- medidas
 def _u(*l):
     return l
@@ -311,6 +374,6 @@ def contestar(texto, ahora=None, azar=None):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return _fechas(p, hoy) or _medidas(p) or _cuentas(p, texto)
+        return _fechas(p, hoy) or _plata(p.replace("¿", "")) or _medidas(p) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None
