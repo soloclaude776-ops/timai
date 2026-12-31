@@ -111,6 +111,40 @@ try {
     addEventListener("keydown", teclas, true);
   };
 
+  /* ---- mover partes: acá se elige y se marca; los cambios los hace la app sobre el código. Cada parte trae su número en data-tp */
+  let elegida = null, marcaMover = null, roce = null;
+  const cuadroEn = (c, n) => { if (!n || !n.isConnected) { c.style.opacity = 0; return; } const r = n.getBoundingClientRect(); Object.assign(c.style, { left: r.left - 3 + "px", top: r.top - 3 + "px", width: r.width + 6 + "px", height: r.height + 6 + "px", opacity: 1 }); };
+  const conNumero = (n) => (n && n.nodeType === 1 ? n.closest("[data-tp]") : null);
+  const alLado = (n) => { const r = n.getBoundingClientRect(); return [n.previousElementSibling, n.nextElementSibling].some((v) => { if (!v || !v.hasAttribute("data-tp")) return false; const q = v.getBoundingClientRect(); return q.width > 0 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) / 2 && (q.left >= r.right - 2 || q.right <= r.left + 2); }); };
+  const elegirParte = (n) => {
+    elegida = n < 0 ? null : document.querySelector('[data-tp="' + n + '"]'); roce.style.opacity = 0;
+    if (elegida) { const r = elegida.getBoundingClientRect(); if (r.bottom < 40 || r.top > innerHeight - 40) elegida.scrollIntoView({ block: "center", behavior: "instant" }); }
+    cuadroEn(marcaMover, elegida);
+    if (elegida) decir({ timai: "parte", n, fila: alLado(elegida), texto: (elegida.innerText || elegida.getAttribute("alt") || elegida.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 40) });
+  };
+  const tocarParte = (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.type !== "click") return; const n = conNumero(e.target); decir({ timai: "tocada", n: n ? Number(n.dataset.tp) : -1 }); };
+  const alCorrer = () => { cuadroEn(marcaMover, elegida); roce.style.opacity = 0; decir({ timai: "lugar", y: scrollY }); };
+  const teclaMover = (e) => { const t = (e.ctrlKey || e.metaKey) && /^z$/i.test(e.key) ? "Deshacer" : e.key; e.stopImmediatePropagation(); if (/^(Escape|Delete|Deshacer)$/.test(t) || (elegida && /^Arrow/.test(t))) { e.preventDefault(); if (e.type === "keydown") decir({ timai: "teclamover", tecla: t }); } };
+  const moverPartes = (n, y) => {
+    if (!marcaMover) {
+      [marcaMover, roce] = ["3px solid #14b8a6", "2px dashed #14b8a6"].map((b) => { const c = document.createElement("div"); c.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;opacity:0;border-radius:6px;box-sizing:border-box;border:" + b; document.documentElement.append(c); return c; });
+      for (const t of ["pointerdown", "mousedown", "click", "submit"]) addEventListener(t, tocarParte, true);
+      addEventListener("mousemove", (e) => { const m = conNumero(e.target); cuadroEn(roce, m === elegida ? null : m); }, true);
+      for (const t of ["scroll", "resize"]) addEventListener(t, alCorrer, true);
+      addEventListener("keydown", teclaMover, true);
+      new ResizeObserver(() => cuadroEn(marcaMover, elegida)).observe(document.body);
+    }
+    scrollTo({ top: y, behavior: "instant" }); elegirParte(n);
+  };
+
+  /* ---- imprimir: con sus colores, y pasando antes por toda la página para que aparezca lo que se muestra recién al bajar */
+  const imprimir = async () => {
+    const s = document.createElement("style"), y = scrollY, alto = document.documentElement.scrollHeight, paso = Math.max(innerHeight * 0.8, alto / 40);
+    s.textContent = "@media print{*{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important}section,article,li,figure,img{break-inside:avoid}}"; document.head.append(s);
+    for (let h = 0; h < alto; h += paso) { scrollTo({ top: h, behavior: "instant" }); await new Promise((ok) => setTimeout(ok, 40)); }
+    scrollTo({ top: y, behavior: "instant" }); await new Promise((ok) => setTimeout(ok, 500)); print(); s.remove();
+  };
+
   /* ---- la página mientras se escribe: se compara con lo que ya está y se cambia solo lo nuevo */
   const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const entrar = (n) => { if (!quieto && n.nodeType === 1 && n.animate) n.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "ease-out" }); };
@@ -152,6 +186,9 @@ try {
     if (e.source !== parent || !x) return;
     if (x.timai === "vivo") vivo(String(x.html));
     else if (x.timai === "escribir") escribir(x.textos, x.fotos);
+    else if (x.timai === "mover") moverPartes(Number(x.n), Number(x.y) || 0);
+    else if (x.timai === "parte" && marcaMover) elegirParte(Number(x.n));
+    else if (x.timai === "imprimir") imprimir();
     else if (x.timai === "ponerfoto") { for (const n of document.images) if (de.has(n) && de.get(n).k === x.clave && (lugarFoto(n) === x.n)) { n.removeAttribute("srcset"); n.addEventListener("load", () => { if (marca) marcar(n); }, { once: true }); n.src = x.src; } }
     else if (x.timai === "senalar") {
       apagar();

@@ -4,7 +4,7 @@
 // La página corre aislada y sin internet: lo que haga la IA adentro no sale de ahí.
 const AISLAR = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">`;
 let VIGIA = "";
-const vigiaLista = fetch("vigia.js?v=5").then((r) => r.text()).then((t) => { VIGIA = `<script>${t.replace(/\r?\n\s*/g, " ")}</` + "script>"; }).catch(() => {});
+const vigiaLista = fetch("vigia.js?v=6").then((r) => r.text()).then((t) => { VIGIA = `<script>${t.replace(/\r?\n\s*/g, " ")}</` + "script>"; }).catch(() => {});
 const esSVG = (codigo, lengua) => /^svg$/i.test(lengua || "") || /^\s*(<\?xml[^>]*>\s*)?<svg/i.test(codigo);
 function paraVer(codigo, lengua, vigilar = true) {
   const html = esSVG(codigo, lengua) ? `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff"><style>svg{max-width:90vw;max-height:90vh}</style>${codigo}</body>` : codigo;
@@ -79,12 +79,14 @@ class PanelVista {
     this.cual = el("small"); this.versiones = el("div", { className: "panel-versiones", hidden: true }, this.antes, this.cual, this.despues);
     this.bSenalar = el("button", { type: "button", className: "btn chico", title: "Tocá una parte de la página y decime qué cambiar", "aria-pressed": "false", onclick: () => this.senalar(this.bSenalar.getAttribute("aria-pressed") !== "true") }, icono("senalar", 16), el("span", { textContent: "Señalar" }));
     this.bEscribir = el("button", { type: "button", className: "btn chico", title: "Tocá un texto de la página y escribí otro", onclick: () => this.escribir() }, icono("lapiz", 16), el("span", { textContent: "Escribir" }));
+    this.bMover = el("button", { type: "button", className: "btn chico", title: "Mover, repetir o sacar una parte, o cambiar a dónde lleva un botón", onclick: () => this.mover() }, icono("capas", 16), el("span", { textContent: "Mover" }));
     this.bVariar = el("button", { type: "button", className: "btn chico", title: "Llevar la idea para otro lado", onclick: () => this.variar() }, icono("chispa", 16), el("span", { textContent: "Variar" }));
     const mas = botonIcono("puntos", "Más opciones", () => menu(mas, [
       { ico: "copiar", texto: "Copiar el código", hacer: async () => copiar(await vestida(this.codigo)) },
       typeof verEnNavegador === "function" ? { ico: "globo", texto: "Verla en el navegador", hacer: async () => verEnNavegador(await vestida(this.codigo)) } : null,
       this.lengua === "svg" ? null : { ico: "nube", texto: "Publicarla en internet", hacer: () => this.publicar() },
       { ico: "bajar", texto: app.celular ? "Guardar en el celular" : "Guardar en la PC", hacer: () => this.bajar() },
+      app.celular ? null : { ico: "impresora", texto: "Imprimirla o guardarla en PDF", hacer: () => this.imprimir() },
       app.celular || esSVG(this.codigo, this.lengua) ? null : { ico: "codigo", texto: "Seguirla en Código", hacer: () => this.aProyecto() },
     ]));
     this.error = el("div", { className: "panel-error", hidden: true }); this.nota = el("div", { className: "panel-nota", hidden: true });
@@ -92,12 +94,12 @@ class PanelVista {
     this.espera = el("div", { className: "panel-espera", hidden: true }, el("img", { src: "icono.svg?v=5", alt: "" }), (this.esperaTexto = el("p", { textContent: "La estoy haciendo…" })));
     this.cuerpo = el("div", { className: "panel-cuerpo" }, this.marco, this.espera);
     this.nodo = el("aside", { className: "panel", hidden: true, "aria-label": "Vista previa" },
-      el("header", {}, this.titulo, el("span", { className: "espacio" }), this.versiones, botonIcono("rehacer", "Volver a empezar la página", () => this.cargar()), botonIcono("agrandar", "Pantalla completa", () => this.marco.requestFullscreen?.()), mas, botonIcono("cerrar", "Cerrar", () => { this.cerradoPorVos = true; const e = this.escribiendo, c = this.codigo; this.cerrar(); if (e) this.guardarEscrito(e, c); })),
-      el("div", { className: "panel-barra" }, this.modos, this.tams, el("span", { className: "espacio" }), this.bVariar, this.bEscribir, this.bSenalar), this.error, this.nota, this.cuerpo);
+      el("header", {}, this.titulo, el("span", { className: "espacio" }), this.versiones, botonIcono("rehacer", "Volver a empezar la página", () => this.cargar()), botonIcono("agrandar", "Pantalla completa", () => this.marco.requestFullscreen?.()), mas, botonIcono("cerrar", "Cerrar", () => { this.cerradoPorVos = true; const e = this.escribiendo, m = this.moviendo, c = this.codigo; this.cerrar(); if (e) this.guardarEscrito(e, c); if (m?.antes.length) this.guardarMovida(m.codigo, c, m.antes.length); })),
+      el("div", { className: "panel-barra" }, this.modos, this.tams, el("span", { className: "espacio" }), this.bVariar, this.bEscribir, this.bMover, this.bSenalar), this.error, this.nota, this.cuerpo);
     this.medida = new ResizeObserver(() => this.acomodar()); this.medida.observe(this.cuerpo);
     this.oir = (ev) => {
       const f = $("iframe", this.marco), x = ev.data;
-      if (!f || ev.source !== f.contentWindow || !x) return;
+      if (!f || ev.source !== f.contentWindow || !x || this.moviendo) return;
       if (x.timai === "listo") { this.listo = true; if (this.enVivo) this.mandarVivo(); }
       else if (x.timai === "pintado") this.espera.hidden = true;
       else if (x.timai === "elegido") { this.bSenalar.setAttribute("aria-pressed", "false"); this.marco.classList.remove("senalando"); if (x.html) this.o.alSenalar?.({ html: String(x.html).slice(0, 700), nombre: String(x.nombre).slice(0, 40) }); }
@@ -177,6 +179,7 @@ class PanelVista {
     this.antes.disabled = i <= 0; this.despues.disabled = i >= v.length - 1;
     this.bSenalar.hidden = this.modo !== "vista" || this.enVivo || !this.o.alSenalar;
     this.bEscribir.hidden = this.modo !== "vista" || this.enVivo || !this.o.alCambiar;
+    this.bMover.hidden = this.bEscribir.hidden || esSVG(this.codigo, this.lengua);
     this.bVariar.hidden = this.enVivo || !this.o.alPedir;
     this.tams.hidden = this.modo !== "vista";
     this.acomodar();
@@ -185,7 +188,7 @@ class PanelVista {
     $$("button", this.tams).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tam === this.tam)));
     const f = $("iframe", this.marco), ancho = (this.modo === "vista" && PANTALLAS.find(([id]) => id === this.tam)?.[3]) || 0, hay = this.cuerpo.clientWidth, k = ancho > hay && hay ? hay / ancho : 1;
     this.marco.style.maxWidth = ancho && k === 1 ? `${ancho}px` : "";
-    this.cuerpo.classList.toggle("chico", !!ancho && k === 1);
+    this.cuerpo.classList.toggle("chico", !!ancho && k === 1); this.nodo.classList.toggle("justo", this.nodo.clientWidth < 700);
     // Más grande que el lugar que hay: se ve entera, achicada.
     if (f) Object.assign(f.style, k < 1 ? { width: `${ancho}px`, height: `${this.cuerpo.clientHeight / k}px`, flex: "none", transform: `scale(${k})`, transformOrigin: "0 0" } : { width: "", height: "", flex: "", transform: "", transformOrigin: "" });
   }
@@ -236,6 +239,7 @@ class PanelVista {
     });
   }
   dejarDeEscribir() {
+    this.dejarDeMover();
     if (!this.escribiendo) return;
     this.escribiendo.tira.remove(); this.escribiendo = null;
     $$("header button, .panel-barra button", this.nodo).forEach((b) => { b.disabled = false; }); this.pintarCabecera();
