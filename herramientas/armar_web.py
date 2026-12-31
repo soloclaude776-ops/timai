@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "19"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "20"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -1747,6 +1747,8 @@ GRATIS = [  # (dirección, nombre, qué hace)
     ("qr-wifi", "Cartel con el QR del wifi", "Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave."),
     ("carteles", "Carteles para tu negocio", "Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir."),
     ("precio-de-venta", "¿Cuánto cobro?", "Ponés lo que gastaste y tu tiempo, y te dice a qué precio venderlo para que te quede ganancia."),
+    ("calculadora-iva", "Calculadora de IVA", "Le sacás o le sumás el IVA a un precio, al 22 % o al 10 %."),
+    ("calculadora-aguinaldo", "Calculadora de aguinaldo", "Ponés lo que cobraste cada mes y te dice cuánto te toca en junio o en diciembre."),
     ("llavero-con-nombre", "Llavero 3D con tu nombre", "Escribís el nombre, lo girás en la pantalla y bajás el archivo para imprimir."),
 ]
 
@@ -1866,6 +1868,52 @@ def herramientas_gratis():
             ("¿Por qué la comisión no se suma y listo?", "Porque se cobra sobre el precio final. Con 10 % de comisión, sumarle 10 % al costo no alcanza para cubrirla."),
             ("¿Incluye los impuestos?", "No. Si facturás, preguntale a tu contador cuánto tenés que sumar."), sin_cuenta],
            ("Que la cuenta se haga sola", "En Timai Desktop escribís «vendí 3 tortas a 900» y queda anotado. Después le preguntás cuánto ganaste en el mes. Las cuentas quedan en tu PC."))
+    resultado = lambda nota: f"""
+      <div class="g-caja g-fija">
+        <h2 class="g-que">Resultado</h2>
+        <output class="g-precio g-largo">—</output>
+        <dl class="g-detalle"></dl>
+        <div class="acciones"><button type="button" class="boton principal g-copiar">Copiar el resultado</button></div>
+        <p class="g-aviso" role="status"></p>
+        <p class="nota">{nota}</p>
+      </div>
+    </div>
+  </section>
+"""
+    gratis("calculadora-iva", "Calculadora de IVA Uruguay: sacar o sumar 22 % y 10 % | Timai", "Sacale el IVA a un precio o sumáselo, con la tasa básica del 22 % o la mínima del 10 %. Ves el precio sin IVA, el impuesto y el total. Gratis y sin registrarte.", """  <section class="seccion">
+    <h1 class="titulo">Calculadora de IVA</h1>
+    <p class="bajada">Poné un precio y te separa el IVA, o se lo suma. Con las tasas de Uruguay.</p>
+    <div class="g" data-gratis="iva">
+      <div class="g-caja">
+        <h2>El precio</h2>
+        <div class="g-elegir g-modo" role="group" aria-label="El precio que ponés"></div>
+        <div class="g-datos"></div>
+        <h2>La tasa</h2>
+        <div class="g-elegir g-tasa" role="group" aria-label="Tasa de IVA"></div>
+      </div>""" + resultado("Es una ayuda para hacer la cuenta. Si no sabés qué tasa lleva lo que vendés, preguntale a tu contador o a la DGI."),
+           [("Decí si ya tiene IVA", "Si es el precio que paga el cliente, casi siempre ya lo tiene. Si te pasaron «más IVA», no."), ("Escribí el precio", "La cuenta se hace mientras escribís."), ("Elegí la tasa", "22 % es la básica y va en la mayoría de las cosas. 10 % es la mínima.")],
+           [("¿Cómo se saca el IVA de un precio?", "Se divide el precio entre 1,22 si la tasa es 22 %, o entre 1,10 si es 10 %. Por ejemplo, 1.220 pesos con IVA son 1.000 sin IVA y 220 de impuesto."),
+            ("¿Por qué no alcanza con restarle el 22 %?", "Porque el 22 % se calcula sobre el precio sin IVA, que es más chico. Si a 1.220 le restás el 22 % te da 951,60, y está mal: son 1.000."),
+            ("¿Qué lleva 10 %?", "Una lista cerrada, que incluye alimentos básicos y medicamentos. También hay cosas exentas, que no llevan IVA. Para tu caso, confirmalo con la DGI o con tu contador."), sin_cuenta],
+           ("Las cuentas de tu negocio, hablando", "En Timai Desktop escribís «vendí 3 tortas a 900» y queda anotado. Después le preguntás cuánto ganaste en el mes. Las cuentas quedan en tu PC."))
+    gratis("calculadora-aguinaldo", "Calculadora de aguinaldo Uruguay: junio y diciembre | Timai", "Calculá tu medio aguinaldo de junio o de diciembre en Uruguay: ponés lo que cobraste cada mes y sale solo. Gratis, sin registrarte y sin mandar tus datos.", """  <section class="seccion">
+    <h1 class="titulo">Calculadora de aguinaldo</h1>
+    <p class="bajada">Poné lo que cobraste y te dice cuánto te corresponde. Tu sueldo no sale de tu navegador.</p>
+    <div class="g" data-gratis="aguinaldo">
+      <div class="g-caja">
+        <h2>¿Cuál?</h2>
+        <div class="g-elegir g-cual" role="group" aria-label="Qué aguinaldo"></div>
+        <div class="g-datos"></div>
+        <h2>Si algún mes fue distinto, cambialo</h2>
+        <div class="g-numeros"></div>
+        <p class="nota">Si un mes no trabajaste, poné 0.</p>
+      </div>""" + resultado('Es el monto antes de los descuentos: en la mano vas a recibir menos. Es una ayuda para hacer la cuenta, no reemplaza tu recibo. La definición es la del <a href="https://www.gub.uy/ministerio-trabajo-seguridad-social/politicas-y-gestion/derecho-reglamentacion-laboral/derecho-laboral-uruguayo/sueldo-anual-complementario-aguinaldo" target="_blank" rel="noopener">Ministerio de Trabajo</a>.'),
+           [("Elegí junio o diciembre", "El de junio cuenta de diciembre a mayo. El de diciembre, de junio a noviembre."), ("Poné tu sueldo", "El nominal, sin descuentos. Se copia a los seis meses."), ("Corregí los meses distintos", "Si un mes cobraste horas extra o comisiones, sumalas en ese mes.")],
+           [("¿Cómo se calcula el aguinaldo en Uruguay?", "Es la doceava parte de lo que te pagaron en dinero. Se suma lo cobrado en el semestre y se divide entre 12. Con 40.000 pesos por mes son 240.000 en seis meses, y el medio aguinaldo da 20.000."),
+            ("Empecé hace poco, ¿me corresponde?", "Sí, en proporción. Poné 0 en los meses que no trabajaste y sumá solo lo que cobraste."),
+            ("¿Tiene descuentos?", "Sí, el aguinaldo tiene descuentos jubilatorios como el sueldo. Acá no los calculamos porque dependen de cada persona: fijate en tu recibo."),
+            ("¿Cuándo se paga?", "La fecha la fija el gobierno cada año. Buscá la de este año en la página del Ministerio de Trabajo."), sin_cuenta],
+           ("Preguntale lo que no entiendas", "En Timai Desktop escribís la duda como te salga y te la explica con ejemplos. También arma planillas, textos y páginas."))
     gratis("llavero-con-nombre", "Llavero 3D con tu nombre: diseñalo y bajalo gratis | Timai", "Escribí un nombre, mirá el llavero en 3D y bajá el archivo 3MF para imprimirlo en Bambu Studio, Orca o Cura. Gratis, en español y sin registrarte.",
            probar_3d("Un llavero con tu nombre", "Llavero con nombre|Cartel de escritorio", "h1"),
            [("Escribí el nombre", "Aparece en relieve sobre el llavero mientras lo escribís."), ("Movés las medidas", "Largo, ancho y grosor. Giralo con el mouse o con el dedo para verlo de todos lados."), ("Bajalo e imprimí", "Es un archivo 3MF, en milímetros. Lo abrís con el programa de tu impresora.")],
@@ -1882,7 +1930,7 @@ def herramientas_gratis():
     <p class="bajada">Timai Desktop se instala en Windows y le pedís las cosas escribiendo como hablás. Es gratis durante la beta.</p>
     <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/demo">Probar la demostración</a></div>
   </section>"""
-    pagina("herramientas", "Herramientas gratis en español: estudiar, carteles, QR de wifi y precios | Timai", "Tarjetas para estudiar, QR del wifi, carteles para tu negocio, calculadora de precio de venta y llavero 3D con tu nombre. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
+    pagina("herramientas", "Herramientas gratis: IVA, aguinaldo, carteles, QR de wifi y estudiar | Timai", "Calculadoras de IVA, aguinaldo y precio de venta, carteles, QR del wifi, tarjetas para estudiar y llavero 3D. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
 
 
 def mapa():

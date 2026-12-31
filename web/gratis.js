@@ -1,5 +1,5 @@
 "use strict";
-// Las herramientas gratis de timaitec.com: cartel del wifi, carteles y cuánto cobrar. Todo se hace en el navegador: lo que se escribe no se manda a ningún lado.
+// Las herramientas gratis de timaitec.com: cartel del wifi, carteles, cuánto cobrar, IVA y aguinaldo. Todo se hace en el navegador: lo que se escribe no se manda a ningún lado.
 (function () {
   const raiz = document.querySelector("[data-gratis]");
   if (!raiz) return;
@@ -92,6 +92,51 @@
     pintar();
   }
 
+  // ---- IVA y aguinaldo: con centavos solo si hacen falta
+  const redondo = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const pesos = (n) => { const r = redondo(n); return `$ ${r.toLocaleString("es-UY", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 })}`; };
+  const detalle = (filas) => $(".g-detalle").replaceChildren(...filas.map(([t, n]) => el("div", {}, el("dt", { textContent: t }), el("dd", { textContent: typeof n === "number" ? pesos(n) : n }))));
+  const elegir = (caja, opciones, valor, al) => { const l = opciones.map(([v, t]) => el("button", { type: "button", textContent: t, onclick: () => { marcar(v); al(v); } })), marcar = (v) => l.forEach((b, i) => b.setAttribute("aria-pressed", opciones[i][0] === v)); caja.replaceChildren(...l); marcar(valor); };
+  const copiar = (texto) => { $(".g-copiar").onclick = async () => { try { await navigator.clipboard.writeText(texto()); aviso("Copiado."); } catch (e) { aviso(texto().replace(/\n/g, " · ")); } }; };
+  /** El IVA se redondea y la otra parte sale por resta: así las dos suman siempre el total. */
+  function cuentaIva(monto, tasa, incluido) {
+    if (!(monto > 0)) return null;
+    const m = redondo(monto); if (!incluido) { const iva = redondo(m * tasa / 100); return { sin: m, iva, total: redondo(m + iva) }; }
+    const sin = redondo(m / (1 + tasa / 100)); return { sin, iva: redondo(m - sin), total: m };
+  }
+  function iva() {
+    let tasa = 22, incluido = true, r = null;
+    const monto = el("input", { value: "1.220", inputMode: "decimal", autocomplete: "off", maxLength: 18, oninput: pintar });
+    $(".g-datos").replaceChildren(campo("Precio $", monto));
+    function pintar() {
+      r = cuentaIva(numero(monto.value), tasa, incluido); aviso(""); $(".g-copiar").disabled = !r;
+      $(".g-que").textContent = incluido ? "Sin IVA queda en" : "Con IVA queda en"; $(".g-precio").textContent = r ? pesos(incluido ? r.sin : r.total) : "—";
+      detalle(r ? [["Precio sin IVA", r.sin], [`IVA (${tasa} %)`, r.iva], ["Precio con IVA", r.total]] : [["Poné un precio para ver la cuenta", ""]]);
+    }
+    elegir($(".g-modo"), [[true, "Ya tiene IVA"], [false, "Es sin IVA"]], incluido, (v) => { incluido = v; pintar(); });
+    elegir($(".g-tasa"), [[22, "22 % (básica)"], [10, "10 % (mínima)"]], tasa, (v) => { tasa = v; pintar(); });
+    copiar(() => `Sin IVA: ${pesos(r.sin)}\nIVA ${tasa} %: ${pesos(r.iva)}\nCon IVA: ${pesos(r.total)}`); pintar();
+  }
+  const MESES = { junio: ["Diciembre", "Enero", "Febrero", "Marzo", "Abril", "Mayo"], diciembre: ["Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre"] };
+  function aguinaldo() {
+    let cual = [11, 0, 1, 2, 3, 4].includes(new Date().getMonth()) ? "junio" : "diciembre", total = 0;
+    const meses = [], igual = el("input", { value: "40.000", inputMode: "decimal", autocomplete: "off", maxLength: 14, oninput: () => { meses.forEach((m) => { m.value = igual.value; }); pintar(); } });
+    $(".g-datos").replaceChildren(campo("Sueldo de cada mes, sin descuentos $", igual, "Es el nominal: el número más alto del recibo."));
+    function armar() {
+      const antes = meses.map((m) => m.value); meses.length = 0;
+      $(".g-numeros").replaceChildren(...MESES[cual].map((m, i) => { const c = el("input", { value: antes[i] ?? igual.value, inputMode: "decimal", autocomplete: "off", maxLength: 14, oninput: pintar }); meses.push(c); return campo(m, c); })); pintar();
+    }
+    function pintar() {
+      total = redondo(meses.reduce((s, m) => s + numero(m.value), 0)); aviso(""); $(".g-copiar").disabled = !total;
+      $(".g-que").textContent = `Aguinaldo de ${cual}`; $(".g-precio").textContent = total ? pesos(total / 12) : "—";
+      detalle(total ? [["Lo que cobraste en esos meses", total], ["Dividido entre", "12"], ["Aguinaldo, antes de los descuentos", total / 12]] : [["Poné cuánto cobraste para ver la cuenta", ""]]);
+    }
+    elegir($(".g-cual"), [["junio", "El de junio"], ["diciembre", "El de diciembre"]], cual, (v) => { cual = v; armar(); });
+    copiar(() => `Aguinaldo de ${cual}: ${pesos(total / 12)} (antes de los descuentos)\nCobrado en el semestre: ${pesos(total)}`); armar();
+  }
+
   if (tipo === "precio") precio();
+  else if (tipo === "iva") iva();
+  else if (tipo === "aguinaldo") aguinaldo();
   else carteles().catch(() => aviso("No se pudo abrir. Recargá la página para probar de nuevo."));
 })();
