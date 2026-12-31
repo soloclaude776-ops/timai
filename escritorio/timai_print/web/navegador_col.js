@@ -45,13 +45,29 @@ const bInicio = botonIcono("inicio", "Inicio", () => { decir("inicio"); alInicio
   { ico: "monitor", texto: "Abrir en tu navegador", hacer: () => decir("afuera", { url: pagina.url }) }, { ico: "copiar", texto: "Copiar la dirección", hacer: () => copiar(pagina.url) },
   { ico: alCostado ? "ventana" : "plegar", texto: alCostado ? "Pasar a una ventana aparte" : "Ponerlo al costado de Timai", hacer: () => mudar(alCostado ? "aparte" : "costado") },
   { ico: "senalar", texto: "Señalar una parte", hacer: senalar }, { ico: "tacho", texto: "Borrar lo navegado", hacer: borrar }]));
-const barra = el("form", { className: "nav-barra", onsubmit: (e) => { e.preventDefault(); casilla.blur(); intentar(() => abrir(casilla.value)); } }, el("div", { className: "nav-botones" }, bInicio, bAtras, bAdelante, bRecargar, el("span", { className: "espacio" }), bMas, alCostado ? bCerrar : ""), casilla);
+let favoritos = [];
+const guardadaComo = {};   // la dirección se guarda sin llaves de sesión: acá se sabe cuál es cuál
+const esFavorito = () => !!pagina && favoritos.some((f) => limpia(f.url) === suya());
+const suya = () => guardadaComo[limpia(pagina.url)] || limpia(pagina.url);
+const limpia = (u) => u.replace(/#.*$/, "").replace(/\/$/, "");
+const bFavorito = botonIcono("estrella", "Agregar a favoritos", () => intentar(async () => {
+  if (!pagina) return;
+  const si = !esFavorito(), f = favoritos.find((x) => limpia(x.url) === suya()), r = await post("/api/navegador/sitios", { url: f?.url || pagina.url, titulo: pagina.titulo, favorito: si });
+  favoritos = r.favoritos; guardadaComo[limpia(pagina.url)] = limpia(r.url);
+  pintarFavorito(); aviso(si ? "Quedó en tus favoritos. Los ves en el inicio." : "La saqué de tus favoritos.", "ok");
+}));
+function pintarFavorito() {
+  const si = esFavorito();
+  bFavorito.hidden = !pagina || !/^https:/.test(pagina.url); bFavorito.setAttribute("aria-pressed", String(si)); bFavorito.classList.toggle("es-favorito", si);
+  bFavorito.title = si ? "Sacar de favoritos" : "Agregar a favoritos"; bFavorito.setAttribute("aria-label", bFavorito.title);
+}
+const barra = el("form", { className: "nav-barra", onsubmit: (e) => { e.preventDefault(); casilla.blur(); intentar(() => abrir(casilla.value)); } }, el("div", { className: "nav-botones" }, bInicio, bAtras, bAdelante, bRecargar, el("span", { className: "espacio" }), bFavorito, bMas, alCostado ? bCerrar : ""), casilla);
 const aviso1 = el("p", { className: "nav-aviso", role: "status", hidden: true });
-const acciones = el("div", { className: "nav-acciones" }, boton("Resumir", () => preguntar("Resumime esta página en pocos puntos."), { ico: "libro", clase: "btn chico" }),
+const acciones = el("div", { className: "nav-acciones" }, boton("Resumir", () => preguntar("Resumime esta página en pocos puntos."), { ico: "texto", clase: "btn chico" }), boton("Traducir", () => traducir(), { ico: "globo", clase: "btn chico" }), boton("Hacer tarjetas", () => aTarjetas(), { ico: "libro", clase: "btn chico" }),
   boton("Colores y letras", () => colores(), { ico: "paleta", clase: "btn chico" }), boton("Guardar", () => guardar(), { ico: "pin", clase: "btn chico" }), boton("Hacé una así", () => conEstilo(), { ico: "chispa", clase: "btn chico" }));
 
 async function borrar() {
-  if (await confirmar("¿Borrar lo navegado?", "Se borran las páginas visitadas y las sesiones que hayas abierto en este navegador. Tu inspiración guardada queda.", "Borrar", true)) decir("borrar");
+  if (await confirmar("¿Borrar lo navegado?", "Se borran las páginas visitadas y las sesiones que hayas abierto en este navegador. Tus favoritos y tu inspiración quedan.", "Borrar", true)) { decir("borrar"); await intentar(() => post("/api/navegador/sitios", { olvidar: true })); if (!pagina) alInicio(); }
 }
 
 // ------------------------------------------------------------------ lo que Timai hace con la página
@@ -82,6 +98,14 @@ async function senalar() {
     if (senalada) hilo.red.poner("¿Cómo está hecho esto?");
   });
 }
+const traducir = () => preguntar("Traducime esta página al español, entera y en el mismo orden, sin resumir ni agregar nada. Si ya está en español, decímelo y listo. Si el texto se corta, avisame al final que tradujiste hasta ahí.");
+// El texto de la página va a Repaso, en la ventana grande: ahí se ve, se recorta y se hacen las tarjetas.
+const aTarjetas = () => intentar(async () => {
+  const { url, titulo } = pagina, texto = await pedirPagina("entero");
+  if (!texto || texto.trim().length < 200) throw new Error("Esta página tiene muy poco texto para hacer tarjetas.");
+  await post("/api/navegador/estudiar", { titulo: titulo || sitio(url), texto: texto.trim() });
+  await post("/api/navegador/app", { hash: "#/repaso/web" });
+});
 async function preguntar(texto) { leerla = true; pintarArriba(); await hilo.enviar(texto); }
 // Muestra siempre qué va a leer Timai, y de qué sitio.
 function pintarArriba() {
@@ -216,32 +240,47 @@ class Piloto {
 // ------------------------------------------------------------------ inicio (toda la ventana)
 const IDEAS = [["Páginas premiadas", "https://www.awwwards.com/websites/"], ["Diseños de gente", "https://dribbble.com/shots/popular/web-design"], ["Letras gratis", "https://fonts.google.com/"], ["Fotos libres", "https://commons.wikimedia.org/wiki/Main_Page"], ["Aprender a hacer páginas", "https://developer.mozilla.org/es/docs/Learn_web_development"], ["Paletas de colores", "https://colorhunt.co/"]];
 const grillaInicio = el("div", {});
+// Un sitio en el inicio: se toca para entrar, y la cruz lo saca de la lista.
+const fichaSitio = (s, ico, sacar) => el("div", { className: "nav-sitio" }, el("button", { type: "button", title: s.url, onclick: () => intentar(() => abrir(s.url)) }, icono(ico, 17), el("span", {}, el("b", { textContent: s.titulo }), el("small", { textContent: s.sitio }))),
+  botonIcono("cerrar", `Sacar ${s.titulo}`, () => intentar(async () => { await post("/api/navegador/sitios", sacar); alInicio(); })));
 function alInicio() {
   pagina = null; leerla = false; senalada = null; muestra.hidden = true; aviso1.hidden = true;
   document.body.classList.add("ancha"); casilla.value = "";
   pintarArriba();
   intentar(async () => {
-    const { guardadas } = await api("/api/navegador/inspiracion");
-    grillaInicio.replaceChildren(el("div", { className: "pedidos" }, IDEAS.map(([t, u]) => el("button", { type: "button", onclick: () => intentar(() => abrir(u)) }, icono("globo", 17), el("span", { textContent: t })))),
+    const [{ guardadas }, s] = await Promise.all([api("/api/navegador/inspiracion"), api("/api/navegador/sitios")]);
+    favoritos = s.favoritos; pintarFavorito();
+    if (pagina) return;
+    grillaInicio.replaceChildren(...(favoritos.length ? [el("h2", { textContent: "Tus favoritos" }), el("div", { className: "nav-sitios" }, favoritos.map((x) => fichaSitio(x, "estrella", { url: x.url, titulo: x.titulo, favorito: false })))] : []),
+      ...(s.ultimos.length ? [el("h2", { textContent: "Lo último que viste" }), el("div", { className: "nav-sitios" }, s.ultimos.map((x) => fichaSitio(x, "reloj", { olvidar: x.sitio })))] : []),
+      ...(favoritos.length || s.ultimos.length ? [el("h2", { textContent: "Para descubrir" })] : []),
+      el("div", { className: "pedidos" }, IDEAS.map(([t, u]) => el("button", { type: "button", onclick: () => intentar(() => abrir(u)) }, icono("globo", 17), el("span", { textContent: t })))),
       ...(guardadas.length ? [el("h2", { textContent: "Tu inspiración" }), el("div", { className: "grilla" }, guardadas.map((e) => tarjetaInspiracion(e, { abrir: (x) => intentar(() => abrir(x.url)), usar: (t) => { intentar(() => abrir(e.url)); hilo.red.poner(t, "pagina"); } })))] : []));
   });
-  casilla.focus();
+  pintarFavorito(); casilla.focus();
 }
 document.body.append(el("div", { className: "nav-col" }, el("div", { className: "nav-marca" }, el("img", { "data-vivo": "", src: "icono.svg?v=5", alt: "" }), el("h1", { textContent: "¿Qué querés ver?" })), barra, aviso1, acciones, muestra, hilo.caja, el("div", { className: "chat-pie" }, hilo.red.nodo), grillaInicio), el("div", { id: "avisos", className: "avisos", "aria-live": "polite" }));
 
 // ------------------------------------------------------------------ lo que cuenta navegador.py
 const nota = (t, ...n) => { aviso1.hidden = !t; aviso1.replaceChildren(t || "", ...n); };
 const afuera = (url) => el("button", { type: "button", className: "enlace", textContent: "Abrir en tu navegador", onclick: () => decir("afuera", { url }) });
+// Se anota cuando ya se sabe el título, y si la persona sigue ahí. Las búsquedas no se anotan.
+let relojVisita = 0;
+function anotarVisita() {
+  clearTimeout(relojVisita);
+  const url = pagina?.url;
+  if (url && /^https:/.test(url) && !/(^|\.)duckduckgo\.com$/.test(sitio(url))) relojVisita = setTimeout(() => { if (pagina?.url === url) post("/api/navegador/sitios", { url, titulo: pagina.titulo }).catch(() => {}); }, 1500);
+}
 const alLlegar = {
   cargando({ url }) {
     if (url === "about:blank") return;
     document.body.classList.remove("ancha"); nota(""); muestra.hidden = true; barra.classList.add("cargando");
     if (pagina?.url !== url) { pagina = { url, titulo: "" }; leerla = false; senalada = null; }
-    casilla.value = mostrar(url); pintarArriba();
+    casilla.value = mostrar(url); pintarArriba(); pintarFavorito();
   },
-  donde({ url, atras, adelante }) { bAtras.disabled = !atras; bAdelante.disabled = !adelante; if (pagina && url !== "about:blank") { pagina.url = url; if (document.activeElement !== casilla) casilla.value = mostrar(url); pintarArriba(); } },
+  donde({ url, atras, adelante }) { bAtras.disabled = !atras; bAdelante.disabled = !adelante; if (pagina && url !== "about:blank") { pagina.url = url; if (document.activeElement !== casilla) casilla.value = mostrar(url); pintarArriba(); pintarFavorito(); } },
   titulo({ titulo }) { if (pagina) pagina.titulo = titulo; },
-  termino({ ok, error }) { barra.classList.remove("cargando"); if (!ok && pagina && error !== 14 && error !== 9) nota("Esta página no abrió. Revisá la dirección o tu internet. ", afuera(pagina.url)); },
+  termino({ ok, error }) { barra.classList.remove("cargando"); if (ok) anotarVisita(); if (!ok && pagina && error !== 14 && error !== 9) nota("Esta página no abrió. Revisá la dirección o tu internet. ", afuera(pagina.url)); },
   bloqueada({ url, sin_https }) { barra.classList.remove("cargando"); nota(sin_https ? "Esta página no tiene conexión segura, así que acá no la abro. " : "Esa dirección no se puede abrir acá. ", /^https?:/.test(url) ? afuera(url) : ""); },
   permiso_negado() { nota("La página pidió tu cámara, micrófono, ubicación o avisos, y le dije que no. Si lo necesitás: ", afuera(pagina?.url)); },
   descarga_bloqueada({ nombre }) { nota(`Frené la descarga de «${nombre}»: es un programa y puede hacerle mal a tu PC. `); },

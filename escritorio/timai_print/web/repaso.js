@@ -60,7 +60,7 @@ async function guardarParaRepasar(nombre, tarjetas, b) {
 
 Vistas.repaso = {
   montar(raiz, [cual = "", que = ""]) {
-    let alTeclado = null, alSoltar = null, vivo = true, para = null;   // para: el escrito que acaba de contar en el chat
+    let alTeclado = null, alSoltar = null, vivo = true, para = null, deWeb = null;   // para: el escrito que acaba de contar en el chat
     const tecla = (e) => { if (!e.ctrlKey && !e.altKey && !e.metaKey && !$("dialog[open]")) alTeclado?.(e); };
     addEventListener("keydown", tecla);
     const poner = (...h) => { alTeclado = alSoltar = null; raiz.replaceChildren(...h.filter(Boolean)); raiz.parentElement.scrollTop = 0; };
@@ -120,6 +120,7 @@ Vistas.repaso = {
           elegido.onchange = () => { const fs = [...elegido.files]; elegido.value = ""; traerApuntes(fs); }; alSoltar = traerApuntes;
           zona.replaceChildren(el("label", { className: "campo" }, el("span", { textContent: "¿Qué tenés que estudiar?" }), tema), el("label", { className: "campo" }, el("span", { textContent: "Tus apuntes" }), apuntes), el("div", { className: "fila" }, n, boton("Usar un archivo", () => elegido.click(), { ico: "archivo" }), b), estado, elegido);
           n.setAttribute("aria-label", "Cuántas"); tema.focus();
+          if (deWeb) { tema.value = deWeb.titulo; apuntes.value = deWeb.texto; estado.textContent = "Este es el texto de la página. Sacá lo que no entre y tocá «Hacer las tarjetas»."; deWeb = null; }
         }
       };
       poner(volver("#/repaso", "Repaso"), cabecera("Tarjetas nuevas", para ? `Para el escrito del ${fechaDeEscrito(para.dia)}. Hacé las tarjetas y te las reparto hasta ese día.` : ""), fichas, zona);
@@ -276,6 +277,8 @@ Vistas.repaso = {
     if (cual === "llego" && app.mazoLlego) { const m = app.mazoLlego; app.mazoLlego = null; editor(m); }
     else if (!cual || cual === "llego") traer("/api/mazos", portada);
     else if (cual === "nuevo") { para = app.escritoPara || null; app.escritoPara = null; nuevo(); }
+    // Viene del navegador. La dirección cambia enseguida: si después llega otra página, también se abre.
+    else if (cual === "web") post("/api/navegador/estudiar", { tomar: true }).catch(() => ({})).then((d) => { if (!vivo) return; history.replaceState(null, "", "#/repaso/nuevo"); deWeb = d.texto ? d : null; nuevo(); });
     else if (cual === "hoy") traer("/api/mazos", async ({ mazos }) => {
       const con = mazos.filter((m) => m.hoy); if (!con.length) return ir("#/repaso");
       const todos = await Promise.all(con.map((m) => api(`/api/mazos/${m.id}`).catch(() => null))), hoy = fechaLocalRepaso();

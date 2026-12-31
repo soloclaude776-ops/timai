@@ -917,7 +917,7 @@ def desktop():
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás todo a mano, lo pasás de publicación a historia sin rehacerlo, y lo bajás o lo imprimís, también varias en una hoja para recortar."),
         ("Tareas programadas", "El clima cada mañana, avisarte si se cae tu página, noticias o un recordatorio. Corren en nuestro servidor y te avisan al celular."),
-        ("Navegador", "Un navegador que se abre al costado, adentro de Timai, con búsqueda segura. Pedile que te resuma la página o saque sus colores para tu diseño."),
+        ("Navegador", "Un navegador que se abre al costado, adentro de Timai, con búsqueda segura. Resume la página, la traduce, saca sus colores o la pasa a tarjetas para estudiar. Y guarda tus sitios favoritos."),
         ("Navega por vos", "Le decís qué buscar y lo hace a la vista: abre páginas, busca y te cuenta. Antes de mandar, comprar o aceptar algo, te pregunta."),
         ("Charla hablada", "Conversás de corrido con la carita: te escucha, te contesta en voz alta y vuelve a escuchar. En la PC y en el celular."),
         ("Corre el código", "Probás un programa en JavaScript ahí mismo, aislado de tu PC. Si falla, Timai lo arregla."),

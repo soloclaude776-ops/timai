@@ -5,6 +5,7 @@ import mimetypes
 import re
 import secrets
 import urllib.error
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -34,6 +35,22 @@ TIPOS = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css"
          ".svg": "image/svg+xml", ".json": "application/json", ".wasm": "application/wasm", ".webp": "image/webp"}
 
 EJEMPLOS = json.loads((Path(__file__).parent / "web" / "ejemplos" / "lista.json").read_text("utf-8"))
+
+
+_LLAVES = re.compile(r"(?:^|[^a-z])(?:code|key|clave|sid|sig|pass|otp|ticket|state|e?mail|user|usuario)(?:$|[^a-z])|token|sess|passw|auth|secret|signature|apikey", re.I)
+
+
+def _sitio(url):
+    """(dirección para guardar, sitio). Sin usuario ni «#», y sin lo que va después del «?» si parece una llave para entrar."""
+    try:
+        u = urlsplit(str(url or "")[:2000])
+        sitio, puerto = (u.hostname or "").removeprefix("www."), f":{u.port}" if u.port else ""
+    except ValueError:
+        return "", ""
+    if u.scheme != "https" or "." not in sitio:
+        return "", ""
+    pregunta = "" if any(_LLAVES.search(k) for k, _ in parse_qsl(u.query, keep_blank_values=True)) else u.query
+    return urlunsplit(("https", f"{u.hostname}{puerto}", u.path or "/", pregunta, "")), sitio
 
 
 def pagina_ejemplo(eid):
@@ -386,6 +403,7 @@ def crear_rutas(nucleo):
 
     # ------------------------------------------------------------- navegador (ver navegador.py)
     sueltas = {}
+    para_repasar = {}
 
     @r.post("/api/navegador/vista")
     async def pagina_suelta(req: Request):
@@ -448,6 +466,38 @@ def crear_rutas(nucleo):
                 await run_in_threadpool(manos_pc.timai_al_frente)
                 return {"ok": True}
             await run_in_threadpool(abrir_ventana, f"http://127.0.0.1:{req.url.port}/{hash_}")
+        return {"ok": True}
+
+    @r.get("/api/navegador/sitios")
+    def sitios():
+        return a.sitios()
+
+    @r.post("/api/navegador/sitios")
+    async def anotar_sitio(req: Request):
+        d = await cuerpo(req)
+        if "olvidar" in d:
+            a.olvidar_sitios(d["olvidar"][:200] if isinstance(d["olvidar"], str) else "")
+            return a.sitios()
+        url, sitio = _sitio(d.get("url"))
+        if not url:
+            return JSONResponse({"error": "Esa página no se puede guardar."}, 400)
+        titulo = " ".join(str(d.get("titulo") or "").split())[:120] or sitio
+        if "favorito" in d:
+            a.favorito(url, sitio, titulo, bool(d["favorito"]))
+            return {**a.sitios(), "url": url}
+        else:
+            a.visitar(url, sitio, titulo)
+        return a.sitios()
+
+    @r.post("/api/navegador/estudiar")
+    async def estudiar_pagina(req: Request):
+        """El texto de una página, camino a las tarjetas de Repaso: lo deja la columna del navegador y lo toma la ventana grande, una sola vez."""
+        d = await cuerpo(req)
+        if d.get("tomar"):
+            hay = dict(para_repasar)
+            para_repasar.clear()
+            return hay
+        para_repasar.update(titulo=" ".join(str(d.get("titulo") or "").split())[:200], texto=str(d.get("texto") or "")[:100_000])
         return {"ok": True}
 
     @r.get("/api/navegador/inspiracion")

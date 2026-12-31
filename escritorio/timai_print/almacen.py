@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS piezas(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, 
 CREATE TABLE IF NOT EXISTS mazos(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, creado REAL, tocado REAL);
 CREATE TABLE IF NOT EXISTS escritos(mazo TEXT PRIMARY KEY, dia TEXT);
 CREATE TABLE IF NOT EXISTS inspiracion(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, datos TEXT, creado REAL);
+CREATE TABLE IF NOT EXISTS sitios(url TEXT PRIMARY KEY, sitio TEXT, titulo TEXT, favorito INTEGER DEFAULT 0, visto REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS memoria(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS versiones(id INTEGER PRIMARY KEY AUTOINCREMENT, proyecto_id TEXT, ruta TEXT, contenido TEXT,
   creado REAL);
@@ -373,6 +374,30 @@ class Almacen:
 
     def sacar_inspiracion(self, iid):
         self._hacer("DELETE FROM inspiracion WHERE id=?", iid)
+
+    # ---------------------------------------------------------------- favoritos y últimos sitios del navegador. Quedan solo en la PC
+    def sitios(self):
+        """Los favoritos, por orden de llegada, y lo último que se vio: uno por sitio, sin repetir los favoritos."""
+        favoritos = self._leer("SELECT url,sitio,titulo FROM sitios WHERE favorito>0 ORDER BY favorito LIMIT 60")
+        van, ultimos = {f["url"] for f in favoritos}, {}
+        for f in self._leer("SELECT url,sitio,titulo FROM sitios WHERE visto>0 ORDER BY visto DESC LIMIT 200"):
+            if f["url"] not in van:
+                ultimos.setdefault(f["sitio"], dict(f))
+        return {"favoritos": [dict(f) for f in favoritos], "ultimos": list(ultimos.values())[:8]}
+
+    def visitar(self, url, sitio, titulo):
+        self._hacer("INSERT INTO sitios(url,sitio,titulo,visto) VALUES(?,?,?,?) ON CONFLICT(url) DO UPDATE SET titulo=excluded.titulo, visto=excluded.visto", url, sitio, titulo, time.time())
+        self._hacer("DELETE FROM sitios WHERE favorito=0 AND url NOT IN (SELECT url FROM sitios ORDER BY visto DESC LIMIT 200)")
+
+    def favorito(self, url, sitio, titulo, si):
+        self._hacer("INSERT INTO sitios(url,sitio,titulo,favorito) VALUES(?,?,?,?) ON CONFLICT(url) DO UPDATE SET favorito=CASE WHEN excluded.favorito=0 THEN 0 WHEN favorito>0 THEN favorito ELSE excluded.favorito END",
+                    url, sitio, titulo, time.time() if si else 0)
+        self._hacer("DELETE FROM sitios WHERE favorito=0 AND visto=0")
+
+    def olvidar_sitios(self, sitio=""):
+        """Lo visitado: todo, o lo de un sitio. Los favoritos quedan."""
+        self._hacer("UPDATE sitios SET visto=0 WHERE sitio=? OR ?=''", sitio, sitio)
+        self._hacer("DELETE FROM sitios WHERE favorito=0 AND visto=0")
 
     def recordar(self, texto):
         texto = " ".join(texto.split())[:300]

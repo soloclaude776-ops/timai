@@ -179,7 +179,8 @@ class Navegador:
     # ------------------------------------------------------------------ vistas
     def _entorno(self, env, hr):
         if not env:
-            self.fallo = hex(hr)                           # sin WebView2: correr() termina y se abre el navegador común
+            if hr & 0xFFFFFFFF != 0x80004004:              # cancelado: la persona lo cerró mientras abría, y no hay que abrirle otro
+                self.fallo = hex(hr)                       # sin WebView2: correr() termina y se abre el navegador común
             return u32.PostQuitMessage(0)
         self.env = env
         crear_vista(env, self.h, "timai", self._lista_ui)
@@ -343,8 +344,8 @@ class Navegador:
             u32.DestroyWindow(self.h)
         elif que in ("atras", "adelante", "recargar", "parar"):
             met(self.web, {"atras": 40, "adelante": 41, "recargar": 31, "parar": 43}[que])()
-        elif que in ("paleta", "senalar", "texto"):
-            js = "(document.querySelector('main,article')||document.body).innerText.slice(0,8000)" if que == "texto" \
+        elif que in ("paleta", "senalar", "texto", "entero"):
+            js = "(document.querySelector('main,article')||document.body).innerText.slice(0,%d)" % (8000 if que == "texto" else 100000) if que in ("texto", "entero") \
                 else (PIEZAS / f"{que}.js").read_text(encoding="utf-8")
             self.en_mundo_aparte(js, lambda v: self.avisar(que, valor=v))
         elif que == "manos":
