@@ -13,9 +13,9 @@ const AYUDA = [
     ["Hacer tarjetas para estudiar", { ir: "#/repaso/nuevo" }], ["Quiero repasar"], ["Tengo escrito de historia el viernes"], ["Pasarle mis tarjetas a alguien", { ir: "#/repaso" }]] },
   { ico: "reloj", titulo: "Acordarte de las cosas", nota: "Lo decís como te salga. También podés preguntarle, moverlo o borrarlo. Los que pedís en el celular te llegan aunque la PC esté apagada.", lista: [
     ["Avisame en 20 minutos que saque la torta del horno"], ["Agendame para mañana a las 3 mirar el mail"], ["Todos los días a las 10, tomar agua"],
-    ["Avisame el 1 de cada mes que pague la luz"], ["¿Qué tengo que hacer hoy?"], ["Borrá el recordatorio del agua"]] },
+    ["Avisame el 1 de cada mes que pague la luz"], ["¿Qué tengo que hacer hoy?"], ["Tengo dentista el jueves a las 15, avisame una hora antes"], ["Borrá el recordatorio del agua"]] },
   { ico: "chispa", titulo: "Cuentas al instante", nota: "Te contesta enseguida, exacto y sin gastar mensajes.", lista: [
-    ["¿Cuánto es 1.500 más IVA?"], ["Sacale el IVA a 1.220"], ["¿Cuánto me toca de aguinaldo si gano 40.000 por mes?"], ["12.000 en 6 cuotas"], ["¿Cuánto pone cada uno si somos 5 y gastamos 4.200?"], ["Si 3 kilos cuestan 450, ¿cuánto cuestan 5?"]] },
+    ["¿Cuánto es 1.500 más IVA?"], ["Sacale el IVA a 1.220"], ["¿Cuánto me toca de aguinaldo si gano 40.000 por mes?"], ["12.000 en 6 cuotas"], ["¿Cuánto pone cada uno si somos 5 y gastamos 4.200?"], ["Si 3 kilos cuestan 450, ¿cuánto cuestan 5?"], ["Promedio de 7, 8 y 10"], ["De 9 a 17:30, ¿cuántas horas son?"], ["¿Cuánto aumentó de 1.000 a 1.250?"]] },
   { ico: "reloj", titulo: "Que trabaje solo", nota: "Las tareas corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", lista: [
     ["El clima cada mañana", { ir: "#/tareas" }], ["Avisarte si se cae tu página", { ir: "#/tareas" }], ["Las noticias del día", { ir: "#/tareas" }]] },
   { ico: "monitor", titulo: "Tu PC", nota: "Abre y busca. Nunca borra ni mueve archivos tuyos.", pc: true, lista: [

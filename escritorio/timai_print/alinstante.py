@@ -10,14 +10,14 @@ import re
 import unicodedata
 from datetime import date, datetime, timedelta
 from fractions import Fraction
-from math import isqrt
+from math import factorial, gcd, isqrt, lcm
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
 FIESTAS = {"navidad": (25, 12), "nochebuena": (24, 12), "nochevieja": (31, 12), "ano nuevo": (1, 1), "fin de ano": (31, 12), "reyes": (6, 1), "san valentin": (14, 2), "halloween": (31, 10), "noche de la nostalgia": (24, 8), "dia del trabajador": (1, 5)}
 PALABRAS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
             "trece": 13, "catorce": 14, "quince": 15, "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90,
-            "cien": 100, "mil": 1000, "medio": Fraction(1, 2), "media": Fraction(1, 2)}
+            "cien": 100, "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500, "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900, "mil": 1000, "medio": Fraction(1, 2), "media": Fraction(1, 2)}
 _NUM = r"\d+(?:[.,]\d+)*"
 _W = rf"(?:{_NUM}(?: ?mil(?:lon(?:es)?)?\b)?|{'|'.join(sorted(PALABRAS, key=len, reverse=True))})"
 _PIDE = r"(?:(?:che|timai|por favor|me decis|decime|sabes|calcula(?:me)?|resolve(?:me)?|y)[, ]+)*"
@@ -290,6 +290,9 @@ def _medidas(p):
         return None
     r = n * Fraction(a[3]) / Fraction(b[3])
     d = 2 if abs(r) >= 10 else 4
+    if a[1] in ("minuto", "segundo") and b[1] in ("hora", "minuto") and r > 1 and r.denominator != 1 and n.denominator == 1:   # «200 minutos en horas»: 3 horas y 20 minutos
+        t = int(n) if a[1] == "minuto" else None
+        return f"{escrito(n)} minutos son {_duracion(t)}." if t else f"{escrito(n)} segundos son {int(n) // 60} minuto{'' if n < 120 else 's'} y {int(n) % 60} segundo{'' if n % 60 == 1 else 's'}." if b[1] == "minuto" else f"{escrito(n)} segundos ≈ {escrito(r, d)} horas."
     return f"{escrito(n)} {a[1] if n == 1 else a[2]} {_igual(r, d)} {escrito(r, d)} {b[1] if r == 1 else b[2]}." + (" Tomo una taza de 250 ml." if "taza" in a[1] + b[1] else " Tomo cuadras de 100 metros." if "cuadra" in a[1] + b[1] else "")
 
 
@@ -337,9 +340,206 @@ def _fechas(p, hoy):
         if n is None or n.denominator != 1 or n > 40000:
             return None
         return ("Fue" if m["v"] == "hace" else "Es") + f" {_larga(hoy + timedelta(days=int(n) * (7 if m['u'][0] == 's' else 1) * (-1 if m['v'] == 'hace' else 1)))}."
-    if m := re.fullmatch(r"(?:es |fue |sera )?(?:el |el ano )?(\d{4}) (?:es |fue |sera )?(?:un ano )?bisiesto|(?:es |fue |sera )(?:el ano |el )?(\d{4}) (?:un ano )?bisiesto", p):
+    if m := re.fullmatch(r"(?:es |fue |sera )?(?:el |el ano )?(\d{4}) (?:es |fue |sera )?(?:un ano )?bisiesto|(?:es |fue |sera )(?:(?:un ano )?bisiesto (?:el ano |el )?)(\d{4})", p):
         a = int(m[1] or m[2])
         return f"{'Sí' if a % 4 == 0 and (a % 100 or a % 400 == 0) else 'No'}, {a} {'es' if a % 4 == 0 and (a % 100 or a % 400 == 0) else 'no es'} bisiesto." if a else None
+    return None
+
+
+# ---------------------------------------------------------------- promedios, cambios, horas, edades, figuras y divisores
+_UN = r"(?: ?(?P<u>mm|cm|km|m|metros?|centimetros?|kilometros?))?"
+_CORTAS = {"metro": "m", "metros": "m", "centimetro": "cm", "centimetros": "cm", "kilometro": "km", "kilometros": "km"}
+_RELOJ = r"(\d{1,2})(?:[:.](\d{2}))?(?: ?(?:hs?|horas))?(?: de la (manana|tarde|noche|madrugada))?"
+_LISTA = rf"({_NUM}(?:(?:,\s|\s?;\s?|,?\sy\s|\s){_NUM})*)"
+_ROMANOS = ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"))
+
+
+def _los_numeros(t):
+    """«7, 8 y 10» → [7, 8, 10]. None si no queda claro: «7,8 y 10» pueden ser dos números o tres."""
+    l = re.split(r"\s*;\s*|,?\s+y\s+|,\s+|\s+", t.strip())
+    if len(l) == 1 and t.count(",") > 1:
+        l = t.split(",")
+    con_coma = [x for x in l if "," in x]
+    if len(con_coma) == 1 and con_coma[0] != l[-1] and not re.search(r",\s", t) and re.fullmatch(r"\d{1,2},\d{1,2}", con_coma[0]):
+        return None
+    n = [numero(x) for x in l]
+    return n if len(n) > 1 and None not in n else None
+
+
+def _justo(n):
+    """Hasta cuatro decimales si es exacto; si no, dos, con el medio para arriba."""
+    return escrito(n) if _igual(n) == "=" else "≈ " + escrito(Fraction(int(abs(n) * 100 + Fraction(1, 2)), 100) * (1 if n >= 0 else -1), 2)
+
+
+def _y_lista(l):
+    return ", ".join(l[:-1]) + " y " + l[-1] if len(l) > 1 else l[0]
+
+
+def _duracion(minutos):
+    h, m = divmod(int(minutos), 60)
+    l = ([f"{h} hora{'' if h == 1 else 's'}"] if h else []) + ([f"{m} minuto{'' if m == 1 else 's'}"] if m or not h else [])
+    return " y ".join(l)
+
+
+def _factores(n):
+    l, d = [], 2
+    while d * d <= n:
+        while n % d == 0:
+            l.append(d)
+            n //= d
+        d += 1 if d == 2 else 2
+    return l + [n] * (n > 1)
+
+
+def _romano(n):
+    t = ""
+    for v, r in _ROMANOS:
+        t, n = t + r * (n // v), n % v
+    return t
+
+
+def _hora_de(m, i):
+    """(minutos del día, ¿dijo de la mañana o de la tarde?)"""
+    h, mi, parte = int(m[i]), int(m[i + 1] or 0), m[i + 2]
+    if h > 24 or mi > 59 or h == 24 and mi:
+        return None
+    if parte in ("tarde", "noche") and h < 12:
+        h += 12
+    elif h == 12 and parte in ("noche", "madrugada"):
+        h = 0
+    return h % 24 * 60 + mi, bool(parte)
+
+
+def _otras(p, hoy, texto):
+    q = re.sub(rf"^{_PIDE}", "", p)
+    q = re.sub(r"^(?:cuanto (?:es|son|da|dan|seria)|cual (?:es|seria)|saca(?:me|r)?|halla(?:r)?|quiero saber) ", "", q)
+    # promedios
+    if m := re.fullmatch(rf"(?:el |la )?(?:promedio|media) (?:de|entre)(?: las notas| estos numeros| los numeros)?:? {_LISTA}", q):
+        l = _los_numeros(m[1])
+        if not l:
+            return None
+        s = sum(l)
+        return f"El promedio es {_justo(s / len(l))}. Suman {escrito(s)} y son {len(l)}."
+    if m := re.fullmatch(rf"(?:cuanto|que(?: nota)?) (?:necesito|tengo que|me tengo que|debo|preciso) (?:sacar(?:me)?|sacarme)(?: en (?:el|la) (?:proxim[oa]|ultim[oa])(?: escrito| prueba| examen)?)? para (?:promediar|tener (?:de |un )?promedio(?: de)?|llegar a(?: un)?(?: promedio de)?) ({_NUM}),? si (?:tengo|saque|me saque|mis notas son) (?:un )?{_LISTA}", q):
+        l = _los_numeros(m[2]) or ([numero(m[2])] if re.fullmatch(_NUM, m[2]) and "," not in m[2] else None)
+        if not l:
+            return None
+        r = numero(m[1]) * (len(l) + 1) - sum(l)
+        return f"Necesitás {_justo(r)} en la próxima." if r > 0 else "Ya llegás, saques lo que saques en la próxima."
+    if m := re.fullmatch(rf"suma(?:r|me)? {_LISTA}", q):
+        l = _los_numeros(m[1])
+        return f"Suman {escrito(sum(l))}." if l else None
+    # cuánto cambió, en porcentaje
+    cambio = r"(?:aumento|subio|bajo|cambio|vario|crecio|disminuyo)"
+    m = re.fullmatch(rf"(?:(?:en )?(?:cuanto|que (?:porcentaje|por ?ciento)) (?:por ?ciento )?{cambio}|(?:porcentaje|por ?ciento) de (?:aumento|suba|baja|cambio)),? (?:si (?:paso|subio|bajo) )?de \$?({_W}) a \$?({_W})", q) or \
+        re.fullmatch(rf"(?:si )?(?:paso |subio |bajo |aumento )?de \$?({_W}) a \$?({_W}),? (?:cuanto|que (?:porcentaje|por ?ciento)) (?:por ?ciento )?(?:{cambio}|es|hay)(?: de (?:aumento|suba|baja))?", q)
+    if m:
+        a, b = numero(m[1]), numero(m[2])
+        if not a or b is None:
+            return None
+        return "No cambió." if a == b else f"{'Subió' if b > a else 'Bajó'} {escrito(abs(b - a))}: un {_justo(abs(b - a) * 100 / a)}%."
+    if m := re.fullmatch(rf"({_NUM}) (?:de|sobre) ({_NUM}),? (?:que|cuanto) (?:porcentaje|por ?ciento) (?:es|son|seria)|que (?:porcentaje|por ?ciento) (?:de|del) (?P<b>{_NUM}) (?:es|son|representan?) (?P<a>{_NUM})", q):
+        a, b = numero(m["a"] or m[1]), numero(m["b"] or m[2])
+        return f"{escrito(a)} es el {_justo(a / b * 100)}% de {escrito(b)}." if b else None
+    desc = rf"(?P<d>{_NUM}) ?(?:%|por ?ciento)(?: de)? (?:descuento|rebaja|off)"
+    if m := re.fullmatch(rf"si (?:algo|un[ao]?(?: [a-z]+){{1,3}}|el [a-z]+|la [a-z]+) (?:sale|cuesta|vale) \$?(?P<n>{_W})(?: pesos)?,? y (?:tiene|me hacen|le hacen|hay|esta con) (?:un |el )?{desc},? (?:a )?cuanto (?:queda|me queda|sale|me sale|pago|cuesta|es|termina saliendo)", q) or \
+            re.fullmatch(rf"(?:a )?(?:cuanto|en cuanto) (?:queda|sale|pago|cuesta) (?:algo|un[ao]?(?: [a-z]+){{1,3}}) (?:de|que (?:sale|cuesta|vale)) \$?(?P<n>{_W})(?: pesos)? con (?:un |el )?{desc}", q):
+        n, d = numero(m["n"]), numero(m["d"])
+        return f"Queda en {_centavos(n * (100 - d) / 100)}. Te ahorrás {_centavos(n * d / 100)}." if n and 0 < d <= 100 else None
+    if m := re.fullmatch(rf"(?:cuanto (?:pago|sale|es|son)(?: en total)?(?: si son)? )?({_W}) (?:cuotas|pagos|entregas) de \$?({_W})(?: pesos)?(?:,? cuanto (?:es|son|sale|pago|da)(?: en total| en todo)?)?", q):
+        k, n = numero(m[1]), numero(m[2])
+        return f"{escrito(k)} de {escrito(n)} son {_centavos(k * n)} en total." if k and n and k.denominator == 1 and k > 1 else None
+    if m := re.fullmatch(rf"({_NUM}) ?/ ?({_NUM}) (?:de|del) \$?({_W})", q):
+        a, b, n = numero(m[1]), numero(m[2]), numero(m[3])
+        return f"{escrito(a)}/{escrito(b)} de {escrito(n)} {'es' if _igual(a * n / b) == '=' else '≈'} {escrito(a * n / b)}." if b else None
+    if m := re.fullmatch(rf"(?:dividi(?:r|me)?|divide) \$?({_W}) (?:entre|por|en) ({_W})|multiplica(?:r|me)? ({_W}) por ({_W})", q):
+        return _cuentas(f"{m[1]} entre {m[2]}" if m[1] else f"{m[3]} por {m[4]}", "=")
+    # horas y edades
+    m = re.fullmatch(rf"(?:trabaje |trabajo |si (?:trabajo|trabaje|entro|entre) )?(?:de|desde|entre|a) (?:las? )?{_RELOJ} (?:a|hasta|y(?: salgo a| salgo)?) (?:las? )?{_RELOJ},? cuant[oa]s? (?:horas )?(?:son|hay|trabaje|trabajo|es|hice|hago|pasan|seria)", q) or \
+        re.fullmatch(rf"cuantas horas (?:son|hay|pasan|van) (?:de|desde|entre) (?:las? )?{_RELOJ} (?:a|hasta|y) (?:las? )?{_RELOJ}", q)
+    if m:
+        a, b = _hora_de(m, 1), _hora_de(m, 4)
+        if not a or not b or a[0] == b[0]:
+            return None
+        (x, dicho_x), (y, dicho_y) = a, b
+        if y < x <= 12 * 60 and not dicho_x and not dicho_y and y:
+            y += 12 * 60   # «de 9 a 5» es hasta las 17
+        return f"{_duracion((y - x) % 1440)[:1].upper()}{_duracion((y - x) % 1440)[1:]}, de {x // 60}:{x % 60:02d} a {y // 60}:{y % 60:02d}{' del otro día' if y < x else ''}."
+    if m := re.fullmatch(rf"si (?:salgo|empiezo|empieza|sale|arranco|arranca|entro) a las? {_RELOJ},? y (?:tardo|tarda|dura|demora|demoro|el viaje dura|son) (?:({_NUM}) horas?)?(?: y (media)| y (?:(\d{{1,2}})(?: ?min(?:utos)?)?))?(?:(\d{{1,3}}) ?min(?:utos)?)?,? a que hora (?:llego|llega|termino|termina|salgo|sale)", q):
+        a = _hora_de(m, 1)
+        n = (numero(m[4]) if m[4] else 0) * 60 + (30 if m[5] else int(m[6] or 0)) + int(m[7] or 0)
+        if not a or not 0 < n < 1440 * 7 or m[7] and m[4]:
+            return None
+        t = a[0] + int(n)
+        return f"A las {t % 1440 // 60}:{t % 60:02d}" + ("" if t < 1440 else " del día siguiente" if t < 2880 else f", {t // 1440} días después") + "."
+    if m := re.fullmatch(rf"({_NUM}) horas? y (?:(\d{{1,2}}) min(?:utos)?|(media)) (?:a|en|son en|cuantos? son en|cuantos) (?:minutos|min)(?: son)?", q):
+        return f"Son {escrito(numero(m[1]) * 60 + (30 if m[3] else int(m[2])))} minutos."
+    if m := re.fullmatch(rf"(?:si )?naci (?:el )?{_FECHA},? (?:cuantos anos tengo|que edad tengo)|(?:cuantos anos|que edad) (?:tengo|tiene) (?:si naci|si nacio|alguien que nacio|una persona que nacio) (?:el )?{re.sub('<([dmyf])>', r'<\1_>', _FECHA)}", q):
+        g = {k: m[k] or m[k + "_"] for k in "dmyf"}
+        f = _la_fecha(g, hoy) if g["y"] and g["d"] else None
+        if not f or f > hoy or hoy.year - f.year > 125:
+            return None
+        n = hoy.year - f.year - ((hoy.month, hoy.day) < (f.month, f.day))
+        return f"{n} año{'' if n == 1 else 's'}." + (" ¡Y es hoy el cumpleaños!" if n and (hoy.month, hoy.day) == (f.month, f.day) else "")
+    if m := re.fullmatch(r"(?:si )?(?:naci|nacio) en (?:el )?((?:19|20)\d\d),? (?:cuantos anos|que edad) (?:tengo|tiene)|(?:cuantos anos|que edad) (?:tengo|tiene) (?:si naci|si nacio|alguien que nacio|una persona que nacio) en (?:el )?((?:19|20)\d\d)", q):
+        n = hoy.year - int(m[1] or m[2])
+        return f"{n} si ya cumplió este año, o {n - 1} si todavía no." if n > 0 else None
+    if m := re.fullmatch(rf"cuant[oa]s (dias|semanas) (?:hay|pasan|van|son) (?:entre|desde|del|de) (?:el )?(?:dia )?{_FECHA} (?:y|hasta|a|al) (?:el )?(?:dia )?{re.sub('<([dmyf])>', r'<\1_>', _FECHA)}", q):
+        a = _la_fecha(m, hoy)
+        b = a and _la_fecha({k: m[k + "_"] for k in "dmyf"}, a)
+        if not b or b == a:
+            return None
+        n = abs((b - a).days)
+        return f"{escrito(n)} día{'' if n == 1 else 's'}" + (f" ({n // 7} semana{'' if n // 7 == 1 else 's'}" + (f" y {n % 7} día{'' if n % 7 == 1 else 's'}" if n % 7 else "") + ")" if n >= 7 else "") + f", del {_larga(a)} al {_larga(b)}."
+    # figuras
+    u = lambda m, dos="": f" {_CORTAS.get(m['u'], m['u'])}{dos}" if m["u"] else ""
+    if m := re.fullmatch(rf"(?:el )?(area|superficie|perimetro|circunferencia|largo) (?:de |del )?(?:un |el )?circulo (?:de |con |que tiene )(?:un )?(radio|diametro) (?:de )?({_NUM}){_UN}", q):
+        r = numero(m[3]) / (2 if m[2] == "diametro" else 1)
+        v, area = Fraction(3.141592653589793), m[1] in ("area", "superficie")
+        return f"{'El área' if area else 'El perímetro'} es ≈ {escrito(v * r * r if area else 2 * v * r, 2)}{u(m, '²' if area else '')}." if r else None
+    if m := re.fullmatch(rf"(?:el )?(area|superficie|perimetro) (?:de |del )?(?:un |el )?(?:(?:rectangulo|terreno|cuarto|patio) de (?P<a>{_NUM})(?: ?(?:mm|cm|km|m|metros))? (?:por|x) (?P<b>{_NUM})|cuadrado (?:de|con)(?: un)?(?: lado(?: de)?)? ?(?P<c>{_NUM})){_UN}(?: de lado)?", q):
+        a, b = numero(m["a"] or m["c"]), numero(m["b"] or m["c"])
+        return (f"El perímetro es {escrito(2 * (a + b))}{u(m)}." if m[1] == "perimetro" else f"El área es {escrito(a * b)}{u(m, '²')}.") if a and b else None
+    if m := re.fullmatch(rf"(?:el )?area (?:de |del )?(?:un |el )?triangulo (?:de|con) base (?:de )?({_NUM})(?: ?(?:mm|cm|km|m|metros))?,? (?:y |por )?(?:altura|alto) (?:de )?({_NUM}){_UN}", q):
+        return f"El área es {escrito(numero(m[1]) * numero(m[2]) / 2)}{u(m, '²')}."
+    # divisores, raíces y otras formas de escribir un número
+    if m := re.fullmatch(rf"(?:el )?(mcd|m\.c\.d\.?|maximo comun divisor|mcm|m\.c\.m\.?|minimo comun multiplo) (?:de|entre) {_LISTA}", q):
+        l = _los_numeros(m[2])
+        if not l or any(x.denominator != 1 or not 0 < x < 10 ** 9 for x in l):
+            return None
+        l, mcd = [int(x) for x in l], m[1].startswith(("mcd", "m.c.d", "maximo"))
+        return f"El {'máximo común divisor' if mcd else 'mínimo común múltiplo'} de {_y_lista([escrito(Fraction(x)) for x in l])} es {escrito(Fraction((gcd if mcd else lcm)(*l)))}."
+    if m := re.fullmatch(rf"(?:es )?(?:el )?({_NUM}) (?:es )?(?:un )?(?:numero )?primo|es (?:un )?(?:numero )?primo (?:el )?({_NUM})", q):
+        n = numero(m[1] or m[2])
+        if n.denominator != 1 or not 1 <= n < 10 ** 10:
+            return None
+        l = _factores(int(n))
+        return f"Sí, {escrito(n)} es primo." if len(l) == 1 else "No, el 1 no es primo." if n == 1 else f"No, {escrito(n)} no es primo: se divide entre {escrito(Fraction(l[0]))}."
+    if m := re.fullmatch(rf"(?:(?:descompone(?:me|r)?|factoriza(?:me|r)?) (?:el )?({_NUM})(?: en (?:factores(?: primos)?|numeros primos|primos))?|(?:los )?factores primos (?:de|del) ({_NUM}))", q):
+        n = numero(m[1] or m[2])
+        if n.denominator != 1 or not 2 <= n < 10 ** 10:
+            return None
+        l = _factores(int(n))
+        return f"{escrito(n)} = " + " × ".join(f"{x}" + ("".join("⁰¹²³⁴⁵⁶⁷⁸⁹"[int(c)] for c in str(l.count(x))) if l.count(x) > 1 else "") for x in sorted(set(l))) + (" (es primo)." if len(l) == 1 else ".")
+    if m := re.fullmatch(rf"(?:la )?raiz cubica de ({_NUM})", q):
+        n = numero(m[1])
+        r = round(float(n) ** (1 / 3))
+        return f"La raíz cúbica de {escrito(n)} es {escrito(Fraction(r))}." if r ** 3 == n else f"La raíz cúbica de {escrito(n)} es ≈ {escrito(Fraction(float(n) ** (1 / 3)))}."
+    if m := re.fullmatch(r"(?:el )?factorial (?:de|del) (\d{1,2})", q):
+        return f"El factorial de {int(m[1])} es {escrito(Fraction(factorial(int(m[1]))))}." if int(m[1]) <= 20 else None
+    if m := re.fullmatch(r"(?:(?:pasa(?:me|r)?|escribi(?:me|r)?|converti(?:me|r)?|como (?:es|se escribe)) )?(?:el )?(?:numero )?(\d{1,4}) (?:a|en) (?:numeros? )?(romanos?|binario)", q):
+        n = int(m[1])
+        return f"{n} en binario es {n:b}." if m[2] == "binario" else f"{n} en números romanos es {_romano(n)}." if 0 < n < 4000 else None
+    if m := re.fullmatch(r"(?:(?:pasa(?:me|r)?|converti(?:me|r)?|que numero es|cuanto vale) )?(?:el )?(?:numero )?(?:([01]{2,32}) (?:de binario )?(?:a|en) decimal|(?:romano )?([mdclxvi]{1,15}) (?:a|en) (?:numeros?(?: comun(?:es)?| normal(?:es)?| decimal(?:es)?)?|romanos?|decimal))", q):
+        if m[1]:
+            return f"{m[1]} en binario es {escrito(Fraction(int(m[1], 2)))}."
+        n, t = 0, m[2].upper()
+        if t not in texto and "romano" not in q:   # «di en números» no es el 501
+            return None
+        for v, r in _ROMANOS:
+            while t.startswith(r):
+                n, t = n + v, t[len(r):]
+        return f"{m[2].upper()} es {n}." if not t and _romano(n) == m[2].upper() else None
     return None
 
 
@@ -374,6 +574,6 @@ def contestar(texto, ahora=None, azar=None):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return _fechas(p, hoy) or _plata(p.replace("¿", "")) or _medidas(p) or _cuentas(p, texto)
+        return _fechas(p, hoy) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None
