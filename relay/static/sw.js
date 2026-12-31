@@ -1,7 +1,7 @@
 // Deja a Timai abrir sin internet y recibe los avisos.
-const VERSION = "86a55889", CACHE = `timai-${VERSION}`;
-const BASE = ["/", "/estilo.css?v=86a55889", "/visual.css?v=86a55889", "/celular.css?v=86a55889", "/tema.js?v=86a55889", "/ojos.js?v=86a55889", "/voz.js?v=86a55889", "/entrada.js?v=86a55889", "/mate.js?v=86a55889", "/base.js?v=86a55889", "/exportar.js?v=86a55889", "/correr.js?v=86a55889", "/hablada.js?v=86a55889", "/visual.js?v=86a55889", "/revisar.js?v=86a55889", "/botones.js?v=86a55889", "/panel.js?v=86a55889",
-  "/charla.js?v=86a55889", "/inicio.js?v=86a55889", "/tareas.js?v=86a55889", "/ayuda.js?v=86a55889", "/local.js?v=86a55889", "/copia.js?v=86a55889", "/impresora.js?v=86a55889", "/app.js?v=86a55889", "/vigia.js?v=86a55889", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
+const VERSION = "c53013ac", CACHE = `timai-${VERSION}`;
+const BASE = ["/", "/estilo.css?v=c53013ac", "/visual.css?v=c53013ac", "/celular.css?v=c53013ac", "/tema.js?v=c53013ac", "/ojos.js?v=c53013ac", "/voz.js?v=c53013ac", "/entrada.js?v=c53013ac", "/mate.js?v=c53013ac", "/base.js?v=c53013ac", "/exportar.js?v=c53013ac", "/correr.js?v=c53013ac", "/hablada.js?v=c53013ac", "/visual.js?v=c53013ac", "/revisar.js?v=c53013ac", "/botones.js?v=c53013ac", "/panel.js?v=c53013ac",
+  "/charla.js?v=c53013ac", "/inicio.js?v=c53013ac", "/tareas.js?v=c53013ac", "/ayuda.js?v=c53013ac", "/local.js?v=c53013ac", "/copia.js?v=c53013ac", "/impresora.js?v=c53013ac", "/app.js?v=c53013ac", "/vigia.js?v=c53013ac", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

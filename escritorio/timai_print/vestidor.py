@@ -31,7 +31,8 @@ _turno = threading.Lock()
 
 
 class Vestidor:
-    def __init__(self, carpeta, tope_mb=200):
+    def __init__(self, carpeta, tope_mb=200, propias=None):
+        self.propias = propias   # las fotos de la persona (fotos.py); en el servidor no hay
         self.carpeta, self.tope = Path(carpeta), tope_mb * 1_000_000
         self._l = threading.Lock()
 
@@ -69,10 +70,12 @@ class Vestidor:
     # ---------------------------------------------------------------- vestir
     def vestir(self, pagina, guardar=None):
         """La página completa. Con `guardar(nombre, bytes)` las fotos van a archivos aparte (para seguirla en Código)."""
-        fotos = list(dict.fromkeys(m.group(2) for m in _FOTO.finditer(pagina)))[:MAX_FOTOS]
+        todas = list(dict.fromkeys(m.group(2) for m in _FOTO.finditer(pagina)))
+        fotos = [x for x in todas if not x.startswith("mia:")][:MAX_FOTOS]
+        mias = {x: f for x in todas if x.startswith("mia:") and self.propias and (f := self.propias.leer(x))}
         iconos = list(dict.fromkeys(m.group(3) for m in _ICONO.finditer(pagina)))[:MAX_ICONOS]
         letras = [f for f in FUENTES if re.search(rf"(?<![\w-])['\"]?{re.escape(f)}['\"]?\s*,", pagina)][:3]
-        if not (fotos or iconos or letras):
+        if not (fotos or iconos or letras or mias):
             return pagina
         pedidos = [("foto", x, _foto) for x in fotos] + [("icono", x, _icono) for x in iconos] + [("letra", x, _letra) for x in letras]
         with cf.ThreadPoolExecutor(6) as ex:
@@ -84,17 +87,21 @@ class Vestidor:
             return f'<{m.group(1)}{m.group(2)} data-icono="{m.group(3)}"{m.group(4)}>{r["svg"]}</{m.group(1)}>' if r else m.group(0)
 
         def pon_foto(m):
+            if mia := mias.get(m.group(2)):
+                return con_src(m, mia[1], *(("png", "png") if mia[0] == "png" else ("jpeg", "jpg")))
             f = hecho.get(("foto", m.group(2)))
             if not f:
                 return m.group(0)
             credito = f'<a href="{html.escape(f["pagina"])}" target="_blank" rel="noopener" style="color:inherit">{html.escape(f["credito"])}</a>'
             if credito not in creditos:
                 creditos.append(credito)
-            src = "data:image/jpeg;base64," + f["b64"]
+            return con_src(m, base64.b64decode(f["b64"]))
+
+        def con_src(m, datos, tipo="jpeg", ext="jpg"):
+            src = f"data:image/{tipo};base64," + _b64(datos)
             if guardar:
-                nombre = archivos.setdefault(m.group(2), f"fotos/foto-{len(archivos) + 1}.jpg")
-                guardar(nombre, base64.b64decode(f["b64"]))
-                src = nombre
+                src = archivos.setdefault(m.group(2), f"fotos/foto-{len(archivos) + 1}.{ext}")
+                guardar(src, datos)
             resto = re.sub(r'\ssrc\s*=\s*("[^"]*"|\'[^\']*\')', "", m.group(1) + m.group(3))
             return f'<img{resto.rstrip("/ ")} data-foto="{m.group(2)}" src="{src}">'
         pagina = _FOTO.sub(pon_foto, _ICONO.sub(pon_icono, pagina))

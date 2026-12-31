@@ -341,6 +341,8 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
         partes.append(fuentes_texto(fuentes, max(4500, ia.contexto // 4), ahora))
     if senalado:
         partes.append("El usuario señaló con el mouse este elemento de la página y habla de él:\n" + senalado[:700])
+    if con_pagina and pagina and 'data-foto="mia:' in pagina[1]:
+        partes.append('Las <img data-foto="mia:…"> son fotos que puso la persona: dejalas con esa marca exacta, salvo que pida sacarlas. No las estás viendo.')
     if arte:
         partes.append(creativo.parrafo(arte, tarea))
     if hablada:

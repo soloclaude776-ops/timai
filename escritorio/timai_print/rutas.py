@@ -110,6 +110,7 @@ def crear_rutas(nucleo):
         d, casa = await cuerpo(req), nucleo.charlas.casa(cid)
         if d.get("borrar"):
             casa.borrar_charla(cid)
+            await run_in_threadpool(nucleo.charlas.limpiar_fotos)
             return {"ok": True}
         if d.get("version"):
             casa.elegir_version(cid, _num(d["version"]))
@@ -148,6 +149,12 @@ def crear_rutas(nucleo):
         """Le pone fotos, íconos y letras de verdad a una página, para mostrarla o bajarla (ver vestidor.py)."""
         codigo = str((await cuerpo(req)).get("codigo") or "")[:2_000_000]
         return await hacer(lambda: {"codigo": nucleo.vestidor.vestir(codigo)})
+
+    @r.post("/api/fotos")
+    async def guardar_foto(req: Request):
+        """Una foto de la persona para su página: queda en esta PC (ver fotos.py)."""
+        foto = (await cuerpo(req)).get("foto")
+        return await run_in_threadpool(con_error, lambda: {"marca": nucleo.fotos.guardar(foto)})
 
     @r.post("/api/reparar")
     async def reparar(req: Request):
@@ -194,6 +201,7 @@ def crear_rutas(nucleo):
     @r.post("/api/mis-cosas/borrar")
     def borrar_mis_cosas():
         a.borrar_todo()
+        nucleo.charlas.limpiar_fotos()
         nucleo.eventos.publicar("charlas", {})
         return {"ok": True}
 

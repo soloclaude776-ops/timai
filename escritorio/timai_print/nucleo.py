@@ -28,6 +28,7 @@ from .plugins import GestorPlugins
 from .relay_cliente import ErrorRelay
 from .retiro import Retiro
 from .taller import Taller
+from .fotos import Fotos
 from .vestidor import Vestidor
 from . import manos_pc
 from .vocero import vocero
@@ -69,7 +70,8 @@ class Nucleo:
         self.relay = ClienteRelay(self)
         self.navegador = Lanzador(self.eventos)
         self.conectores = Conectores(CARPETA, self.eventos, lambda: self.relay.funciones().get("conectores_apagados") or ())
-        self.vestidor = Vestidor(CARPETA / "fotos_libres")
+        self.fotos = Fotos(CARPETA / "fotos_mias")
+        self.vestidor = Vestidor(CARPETA / "fotos_libres", propias=self.fotos)
         self.aplicar_cerebro()
 
     # ------------------------------------------------------------------ arranque / config
@@ -78,6 +80,7 @@ class Nucleo:
         self.plugins.aplicar(self.config.get("plugins").get("habilitados", []))
         self.asistente.arrancar()
         self.negocio.arrancar()
+        threading.Thread(target=self.charlas.limpiar_fotos, daemon=True, name="fotos").start()
         self.aplicar_impresora()
         self.relay.aplicar_config()
         self.relay.vigilar_version()

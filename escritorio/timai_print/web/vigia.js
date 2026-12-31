@@ -41,7 +41,7 @@ try {
   const OIDOS = [["mousemove", mover], ["pointerdown", tocar], ["mousedown", tocar], ["click", tocar], ["keydown", salir]];
 
   /* ---- escribir encima: se toca un texto y se cambia ahí mismo. `sabidos` dice cuántas veces está cada texto en el código: lo que no está no se puede guardar */
-  let sabidos = null, caja = null, campo = null, marca = null, mio = null;
+  let sabidos = null, fotos = null, caja = null, campo = null, marca = null, mio = null;
   const de = new WeakMap(), cambios = new Map(), veces = new Map();
   const clave = (t) => t.replace(/\s+/g, " ").trim();
   const sirve = (n) => n && n.nodeType === 3 && clave(n.data) && n.parentElement && !n.parentElement.closest("script,style,noscript,textarea,title,template");
@@ -57,9 +57,13 @@ try {
   };
   const anotar = (t) => { if (!de.has(t)) { const k = clave(t.data), i = veces.get(k) || 0; veces.set(k, i + 1); de.set(t, { k, i, antes: t.data }); } return de.get(t); };
   const lugar = (t) => { const d = anotar(t), hay = sabidos.get(d.k); if (!hay) return -1; return hay === 1 ? 0 : hay === veces.get(d.k) ? d.i : -1; };
+  const claveFoto = (n) => n.getAttribute("data-foto") || n.getAttribute("src") || "";
+  const anotarFoto = (n) => { if (!de.has(n)) { const k = claveFoto(n), v = "foto " + k, i = veces.get(v) || 0; veces.set(v, i + 1); de.set(n, { k, i }); } return de.get(n); };
+  const lugarFoto = (n) => { const d = anotarFoto(n), hay = fotos.get(d.k); if (!hay || n.closest("picture")) return -1; return hay === 1 ? 0 : hay === veces.get("foto " + d.k) ? d.i : -1; };
+  const fotoDe = (e) => (fotos ? document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.tagName === "IMG") : null);
   const cerrarCaja = () => { if (caja) caja.remove(); caja = campo = mio = null; };
   const enCaja = (e) => caja && e.target === caja;
-  const marcar = (t) => { const r = cajaDe(t); Object.assign(marca.style, { left: r.left - 4 + "px", top: r.top - 3 + "px", width: r.width + 8 + "px", height: r.height + 6 + "px", opacity: 1 }); };
+  const marcar = (t) => { const r = t.nodeType === 1 ? t.getBoundingClientRect() : cajaDe(t); Object.assign(marca.style, { left: r.left - 4 + "px", top: r.top - 3 + "px", width: r.width + 8 + "px", height: r.height + 6 + "px", opacity: 1 }); };
   const ubicar = () => {
     if (!mio) return;
     if (!mio.isConnected) { cerrarCaja(); marca.style.opacity = 0; return; }
@@ -82,13 +86,14 @@ try {
     const f = document.createElement("div"), b = document.createElement("button"); campo = document.createElement("textarea"); campo.rows = 1; campo.maxLength = 2000; campo.value = clave(t.data); campo.setAttribute("aria-label", "Tu texto"); b.type = "button"; b.textContent = "Listo";
     campo.addEventListener("input", escribio); b.addEventListener("click", cerrarCaja); f.append(campo, b); s.append(e, f); document.documentElement.append(caja); ubicar(); campo.focus({ preventScroll: true }); campo.select();
   };
-  const rozar = (e) => { if (mio || enCaja(e)) return; const t = cual(e); if (t) marcar(t); else marca.style.opacity = 0; document.documentElement.style.cursor = t ? "text" : ""; };
+  const rozar = (e) => { if (mio || enCaja(e)) return; const t = cual(e), f = t ? null : fotoDe(e); if (t || f) marcar(t || f); else marca.style.opacity = 0; document.documentElement.style.cursor = t ? "text" : f ? "pointer" : ""; };
   const elegir = (e) => {
     if (enCaja(e)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.type !== "click") return;
-    const t = cual(e);
-    if (!t) { cerrarCaja(); marca.style.opacity = 0; }
+    const t = cual(e), f = t ? null : fotoDe(e);
+    if (f) { cerrarCaja(); marcar(f); const n = lugarFoto(f); if (n < 0) decir({ timai: "nosepuede", foto: true }); else decir({ timai: "foto", clave: de.get(f).k, n }); }
+    else if (!t) { cerrarCaja(); marca.style.opacity = 0; }
     else if (lugar(t) < 0) { cerrarCaja(); marcar(t); decir({ timai: "nosepuede" }); }
     else abrirCaja(t);
   };
@@ -97,9 +102,9 @@ try {
     e.stopImmediatePropagation();
   };
   const ATENTOS = [["mousemove", rozar], ["pointerdown", elegir], ["mousedown", elegir], ["click", elegir], ["submit", elegir], ["scroll", ubicar], ["resize", ubicar]];
-  const escribir = (lista) => {
+  const escribir = (lista, conFotos) => {
     if (marca) return;
-    apagar(); sabidos = new Map(lista); textosDe(document.body).forEach(anotar);
+    apagar(); sabidos = new Map(lista); fotos = conFotos ? new Map(conFotos) : null; textosDe(document.body).forEach(anotar); if (fotos) [...document.images].forEach(anotarFoto);
     marca = document.createElement("div"); marca.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;opacity:0;border:2px solid #14b8a6;border-radius:6px";
     document.documentElement.append(marca);
     for (const [t, f] of ATENTOS) addEventListener(t, f, true);
@@ -146,7 +151,8 @@ try {
     const x = e.data;
     if (e.source !== parent || !x) return;
     if (x.timai === "vivo") vivo(String(x.html));
-    else if (x.timai === "escribir") escribir(x.textos);
+    else if (x.timai === "escribir") escribir(x.textos, x.fotos);
+    else if (x.timai === "ponerfoto") { for (const n of document.images) if (de.has(n) && de.get(n).k === x.clave && (lugarFoto(n) === x.n)) { n.removeAttribute("srcset"); n.addEventListener("load", () => { if (marca) marcar(n); }, { once: true }); n.src = x.src; } }
     else if (x.timai === "senalar") {
       apagar();
       if (!x.si) return;

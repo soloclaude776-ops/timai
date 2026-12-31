@@ -223,11 +223,12 @@ function vestir(codigo, v) {
 
 /** Los textos que se ven en una página y dónde está cada uno en su código. Los que arma el programa de la página también valen, si están escritos una sola vez. */
 function textosDePagina(codigo) {
-  const salen = [], t = document.createElement("textarea"), junto = (x) => x.replace(/\s+/g, " ").trim(), claro = (x) => { t.innerHTML = x.replace(/</g, "&lt;"); return junto(t.value); };
+  const salen = [], fotos = [], t = document.createElement("textarea"), junto = (x) => x.replace(/\s+/g, " ").trim(), claro = (x) => { t.innerHTML = x.replace(/</g, "&lt;"); return junto(t.value); };
   const PARTES = /<!--[\s\S]*?-->|<(script|style|title|noscript|template|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-zA-Z/!?](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+  const foto = (m) => { const v = (n) => new RegExp(`\\s${n}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(m[0]), a = v("data-foto") || v("src"); t.innerHTML = (a?.[1] ?? a?.[2] ?? "").replace(/</g, "&lt;"); if (t.value) fotos.push({ clave: t.value, desde: m.index, hasta: m.index + m[0].length }); };
   const suma = (desde, hasta) => { const x = codigo.slice(desde, hasta), k = claro(x); if (k) salen.push({ clave: k, desde: desde + x.length - x.trimStart().length, hasta: hasta - x.length + x.trimEnd().length }); };
   let i = 0; const programas = [];
-  for (const m of codigo.matchAll(PARTES)) { suma(i, m.index); i = m.index + m[0].length; if (/^script$/i.test(m[1] || "")) programas.push([m.index, m[0]]); }
+  for (const m of codigo.matchAll(PARTES)) { suma(i, m.index); i = m.index + m[0].length; if (/^<img\s/i.test(m[0])) foto(m); if (/^script$/i.test(m[1] || "")) programas.push([m.index, m[0]]); }
   suma(i, codigo.length);
   const vistos = new Set(salen.map((x) => x.clave));
   for (const [en, x] of programas) for (const m of x.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
@@ -235,14 +236,18 @@ function textosDePagina(codigo) {
     if (!k || k.length > 600 || /[\\<>&]|\$\{/.test(m[2]) || vistos.has(k) || codigo.split(m[2]).length !== 2) continue;
     salen.push({ clave: k, desde: en + m.index + 1, hasta: en + m.index + 1 + m[2].length, comilla: m[1] });
   }
+  salen.fotos = fotos;
   return salen;
 }
-/** Cambia textos a mano. `cambios` es [[lo que decía, cuál de los iguales, lo que dice ahora]]. El resto del código queda igual, letra por letra. */
-function cambiarTextos(codigo, cambios) {
+/** Cambia textos a mano. `cambios` es [[lo que decía, cuál de los iguales, lo que dice ahora]]; `fotos`, lo mismo con las marcas. El resto del código queda igual, letra por letra. */
+function cambiarTextos(codigo, cambios, fotos = []) {
   const T = textosDePagina(codigo), enPagina = (x) => x.replace(/[&<>`]/g, (c) => `&#${c.charCodeAt(0)};`), enPrograma = (x) => x.replace(/[\\"'`<>&$]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
   const L = cambios.map(([k, n, ahora]) => ({ k, ahora, donde: T.filter((t) => t.clave === k)[n] })).filter((x) => x.donde).sort((a, b) => b.donde.desde - a.donde.desde);
+  const F = fotos.map(([k, n, ahora]) => ({ foto: true, ahora, donde: T.fotos.filter((t) => t.clave === k)[n] })).filter((x) => x.donde);
   let c = codigo;
-  for (const { donde: d, ahora } of L) c = c.slice(0, d.desde) + (d.comilla ? enPrograma(ahora) : enPagina(ahora)) + c.slice(d.hasta);
+  // La descripción hablaba de la foto anterior: se saca. Quien usa lector de pantalla no escucha algo que no es.
+  const conFoto = (x, marca) => `${x.replace(/\s(?:src|srcset|sizes|data-foto|alt)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/\s*\/?>$/, "")} data-foto="${marca}" alt="">`;
+  for (const { donde: d, ahora, foto } of [...L, ...F].sort((a, b) => b.donde.desde - a.donde.desde)) if (foto) c = c.slice(0, d.desde) + conFoto(c.slice(d.desde, d.hasta), ahora) + c.slice(d.hasta); else c = c.slice(0, d.desde) + (d.comilla ? enPrograma(ahora) : enPagina(ahora)) + c.slice(d.hasta);
   const titulo = L.find((x) => x.ahora && x.k === (/<title[^>]*>([^<]*)</i.exec(codigo)?.[1] || "").trim());   // el nombre de la pestaña acompaña al título
   return titulo ? c.replace(/(<title[^>]*>)[^<]*/i, (_, a) => a + enPagina(titulo.ahora)) : c;
 }

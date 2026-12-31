@@ -48,6 +48,10 @@ class Charlas:
         """Dónde está guardada esta charla."""
         return self.temporal if self.temporal.charla(cid) else self.almacen
 
+    def limpiar_fotos(self):
+        """Saca de la PC las fotos propias que ya no usa ninguna página de ninguna charla."""
+        self.nucleo.fotos.limpiar([t for casa in (self.almacen, self.temporal) for t in casa.con_fotos_mias()])
+
     def frenar(self, cid):
         e = self._parar.get(cid)
         if e:

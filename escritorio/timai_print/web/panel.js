@@ -4,7 +4,7 @@
 // La página corre aislada y sin internet: lo que haga la IA adentro no sale de ahí.
 const AISLAR = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">`;
 let VIGIA = "";
-const vigiaLista = fetch("vigia.js?v=4").then((r) => r.text()).then((t) => { VIGIA = `<script>${t.replace(/\r?\n\s*/g, " ")}</` + "script>"; }).catch(() => {});
+const vigiaLista = fetch("vigia.js?v=5").then((r) => r.text()).then((t) => { VIGIA = `<script>${t.replace(/\r?\n\s*/g, " ")}</` + "script>"; }).catch(() => {});
 const esSVG = (codigo, lengua) => /^svg$/i.test(lengua || "") || /^\s*(<\?xml[^>]*>\s*)?<svg/i.test(codigo);
 function paraVer(codigo, lengua, vigilar = true) {
   const html = esSVG(codigo, lengua) ? `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff"><style>svg{max-width:90vw;max-height:90vh}</style>${codigo}</body>` : codigo;
@@ -92,7 +92,7 @@ class PanelVista {
     this.espera = el("div", { className: "panel-espera", hidden: true }, el("img", { src: "icono.svg?v=5", alt: "" }), (this.esperaTexto = el("p", { textContent: "La estoy haciendo…" })));
     this.cuerpo = el("div", { className: "panel-cuerpo" }, this.marco, this.espera);
     this.nodo = el("aside", { className: "panel", hidden: true, "aria-label": "Vista previa" },
-      el("header", {}, this.titulo, el("span", { className: "espacio" }), this.versiones, botonIcono("rehacer", "Volver a empezar la página", () => this.cargar()), botonIcono("agrandar", "Pantalla completa", () => this.marco.requestFullscreen?.()), mas, botonIcono("cerrar", "Cerrar", () => { this.cerradoPorVos = true; const c = this.escribiendo && this.textosNuevos(); this.cerrar(); if (c) this.o.alCambiar(...c); })),
+      el("header", {}, this.titulo, el("span", { className: "espacio" }), this.versiones, botonIcono("rehacer", "Volver a empezar la página", () => this.cargar()), botonIcono("agrandar", "Pantalla completa", () => this.marco.requestFullscreen?.()), mas, botonIcono("cerrar", "Cerrar", () => { this.cerradoPorVos = true; const e = this.escribiendo, c = this.codigo; this.cerrar(); if (e) this.guardarEscrito(e, c); })),
       el("div", { className: "panel-barra" }, this.modos, this.tams, el("span", { className: "espacio" }), this.bVariar, this.bEscribir, this.bSenalar), this.error, this.nota, this.cuerpo);
     this.medida = new ResizeObserver(() => this.acomodar()); this.medida.observe(this.cuerpo);
     this.oir = (ev) => {
@@ -102,8 +102,9 @@ class PanelVista {
       else if (x.timai === "pintado") this.espera.hidden = true;
       else if (x.timai === "elegido") { this.bSenalar.setAttribute("aria-pressed", "false"); this.marco.classList.remove("senalando"); if (x.html) this.o.alSenalar?.({ html: String(x.html).slice(0, 700), nombre: String(x.nombre).slice(0, 40) }); }
       else if (x.timai === "escrito" && this.escribiendo) { this.escribiendo.cambios = Array.isArray(x.cambios) ? x.cambios.map(([k, n, t]) => [String(k), Number(n), String(t)]) : []; this.pintarEscribir(); }
-      else if (x.timai === "nosepuede" && this.escribiendo) aviso("Ese texto lo arma la página sola. Para cambiarlo, señalalo y pedíselo a Timai.", "alerta");
-      else if (x.timai === "salirescribir" && this.escribiendo && !this.escribiendo.cambios.length) this.cargar();
+      else if (x.timai === "nosepuede" && this.escribiendo) aviso(`${x.foto ? "Esa foto la pone" : "Ese texto lo arma"} la página sola. Para ${x.foto ? "cambiarla, señalala" : "cambiarlo, señalalo"} y pedíselo a Timai.`, "alerta");
+      else if (x.timai === "foto" && this.escribiendo) this.elegirFoto(String(x.clave), Number(x.n));
+      else if (x.timai === "salirescribir" && this.escribiendo && !this.cuantos()) this.cargar();
       else if (x.timai === "error" && !this.enVivo) {
         const t = String(x.texto).slice(0, 300);
         if (!this.error.hidden) return;   // con el primero alcanza: si se repite sin parar, el botón tiene que quedarse quieto
@@ -198,23 +199,41 @@ class PanelVista {
   }
   // Escribir encima: se toca un texto y se cambia ahí mismo, sin IA. Se guarda todo junto, como una versión nueva.
   escribir() {
-    const veces = new Map(); for (const { clave } of textosDePagina(this.codigo)) veces.set(clave, (veces.get(clave) || 0) + 1);
+    const veces = new Map(); const T = textosDePagina(this.codigo), vf = new Map(), cuenta = (en, { clave }) => en.set(clave, (en.get(clave) || 0) + 1);
+    T.forEach((x) => cuenta(veces, x)); if (!app.celular) T.fotos.forEach((x) => cuenta(vf, x));   // en el celular la página vive en el servidor: las fotos propias son solo de la PC
     const f = $("iframe", this.marco); if (!f || !this.listo) return;
     this.senalar(false); this.turno++; this.nota.hidden = true; this.error.hidden = true;
     const tira = el("div", { className: "panel-looks panel-escribir", role: "status" });
-    this.escribiendo = { cambios: [], tira };
+    this.escribiendo = { cambios: [], fotos: [], hayFotos: vf.size > 0, tira };
     $$("header button:not(:last-child), .panel-barra button", this.nodo).forEach((b) => { b.disabled = true; });
     this.cuerpo.before(tira); this.pintarEscribir();
-    f.contentWindow.postMessage({ timai: "escribir", textos: [...veces] }, "*");
+    f.contentWindow.postMessage({ timai: "escribir", textos: [...veces], fotos: vf.size ? [...vf] : null }, "*");
   }
   pintarEscribir() {
-    const { cambios, tira } = this.escribiendo, n = cambios.length;
-    tira.replaceChildren(icono("lapiz", 17), el("span", { textContent: !n ? "Tocá un texto y escribí lo que quieras." : n === 1 ? "Cambiaste un texto." : `Cambiaste ${n} textos.` }), boton("Cancelar", () => this.cargar(), { clase: "btn chico" }),
-      ...(n ? [boton("Guardar", () => { const c = this.textosNuevos(); this.dejarDeEscribir(); if (c) this.o.alCambiar(...c); else this.cargar(); }, { clase: "btn chico primario" })] : []));
+    const { cambios, fotos, hayFotos, tira } = this.escribiendo, n = this.cuantos(), que = [cambios.length ? (cambios.length === 1 ? "un texto" : `${cambios.length} textos`) : "", fotos.length ? (fotos.length === 1 ? "una foto" : `${fotos.length} fotos`) : ""].filter(Boolean).join(" y ");
+    tira.replaceChildren(icono("lapiz", 17), el("span", { textContent: n ? `Cambiaste ${que}.` : hayFotos ? "Tocá un texto para escribir el tuyo, o una foto para poner la tuya." : "Tocá un texto y escribí lo que quieras." }), boton("Cancelar", () => this.cargar(), { clase: "btn chico" }),
+      ...(n ? [boton("Guardar", async (ev) => { const b = ev.currentTarget; b.disabled = true; await this.guardarEscrito(this.escribiendo, this.codigo); b.disabled = false; }, { clase: "btn chico primario" })] : []));
   }
-  textosNuevos() {
-    const { cambios } = this.escribiendo, nuevo = cambiarTextos(this.codigo, cambios);
-    return nuevo === this.codigo ? null : [nuevo, cambios.length === 1 ? `Cambié un texto a mano: «${(cambios[0][2] || cambios[0][0]).slice(0, 60)}».` : `Cambié ${cambios.length} textos a mano.`];
+  cuantos() { return this.escribiendo.cambios.length + this.escribiendo.fotos.length; }
+  // La foto elegida se ve en el momento; recién al guardar queda en la PC. En la página va solo una marca: a la IA la foto no le llega.
+  elegirFoto(clave, n) {
+    const e = this.escribiendo, f = el("input", { type: "file", accept: "image/*" });
+    f.onchange = () => intentar(async () => {
+      if (!f.files[0]) return;
+      const src = await achicarImagen(f.files[0], 1600, "auto");
+      if (this.escribiendo !== e) return;
+      e.fotos = [...e.fotos.filter((x) => x.clave !== clave || x.n !== n), { clave, n, src }];
+      $("iframe", this.marco)?.contentWindow?.postMessage({ timai: "ponerfoto", clave, n, src }, "*"); this.pintarEscribir();
+    });
+    f.click();
+  }
+  guardarEscrito({ cambios, fotos }, codigo) {
+    return intentar(async () => {
+      const marcas = []; for (const { clave, n, src } of fotos) marcas.push([clave, n, (await post("/api/fotos", { foto: src })).marca]);
+      const nuevo = cambiarTextos(codigo, cambios, marcas), t = cambios.length, k = fotos.length;
+      if (nuevo === codigo) return this.abierto && this.cargar();
+      await this.o.alCambiar(nuevo, t === 1 && !k ? `Cambié un texto a mano: «${(cambios[0][2] || cambios[0][0]).slice(0, 60)}».` : `Cambié ${[t ? (t === 1 ? "un texto" : `${t} textos`) : "", k ? (k === 1 ? "una foto" : `${k} fotos`) : ""].filter(Boolean).join(" y ")} a mano.`);
+    });
   }
   dejarDeEscribir() {
     if (!this.escribiendo) return;

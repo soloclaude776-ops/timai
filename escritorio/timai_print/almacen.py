@@ -263,6 +263,9 @@ class Almacen:
     def cambiar_mensaje(self, mid, texto, extra=None):
         self._hacer("UPDATE mensajes SET texto=?, extra=? WHERE id=?", texto, json.dumps(extra, ensure_ascii=False) if extra else None, mid)
 
+    def con_fotos_mias(self):
+        return [m["texto"] for m in self._leer("SELECT texto FROM mensajes WHERE texto LIKE '%mia:%'")]
+
     def con_paginas(self, limite=6):
         """Los últimos mensajes con una página o un dibujo, uno por charla."""
         return self._leer("SELECT m.charla_id AS charla, m.texto, m.creado FROM mensajes m JOIN charlas c ON c.id=m.charla_id "
