@@ -922,7 +922,7 @@ def desktop():
         ("Charla hablada", "Conversás de corrido con la carita: te escucha, te contesta en voz alta y vuelve a escuchar. En la PC y en el celular."),
         ("Corre el código", "Probás un programa en JavaScript ahí mismo, aislado de tu PC. Si falla, Timai lo arregla."),
         ("Conectores", "Sumá los servicios que ya usás, como Notion o Trello. Ves qué puede hacer cada uno y te pregunta antes de cambiar algo."),
-        ("Proyectos", "Juntá charlas, archivos y diseños de un mismo tema, con instrucciones propias."),
+        ("Proyectos", "Soltá los PDF, Word y Excel de un tema y preguntá: Timai busca en ellos y te dice de cuál lo sacó. Junto quedan también las charlas y los diseños."),
         ("Cuentas exactas, al instante", "«El 20% de 500», «IVA de 1.500», «12.000 en 6 cuotas», «70 kilos en libras», «promedio de 7, 8 y 10», «de 9 a 17:30, ¿cuántas horas son?», «¿cuántos días faltan para Navidad?», «sorteá entre Ana, Luis y Juan». Contesta en el momento, en la PC y en el celular, sin gastar tus mensajes de la IA."),
         ("Encontrá lo que charlaste", "Escribís una palabra y Timai te lleva justo al mensaje donde lo dijiste, aunque sea de hace meses. Y podés guardar la charla entera en un archivo."),
         ("Maneja la compu si se lo pedís", "«Subí el volumen», «cerrá esta ventana», «abrí el Bloc de notas y escribí una lista de compras». Lo hace a la vista, pregunta antes de mandar, comprar o borrar, y lo frenás con Esc."),

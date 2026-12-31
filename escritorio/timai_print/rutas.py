@@ -281,7 +281,26 @@ def crear_rutas(nucleo):
         p = a.proyecto(pid)
         if not p:
             return JSONResponse({"error": "Ese proyecto ya no está."}, 404)
-        return {"proyecto": p, "charlas": a.charlas("chat", pid), "disenos": a.disenos(pid)}
+        try:
+            hay, cortado = nucleo.taller.arbol(pid)
+            archivos, falta = [x for x in hay if not x["carpeta"]], ""
+        except (ErrorTaller, OSError) as e:
+            archivos, cortado, falta = [], False, str(e)
+        return {"proyecto": p, "charlas": a.charlas("chat", pid), "disenos": a.disenos(pid), "archivos": archivos, "cortado": cortado, "falta": falta}
+
+    @r.post("/api/proyectos/{pid}/sumar")
+    async def sumar_archivo(pid: str, req: Request, nombre: str = "archivo"):
+        """Copia a la carpeta del proyecto un archivo que se soltó en la ventana."""
+        datos = bytearray()
+        async for trozo in req.stream():
+            datos += trozo
+            if len(datos) > 100_000_000:
+                return JSONResponse({"error": f"«{nombre[:80]}» es muy grande. Copialo vos a la carpeta del proyecto."}, 400)
+
+        def copiar():
+            ruta, nuevo = nucleo.taller.sumar(pid, nombre, bytes(datos))
+            return {"ruta": ruta, "nuevo": nuevo}
+        return await hacer(copiar)
 
     @r.post("/api/proyectos/{pid}")
     async def cambiar_proyecto(pid: str, req: Request):
@@ -336,6 +355,8 @@ def crear_rutas(nucleo):
                 t.crear_carpeta(pid, ruta)
             elif que == "mostrar":
                 t.mostrar(pid)
+            elif que == "abrir":
+                return {"ok": True, "nota": t.abrir(pid, ruta)}
             else:
                 raise ErrorTaller("No conozco esa acción.")
             return {"ok": True}

@@ -77,17 +77,56 @@ function unProyecto(raiz, pid) {
     const guardar = boton("Guardar", () => intentar(async () => { await cambiar({ instrucciones: inst.value }); guardar.disabled = true; aviso("Guardado.", "ok"); }), { clase: "btn chico primario" });
     guardar.disabled = true;
     inst.oninput = () => (guardar.disabled = inst.value === p.instrucciones);
-    const carpeta = el("p", { className: "ruta", textContent: p.carpeta });
+    const carpeta = el("p", { className: "ruta", textContent: p.carpeta }), archivos = archivosDelProyecto(pid, d);
     cuerpo.append(
       el("div", {}, red.nodo, el("h2", { textContent: "Charlas" }), charlas),
       el("div", {},
         el("section", { className: "tarjeta" }, el("h2", { textContent: "Instrucciones" }), inst, el("div", { className: "fila final" }, guardar)),
-        el("section", { className: "tarjeta" }, el("h2", { textContent: "Carpeta" }), el("p", { className: "tenue", textContent: "Timai lee estos archivos para contestarte." }), carpeta,
+        archivos.nodo,
+        el("section", { className: "tarjeta" }, el("h2", { textContent: "Carpeta" }), el("p", { className: "tenue", textContent: "Los archivos están acá, en tu PC." }), carpeta,
           el("div", { className: "fila" }, boton("Abrir la carpeta", () => intentar(() => post(`/api/codigo/${pid}/mostrar`)), { ico: "carpeta", clase: "btn chico" }),
-            boton("Cambiar", () => intentar(async () => { const r = await post("/api/carpeta/elegir"); if (r.carpeta) { await cambiar({ carpeta: r.carpeta }); carpeta.textContent = p.carpeta; } }), { clase: "btn chico" }))),
+            boton("Cambiar", () => intentar(async () => { const r = await post("/api/carpeta/elegir"); if (r.carpeta) { await cambiar({ carpeta: r.carpeta }); carpeta.textContent = p.carpeta; archivos.mirar(); } }), { clase: "btn chico" }))),
         el("section", { className: "tarjeta" }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: "Diseños" }), el("a", { className: "btn chico", href: `#/diseno/nuevo/${pid}`, textContent: "Diseño nuevo" })),
           d.disenos.length ? el("div", { className: "minis" }, d.disenos.map(miniDiseno)) : el("p", { className: "tenue", textContent: "Todavía no hay ninguno." }))));
     red.foco();
   });
   return {};
+}
+
+// Los archivos de la carpeta: se ven, se abren y se agregan soltándolos acá.
+const LEE_TIMAI = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|md|csv|json|html?|css|js|py)$/i;
+function archivosDelProyecto(pid, d) {
+  const lista = el("ul", { className: "lista" }), mas = boton("", () => { todos = true; pintar(); }, { clase: "btn chico" });
+  const elegir = el("input", { type: "file", multiple: true, hidden: true });
+  let hay = d.archivos || [], cortado = d.cortado, falta = d.falta, todos = false;
+  const pintar = () => {
+    const van = todos ? hay : hay.slice(0, 8);
+    lista.replaceChildren(...(van.length ? van.map((a) => el("li", {}, icono("archivo", 17),
+      el("a", { href: "#", textContent: a.ruta, title: "Abrir", onclick: (e) => { e.preventDefault(); intentar(async () => { const r = await post(`/api/codigo/${pid}/abrir`, { ruta: a.ruta }); if (r.nota) aviso(r.nota); }); } }))) :
+      [el("li", { className: "tenue", textContent: falta || "Todavía no hay ninguno. Soltá acá tus apuntes, un PDF o una planilla." })]));
+    mas.hidden = todos || hay.length <= 8;
+    mas.textContent = `Ver los ${hay.length}${cortado ? " primeros" : ""}`;
+  };
+  const mirar = () => intentar(async () => { ({ archivos: hay, cortado, falta } = await api(`/api/proyectos/${encodeURIComponent(pid)}`)); pintar(); });
+  const sumar = (fs) => intentar(async () => {
+    let bien = 0, iguales = 0, sinLeer = "";
+    for (const f of fs) {
+      try {
+        const r = await api(`/api/proyectos/${encodeURIComponent(pid)}/sumar?nombre=${encodeURIComponent(f.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f });
+        if (r.nuevo) bien++; else iguales++;
+        if (!LEE_TIMAI.test(f.name)) sinLeer = f.name;
+      } catch (e) { aviso(e.message, "error"); }
+    }
+    if (bien) aviso(sinLeer ? `Listo, pero «${sinLeer}» no lo puedo leer: queda guardado ahí.` : bien === 1 ? "Listo, ya lo puedo leer." : `Listo, agregué ${bien} archivos.`, sinLeer ? "alerta" : "ok");
+    else if (iguales) aviso("Ese ya estaba.", "ok");
+    await mirar();
+  });
+  elegir.onchange = () => { const fs = [...elegir.files]; elegir.value = ""; if (fs.length) sumar(fs); };
+  const nodo = el("section", { className: "tarjeta suelta-archivos" }, el("div", { className: "tarjeta-cab" }, el("h2", { textContent: "Archivos" }), boton("Agregar", () => elegir.click(), { ico: "mas", clase: "btn chico" })),
+    el("p", { className: "tenue", textContent: "Preguntá por ellos en la charla: Timai lee PDF, Word, Excel, PowerPoint y textos, y le pasa a la IA solo las partes que hacen falta." }), lista, mas, elegir);
+  nodo.addEventListener("dragover", (e) => { if (![...e.dataTransfer.types].includes("Files")) return; e.preventDefault(); nodo.classList.add("encima"); });
+  nodo.addEventListener("dragleave", (e) => { if (!nodo.contains(e.relatedTarget)) nodo.classList.remove("encima"); });
+  nodo.addEventListener("drop", (e) => { nodo.classList.remove("encima"); const fs = [...e.dataTransfer.files]; if (fs.length) { e.preventDefault(); e.stopPropagation(); sumar(fs); } });
+  pintar();
+  return { nodo, mirar };
 }

@@ -9,10 +9,11 @@ import ctypes.wintypes
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
-from . import paginas
-from .asistente import Asistente
+from . import lectura, paginas
+from .asistente import EJECUTABLES, Asistente
 
 IGNORAR = {"node_modules", "__pycache__", ".git", ".venv", "venv", ".idea", ".vscode", "dist", "build", ".next",
            "$RECYCLE.BIN", "System Volume Information"}
@@ -20,6 +21,9 @@ IGNORAR = {"node_modules", "__pycache__", ".git", ".venv", "venv", ".idea", ".vs
 SECRETO = re.compile(r"(^|/)(\.env(\..*)?|\.npmrc|\.netrc|\.git-credentials|id_(rsa|dsa|ecdsa|ed25519)|"
                      r"[^/]*(credencial|credential|secret|password|contrase)[^/]*\.(json|txt|ya?ml|ini|toml)|[^/]*\.(pem|key|pfx|p12|kdbx))$|"
                      r"(^|/)\.(git|ssh|aws)/", re.I)
+# Un PDF o un Word con claves tampoco viaja, se llame como se llame la carpeta.
+DOC_SECRETO = re.compile(r"credencial|credential|password|contrase|\bsecretos?\b|\b(mis|las|tus) claves\b|\bclaves\.", re.I)
+DOCUMENTOS = {"pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp"}
 MAX_TEXTO = 400_000
 MAX_ARCHIVOS = 600
 RESERVADOS = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.I)
@@ -67,6 +71,7 @@ class Taller:
     def __init__(self, almacen):
         self.almacen = almacen
         self.rehechas = {}   # (proyecto, archivo) -> lo que sacó «Deshacer»
+        self._leidos = {}    # (ruta, tamaño, fecha) -> (texto, por qué no se pudo, palabras): un PDF se lee una sola vez
 
     def _base(self, pid):
         p = self.almacen.proyecto(pid)
@@ -229,6 +234,113 @@ class Taller:
             usados.append(a["ruta"])
         return texto, usados
 
+    # ---------------------------------------------------------------- los archivos, para charlar del proyecto
+    def _documento(self, pid, a, hasta):
+        """(texto, por qué no, palabras que tiene) de un archivo del proyecto. `hasta`: pasada esa hora no se empieza a leer otro."""
+        p = self.ruta(pid, a["ruta"])
+        s, es_doc = p.stat(), _fin(a["ruta"]) in DOCUMENTOS
+        clave = (str(p), s.st_size, s.st_mtime_ns)
+        if clave not in self._leidos:
+            if s.st_size > (lectura.TOPE_BYTES if es_doc else MAX_TEXTO):
+                return "", "es muy grande" if es_doc else "", set()
+            if time.monotonic() > hasta:
+                return "", "no llegué a leerlo todavía", set()
+            texto, pero = "", ""
+            try:
+                texto = lectura.leer(p.name, p.read_bytes())[0] if es_doc else _saltos(self.leer(pid, a["ruta"]))
+            except lectura.ErrorLectura as e:
+                pero = "parece escaneado: no tiene texto" if "no tiene texto" in str(e) else "no se pudo abrir"
+            except ErrorTaller:   # una foto, un programa
+                pass
+            while len(self._leidos) >= MAX_ARCHIVOS:
+                self._leidos.pop(next(iter(self._leidos)))
+            self._leidos[clave] = (texto, pero, set(lectura._claves(texto)))
+        return self._leidos[clave]
+
+    def tiene_documentos(self, pid):
+        try:
+            return any(_fin(a["ruta"]) in DOCUMENTOS for a in self.arbol(pid)[0] if not a["carpeta"])
+        except (ErrorTaller, OSError):
+            return False
+
+    def para_charla(self, pid, pedido="", tope=6000, segundos=25):
+        """Lo mismo que `contexto`, para charlar: también lee PDF, Word, Excel y PowerPoint, elige los archivos que tienen que ver con la
+        pregunta y de los largos saca las partes que sirven. Devuelve (texto, archivos usados, si nombró alguno)."""
+        arbol, cortado = self.arbol(pid)
+        archivos, hasta = [a for a in arbol if not a["carpeta"]], time.monotonic() + segundos
+        quiere, hallados, peros = set(lectura._claves(pedido)), [], {}
+        for a in archivos:
+            a["nombrado"] = _nombrado(a["ruta"], pedido, quiere)
+        for a in sorted(archivos, key=lambda a: (not a["nombrado"], a["tam"])):
+            nombre = a["ruta"].rsplit("/", 1)[-1]
+            if SECRETO.search(a["ruta"]) or DOC_SECRETO.search(nombre):
+                peros[a["ruta"]] = "no lo leo: parece tener claves"
+                continue
+            try:
+                texto, pero, a["claves"] = self._documento(pid, a, hasta)
+            except (ErrorTaller, OSError):
+                continue
+            if pero:
+                peros[a["ruta"]] = pero
+            if texto.strip():
+                hallados.append((a, texto))
+        lista = "\n".join(a["ruta"] + (f" ({peros[a['ruta']]})" if a["ruta"] in peros else "") for a in archivos[:150]) or "(la carpeta está vacía)"
+        if cortado or len(archivos) > 150:
+            lista += "\n(hay más archivos)"
+        salida, usados = f"Archivos del proyecto:\n{lista[:tope // 4]}\n", []
+        en = {q: sum(q in a["claves"] for a, _ in hallados) for q in quiere}
+        puntos = {a["ruta"]: sum(1 / en[q] for q in quiere & a["claves"]) for a, _ in hallados}   # la palabra que está en uno solo pesa más
+        orden = sorted(hallados, key=lambda x: (not x[0]["nombrado"], -puntos[x[0]["ruta"]], x[0]["tam"]))
+        if any(a["nombrado"] for a, _ in orden):
+            orden = [x for x in orden if x[0]["nombrado"]]
+        elif any(puntos.values()):
+            orden = [x for x in orden if puntos[x[0]["ruta"]]]
+        orden = orden[:max(1, tope // 900)]
+        for n, (a, t) in enumerate(orden):
+            libre = tope - len(salida) - 120
+            if libre < 300:
+                break
+            # al que más tiene que ver le toca la mitad de lo que queda; al último, todo
+            parte = libre if n == len(orden) - 1 else max(libre // 2, 400)
+            va, _, como = lectura.a_medida(t, pedido, min(parte, libre))
+            salto = "" if como == "todo" else " es largo: van las partes que sirven; (…) marca lo salteado" if como != "principio" else " es largo: va el principio"
+            salida += f'\n<archivo ruta="{a["ruta"]}"{" nota=" + chr(34) + salto.strip() + chr(34) if salto else ""}>\n{va}\n</archivo>\n'
+            usados.append(a["ruta"])
+        return salida, usados, any(a["nombrado"] for a in archivos)
+
+    # ---------------------------------------------------------------- los archivos, en la pantalla del proyecto
+    def sumar(self, pid, nombre, datos):
+        """Copia un archivo a la carpeta del proyecto. Nunca pisa uno que ya está: le pone un número."""
+        nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", str(nombre)).strip(" .")[-120:].strip(" .") or "archivo"
+        base = self._base(pid)
+        cuerpo, punto, fin = nombre.rpartition(".")
+        if not cuerpo:
+            cuerpo, punto, fin = nombre, "", ""
+        for n in range(1, 1000):
+            libre = nombre if n == 1 else f"{cuerpo} ({n}){punto}{fin}"
+            p = self.ruta(pid, libre, escribir=True)
+            try:
+                with open(p, "xb") as f:
+                    f.write(datos)
+            except FileExistsError:
+                if n == 1 and p.is_file() and p.stat().st_size == len(datos) and p.read_bytes() == datos:
+                    return p.relative_to(base).as_posix(), False   # es el mismo: no hace falta otra copia
+                continue
+            self.almacen.tocar_proyecto(pid)
+            return p.relative_to(base).as_posix(), True
+        raise ErrorTaller(f"Ya hay demasiados archivos que se llaman «{nombre}».")
+
+    def abrir(self, pid, ruta):
+        """Abre un documento con el programa de Windows. Un programa solo se muestra en su carpeta."""
+        p = self.ruta(pid, ruta)
+        if not p.is_file():
+            raise ErrorTaller(f"«{ruta}» ya no está en la carpeta.")
+        if p.suffix.lower() in EJECUTABLES:
+            subprocess.Popen(f'explorer.exe /select,"{p}"')
+            return "Es un programa: te muestro dónde está y lo abrís vos."
+        os.startfile(str(p))
+        return ""
+
     def proponer(self, pid, respuesta):
         """Convierte la respuesta de la IA en cambios para revisar: [{ruta, antes, despues, nuevo}], y el texto suelto."""
         texto, archivos, parches = separar(respuesta)
@@ -256,6 +368,19 @@ class Taller:
             except ErrorTaller as e:
                 problemas.append(f"{ruta}: {e}")
         return texto, [c for c in cambios.values() if c["antes"] != c["despues"] or c["nuevo"]], problemas
+
+
+def _fin(ruta):
+    return ruta.lower().rsplit(".", 1)[-1]
+
+
+def _nombrado(ruta, pedido, quiere):
+    """¿La pregunta habla de este archivo? «el resumen de historia» es «Resumen historia (2).pdf»."""
+    nombre = ruta.rsplit("/", 1)[-1].lower()
+    if nombre in pedido.lower():
+        return True
+    suyas = {c for c in lectura._claves(nombre.rsplit(".", 1)[0]) if not c.isdigit() or len(c) == 4}
+    return len(suyas) > 1 and suyas <= quiere
 
 
 def _saltos(t):

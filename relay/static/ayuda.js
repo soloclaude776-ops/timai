@@ -26,6 +26,8 @@ const AYUDA = [
     ["¿Qué pasó hoy en Uruguay?", { modo: "internet" }], ["¿Cuándo juega Nacional?"], ["¿A cuánto está el dólar?"], ["Averiguame qué hace falta para sacar la cédula", { modo: "internet" }]] },
   { ico: "senalar", titulo: "Navegar por vos", nota: "Lo hace a la vista. Antes de mandar o aceptar algo, te pregunta. Con bancos y pagos no toca nada.", pc: true, lista: [
     ["Buscame en Wikipedia cuántos habitantes tiene Salto", { modo: "navegar" }], ["Buscame una receta de tortas fritas y pasame los ingredientes", { modo: "navegar" }]] },
+  { ico: "carpeta", titulo: "Proyectos", nota: "Todo lo de un tema junto. Soltá ahí tus PDF, Word o Excel y preguntá: Timai busca en ellos y te dice de cuál lo sacó.", pc: true, lista: [
+    ["Abrir Proyectos", { ir: "#/proyectos" }]] },
   { ico: "codigo", titulo: "Programar", nota: "Trabaja en una carpeta tuya. Ves cada cambio antes de aceptarlo y podés volver atrás.", pc: true, lista: [
     ["Empezar un proyecto", { ir: "#/codigo" }], ["Explicame este código línea por línea: "], ["Escribime un programa en JavaScript que ordene una lista de nombres, y corrélo"]] },
   { ico: "diseno", titulo: "Diseñar", nota: "Elegís entre varias opciones y después cambiás todo a mano. Escribí «pasalo a historia» y te hace la copia en ese tamaño. Se baja en PNG o SVG, o lo imprimís.", pc: true, lista: [
