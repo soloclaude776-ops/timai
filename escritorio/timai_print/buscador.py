@@ -111,15 +111,19 @@ def clima(texto, antes=()):
     return {"ciudad": ciudad, "manana": bool(re.search(_MANANA, t))} if len(ciudad.split()) <= 4 else None
 
 
+def zona_de_windows():
+    """El nombre que le da Windows a la zona horaria de esta PC, o nada."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation") as k:
+            return str(winreg.QueryValueEx(k, "TimeZoneKeyName")[0])
+    except (ImportError, OSError):
+        return ""
+
+
 def pais(zona=""):
     """El país según la zona horaria («America/Montevideo»). Sin zona, la de esta PC. Si no se sabe, nada."""
-    if not zona:
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation") as k:
-                zona = str(winreg.QueryValueEx(k, "TimeZoneKeyName")[0])
-        except (ImportError, OSError):
-            return ""
+    zona = zona or zona_de_windows()
     return next((p for clave, p in _PAISES.items() if clave in zona), "")
 
 

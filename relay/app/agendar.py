@@ -10,7 +10,8 @@ import time
 import unicodedata
 from datetime import datetime, timedelta
 
-from . import agenda, buscador, db, tareas
+from . import agenda, buscador, db, encargos, tareas
+from .encargos import en_tarea as _en_tarea
 
 ACCIONES = {"recordar", "recordatorios", "olvidar_recordatorio", "mover_recordatorio", "borrar_recordatorios"}
 BORRAR_TODOS = "sí, borrá todos los recordatorios"
@@ -73,15 +74,6 @@ def _momento(r, ahora):
         return _dia(r["toca"], ahora)
     como = c["texto"] if c["tipo"] == "agenda" else agenda.decir({"dias": c["dias"], "horas": [c["hora"]]}) if c["tipo"] == "dias" else agenda.decir({"cada": c["horas"] * 60})
     return f"{como} · la próxima, {_dia(r['toca'], ahora)}"
-
-
-def _en_tarea(cuando, repite):
-    """Lo que entendió agenda.py, con la forma que guardan las tareas. Lo simple queda editable en el formulario."""
-    if not repite:
-        return {"tipo": "una", "fecha": f"{cuando:%Y-%m-%d}", "hora": f"{cuando:%H:%M}"}
-    if len(repite.get("horas") or []) == 1 and not repite.get("fin"):
-        return {"tipo": "dias", "dias": repite["dias"], "hora": repite["horas"][0]}
-    return {"tipo": "agenda", "repite": repite}
 
 
 def _guardar(uid, zona, texto, cuando, id=None):
@@ -194,11 +186,30 @@ def _mover(uid, zona, z, ahora, texto="", hora="", cuando=None, alarma=False, di
     return f"Listo, cambié «{r['texto']}»: {_momento(r, ahora)}."
 
 
+def _encargo(uid, historia, zona, ahora):
+    """Lo que Timai hace solo, a su hora: noticias, clima, mirar una página, o lo que le pidan a la IA (encargos.py)."""
+    texto = historia[-1]["texto"].strip()
+    if len(historia) > 2 and historia[-2]["rol"] == "timai" and historia[-2]["texto"].strip() == "¿A qué hora?" and historia[-3]["rol"] == "yo":
+        texto = encargos.completar(historia[-3]["texto"].strip(), texto, ahora) or texto
+    pedido = encargos.entender(texto, ahora)
+    if not pedido:
+        return None
+    try:
+        listo, dicho = encargos.hacer(*pedido, lambda: tareas.listar(uid), lambda t: tareas.guardar(uid, t), lambda i, q: tareas.cambiar(uid, i, q), zona)
+    except tareas.ErrorTarea as e:
+        return str(e)
+    if listo and pedido[0] == "encargar" and not _celulares(uid):
+        dicho += "\n\nPara que te llegue, falta prender los avisos: tocá **Más** y después **Prender los avisos**."
+    return dicho
+
+
 def atender(uid, historia, zona, ahora=None):
     z = tareas.zona(zona)
     ahora = ahora or datetime.fromtimestamp(time.time(), z).replace(tzinfo=None)
     if not historia or historia[-1]["rol"] != "yo" or historia[-1]["extra"].get("adjuntos"):
         return None
+    if (dicho := _encargo(uid, historia, zona, ahora)) is not None:
+        return dicho
     texto = historia[-1]["texto"].strip()
     if not texto or len(texto) > 160 or "\n" in texto:
         return None

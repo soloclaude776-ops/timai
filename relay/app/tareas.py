@@ -280,7 +280,7 @@ def leer_datos(tipo, d):
             raise ErrorTarea("Escribí qué te tengo que recordar.")
         return {"texto": t("texto")}
     if tipo == "clima":
-        return {"ciudad": t("ciudad", 80) or "Montevideo"}
+        return {"ciudad": t("ciudad", 80) or "Montevideo", **({"manana": True} if d.get("manana") is True else {})}
     if tipo in ("web", "noticias"):
         url = t("url", 500)
         if url and "://" not in url:
@@ -304,7 +304,7 @@ def correr(tipo, d, memoria):
     if tipo == "recordatorio":
         return {"ok": True, "texto": d["texto"], "avisar": True}
     if tipo == "clima":
-        return {"ok": True, "texto": clima(d["ciudad"]), "avisar": True}
+        return {"ok": True, "texto": clima(d["ciudad"], bool(d.get("manana"))), "avisar": True}
     if tipo == "noticias":
         return _noticias(d["url"])
     return _web(d, memoria)
@@ -409,7 +409,8 @@ def guardar(uid, d):
     if tipo not in TIPOS:
         raise ErrorTarea("No conozco ese tipo de tarea.")
     datos, cuando = leer_datos(tipo, d.get("datos")), leer_cuando(d.get("cuando"))
-    if tipo == "ia" and cuando["tipo"] == "cada" and cuando["horas"] < 24:
+    rep = cuando.get("repite") or {}
+    if tipo == "ia" and (cuando["tipo"] == "cada" and cuando["horas"] < 24 or rep.get("cada") or len(rep.get("horas") or []) > 1):
         raise ErrorTarea("Las tareas con IA pueden ir una vez por día. Elegí un horario o cada 24 horas.")
     tz = str(d.get("zona") or "")[:60]
     prox = proxima(cuando, tz)

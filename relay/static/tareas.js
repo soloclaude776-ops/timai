@@ -41,7 +41,7 @@ function formularioTarea(t) {
       if (tipo === "recordatorio") f.push(campo("Qué te recuerdo", atado("input", "texto", { placeholder: "Sacar al perro" })));
       if (tipo === "clima") f.push(campo("Ciudad", atado("input", "ciudad", { placeholder: app.config?.asistente?.ciudad || "Montevideo" })));
       if (tipo === "noticias") f.push(campo("Dirección RSS", atado("input", "url", { placeholder: "https://…/rss.xml" })));
-      if (tipo === "ia") f.push(campo("Qué tiene que hacer", atado("textarea", "pedido", { rows: 4, placeholder: "Contame un dato curioso de ciencia en tres renglones." }), "Timai todavía no lee páginas de internet, así que no le pidas noticias acá."));
+      if (tipo === "ia") f.push(campo("Qué tiene que hacer", atado("textarea", "pedido", { rows: 4, placeholder: "Contame un dato curioso de ciencia en tres renglones." }), "Si hace falta, busca en internet: podés pedirle noticias, precios o resultados. No ve lo que tenés guardado en la compu."));
       if (tipo === "web") {
         datos.modo ||= "caida";
         const que = el("select", { onchange: () => { datos.modo = que.value; pintarTipo(); } }, [["caida", "Se cae o vuelve"], ["cambia", "Cambia algo"], ["contiene", "Aparece un texto"]].map(([v, n]) => el("option", { value: v, textContent: n, selected: v === datos.modo })));
@@ -92,7 +92,7 @@ Vistas.tareas = {
     const lista = el("div", { className: "tareas" }), bandeja = el("div"), locales = el("ul", { className: "lista" }), llaveCelu = el("div", { style: "margin-top:14px" }), ideas = el("div", { className: "ideas-grandes" });
     const nueva = async (t = {}) => { const d = await formularioTarea(t); if (d) { pintar(d); aviso(t.id ? "Tarea guardada." : "Listo, quedó programada.", "ok"); } };
     const hacer = (t, que) => intentar(async () => { pintar(await post(`/api/tareas/${t.id}/${que}`)); if (que === "correr") aviso("Haciéndola… el resultado aparece acá abajo.", "ok"); });
-    raiz.append(cabecera("Tareas", "Corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", boton("Tarea nueva", () => nueva(), { ico: "mas", clase: "btn primario" })),
+    raiz.append(cabecera("Tareas", "Corren en el servidor de Timai, aunque tengas todo apagado, y te avisan. También podés pedirlas en el chat: «todos los días a las 8 mandame las noticias».", boton("Tarea nueva", () => nueva(), { ico: "mas", clase: "btn primario" })),
       lista, bandeja, el("h2", { textContent: "Ideas para empezar" }), ideas);
     if (!app.celular) raiz.append(el("h2", { textContent: "Recordatorios de esta PC" }), locales, el("p", { className: "tenue", textContent: "Pedilos en el chat: «recordame a las 18:30 sacar al perro». Suenan mientras Timai esté abierto." }), llaveCelu);
     ideas.append(...SUGERIDAS.map((x) => el("button", { type: "button", onclick: () => nueva(structuredClone(x)) }, el("i", {}, icono(TIPOS_TAREA[x.tipo].ico, 21)), el("span", {}, el("b", { textContent: x.nombre }), el("small", { textContent: cuandoTexto(x.cuando) })))));

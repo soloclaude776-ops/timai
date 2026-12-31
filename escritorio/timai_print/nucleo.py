@@ -7,8 +7,9 @@ pasan por `Nucleo.ejecutar(accion, args)`. Así hay un solo lugar donde se decid
 import logging
 import threading
 import time
+from datetime import datetime
 
-from . import buscador, groq, ia, makerworld
+from . import buscador, encargos, groq, ia, makerworld
 from .almacen import Almacen
 from .asistente import Asistente, ErrorAsistente, calcular
 from .cerebro import CerebroIA, crear_cerebro
@@ -37,6 +38,21 @@ log = logging.getLogger("timai.nucleo")
 
 # Abren cosas o muestran archivos de esta PC: solo se aceptan desde la PC, nunca desde el celular.
 SOLO_LOCAL = {"pc", "abrir", "abrir_archivo", "buscar_archivos", "buscar_web", "conector", "negocio"}
+
+# Windows nombra las zonas horarias a su manera; el servidor usa los nombres comunes
+_ZONAS = {"Montevideo Standard Time": "America/Montevideo", "Argentina Standard Time": "America/Argentina/Buenos_Aires", "Paraguay Standard Time": "America/Asuncion",
+          "Pacific SA Standard Time": "America/Santiago", "E. South America Standard Time": "America/Sao_Paulo", "SA Pacific Standard Time": "America/Bogota",
+          "SA Western Standard Time": "America/La_Paz", "Venezuela Standard Time": "America/Caracas", "Central Standard Time (Mexico)": "America/Mexico_City",
+          "Romance Standard Time": "Europe/Madrid"}
+
+
+def zona_de_la_pc():
+    """La zona horaria de esta PC, para que una tarea salga a la hora de acá. Si no está en la lista, la diferencia de horas de hoy."""
+    if z := _ZONAS.get(buscador.zona_de_windows()):
+        return z
+    horas = round(datetime.now().astimezone().utcoffset().total_seconds() / 3600)
+    return f"Etc/GMT{-horas:+d}" if horas else "UTC"
+
 
 OCUPADA = ("RUNNING", "PAUSE", "PREPARE", "SLICING")
 
@@ -321,6 +337,26 @@ class Nucleo:
             return {"ok": True, "texto": self.asistente.recordar(**datos)}
         except ErrorAsistente as e:
             return {"ok": False, "texto": str(e), "datos": {"pregunta": True} if datos.get("falta") else None}
+
+    def _encargo(self, que, args):
+        """Lo que hace solo, a su hora (encargos.py). Queda en la cuenta: corre en el servidor aunque la PC esté apagada."""
+        self.asistente.encargo = (time.time(), args["texto"]) if args.get("falta") else None
+        pedir = self.relay.pedir
+        try:
+            ok, texto = encargos.hacer(que, args, lambda: pedir("/api/tareas"), lambda t: pedir("/api/tareas", t), lambda i, q: pedir(f"/api/tareas/{i}/{q}", {}),
+                                       zona_de_la_pc(), self.config.get("asistente").get("ciudad") or "")
+        except ErrorRelay as e:
+            return {"ok": False, "texto": str(e)}
+        return {"ok": ok, "texto": texto, "datos": {"pregunta": True} if args.get("falta") else None}
+
+    def _a_encargar(self, **args):
+        return self._encargo("encargar", args)
+
+    def _a_encargos(self, **args):
+        return self._encargo("encargos", args)
+
+    def _a_frenar_encargo(self, **args):
+        return self._encargo("frenar_encargo", args)
 
     def _a_olvidar_recordatorio(self, texto="", hora="", cual=""):
         return {"ok": True, "texto": self.asistente.olvidar(texto, hora, cual)}

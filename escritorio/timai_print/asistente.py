@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import agenda, alinstante, buscador
+from . import agenda, alinstante, buscador, encargos
 
 log = logging.getLogger("timai.asistente")
 
@@ -104,7 +104,7 @@ def entender(texto, ahora=None):
     texto = re.sub(r"^\W*timai\b[\s,:]*", "", texto.strip(), flags=re.I)
     t = plano(texto)
 
-    r = agenda.entender(texto, t, ahora or datetime.now())
+    r = encargos.entender(texto, ahora or datetime.now()) or agenda.entender(texto, t, ahora or datetime.now())
     if r:
         return r
 
@@ -181,6 +181,7 @@ class Asistente:
         self._lock = threading.Lock()
         self._programas = None
         self._sono = None          # (cuándo, qué) lo último que sonó, por si dice «posponela»
+        self.encargo = None        # (cuándo se preguntó, el pedido) si a un encargo le faltó la hora
         self._pendiente = None     # (cuándo se preguntó, qué recordar, tipo) si falta saber para cuándo
         self._encontrados = set()  # solo se pueden abrir archivos que salieron en una búsqueda
         self._parar = threading.Event()
@@ -405,6 +406,9 @@ class Asistente:
 
     def completar(self, texto):
         """Timai preguntó «¿para cuándo?» y esto es la respuesta: se arma el pedido entero. Si no lo es, queda como vino."""
+        e, self.encargo = self.encargo, None
+        if e and time.time() - e[0] < 180 and (junto := encargos.completar(e[1], texto, datetime.now())):
+            return junto
         with self._lock:
             texto = agenda.nombrando(texto, plano(texto), [plano(r["texto"]) for r in self.lista])
         p = self._pendiente

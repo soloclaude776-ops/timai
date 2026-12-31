@@ -17,7 +17,7 @@ const AYUDA = [
   { ico: "chispa", titulo: "Cuentas al instante", nota: "Te contesta enseguida, exacto y sin gastar mensajes.", lista: [
     ["¿Cuánto es 1.500 más IVA?"], ["Sacale el IVA a 1.220"], ["¿Cuánto me toca de aguinaldo si gano 40.000 por mes?"], ["12.000 en 6 cuotas"], ["¿Cuánto pone cada uno si somos 5 y gastamos 4.200?"], ["Si 3 kilos cuestan 450, ¿cuánto cuestan 5?"], ["Promedio de 7, 8 y 10"], ["De 9 a 17:30, ¿cuántas horas son?"], ["¿Cuánto aumentó de 1.000 a 1.250?"]] },
   { ico: "reloj", titulo: "Que trabaje solo", nota: "Las tareas corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", lista: [
-    ["El clima cada mañana", { ir: "#/tareas" }], ["Avisarte si se cae tu página", { ir: "#/tareas" }], ["Las noticias del día", { ir: "#/tareas" }]] },
+    ["Todos los días a las 7 decime el clima"], ["De lunes a viernes a las 8 mandame las noticias"], ["Avisame si se cae timaitec.com"], ["Todos los domingos a las 18 armame un plan de estudio"], ["¿Qué tareas programadas tengo?"], ["Dejá de mandarme las noticias"], ["Ver mis tareas", { ir: "#/tareas" }]] },
   { ico: "monitor", titulo: "Tu PC", nota: "Abre y busca. Nunca borra ni mueve archivos tuyos.", pc: true, lista: [
     ["Abrí la calculadora"], ["Abrí la carpeta descargas"], ["Buscá el archivo presupuesto"], ["¿Va a llover mañana en Colonia?"], ["¿Cuánto es 15% de 2400?"], ["¿Qué hora es en Madrid?"], ["Poné Jaime Roos en Spotify"], ["Buscá zapatillas en Mercado Libre"]] },
   { ico: "proyectos", titulo: "Tu negocio", nota: "Con el botón Empresa, arriba a la izquierda. Ahí anotás hablando y Timai saca las cuentas.", pc: true, lista: [

@@ -11,8 +11,9 @@ import json
 import logging
 import re
 import threading
+from datetime import datetime
 
-from . import alinstante, buscador, creativo, diseno, mente, negocio, manos_pc, pieza, repaso
+from . import alinstante, buscador, creativo, diseno, encargos, mente, negocio, manos_pc, pieza, repaso
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -155,6 +156,8 @@ class Charlas:
         ctx, texto = self.nucleo.contexto(), self.nucleo.asistente.completar(texto)
         if not hay_ia:
             return self.comandos.interpretar(texto, ctx)
+        if encargos.entender(texto, datetime.now()):      # «todos los días a las 8 mandame las noticias»: no es para buscar ahora
+            return self.comandos.interpretar(texto, ctx)
         if len(texto) > 120 or "\n" in texto or buscador.hace_falta(texto):
             return None
         if ctx["pregunta_retiro"] and len(texto) <= 30 and (r := self.comandos.interpretar(texto, ctx)).accion == "retiro":
@@ -183,9 +186,11 @@ class Charlas:
             yield self._fin(cid, {"texto": corto})
             return
         if not adjuntos and not d.get("modo") and not d.get("conector") and (cuenta := self.nucleo.orden_negocio(texto)):
+            self.nucleo.asistente.encargo = None      # cambió de tema: lo que diga después no contesta «¿a qué hora?»
             yield self._fin(cid, {"texto": cuenta["texto"]})
             return
         if not adjuntos and d.get("modo") in (None, "", "hablada") and not d.get("conector") and (exacta := self._al_instante(cid, texto)):
+            self.nucleo.asistente.encargo = None      # cambió de tema: lo que diga después no contesta «¿a qué hora?»
             yield self._fin(cid, {"texto": exacta})
             return
         if not adjuntos and d.get("modo") in (None, "", "hablada") and not d.get("conector") and not d.get("senalado") and not charla["proyecto_id"] and (pc := manos_pc.entender(texto)):
