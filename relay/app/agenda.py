@@ -5,7 +5,7 @@
 
 `entender(texto, plano, ahora)` devuelve (accion, args) o None. `proxima(repite, desde)` dice cuándo toca de nuevo.
 Una repetición es {"dias": [0..6], "horas": ["10:00"]} (0 = lunes) o {"cada": minutos, "desde": "09:00", "hasta": "18:00"},
-{"mes": 1, "hora": "09:00"} (el 1 de cada mes; 31 = el último día) o {"cada_dias": 15, "hora": "09:00", "ancla": "2026-12-24"}.
+{"mes": 1, "hora": "09:00"} (el 1 de cada mes; 31 = el último día), {"mes_dia": [1, 0], "hora": "09:00"} (el primer lunes de cada mes; -1 = el último) o {"cada_dias": 15, "hora": "09:00", "ancla": "2026-12-24"}.
 """
 
 import calendar
@@ -49,6 +49,9 @@ _HABILES = re.compile(r"\b(?:(?:todos )?los dias (?:de semana|habiles)|entre sem
 _PARTE_SUELTA = re.compile(r"\b(?:(?:de|a|por|en)\s+la\s+(manana|tarde|noche)|esta\s+(manana|tarde|noche))\b")
 _MANANA = re.compile(r"\b(pasado manana|(?<!la )(?<!esta )manana|hoy|esta (?=noche|tarde|manana))\b")
 _MENSUAL = re.compile(r"\b(?:(?:el |los )?(?:dias? )?(\d{1,2}) de (?:cada mes|todos los meses)|(?:a |el )?(fin) de cada mes|(?:todos los meses|cada mes|una vez (?:por|al) mes)(?:,? (?:a (fin) de mes|el (?:dia )?(\d{1,2})\b(?!\s*(?:de|hs|/))))?)")
+_ORDEN = {"primer": 1, "segundo": 2, "tercer": 3, "cuarto": 4, "ultimo": -1}
+_NESIMO = re.compile(rf"\b(?:todos )?(?:para )?(?:el |los )?(primer|segundo|tercer|cuarto|ultimo)(?:o?s)? {_DIA}s? (?:de cada mes|de todos los meses|del mes)\b")
+_NESIMO_DE = re.compile(rf"\b(?:para )?el (primer|segundo|tercer|cuarto|ultimo) {_DIA} (?:del (?:mes que viene|proximo mes)|(?:del mes de|de) ({'|'.join(_MESES)}))\b")
 _QUINCENA = re.compile(r"\b(?:todos )?los (?:dias )?(\d{1,2}) y (?:los |el )?(\d{1,2})\b(?: de (?:cada mes|todos los meses))?(?!\s*(?:de |/|hs|:|por))")
 _CADA_DIAS = re.compile(rf"\b(?:cada\s+{_N}\s+(dias|semanas)|(dia por medio|un dia si y (?:un dia|otro) no)|(semana por medio)|(una vez (?:por|a la) semana|cada semana|todas las semanas))\b")
 _UN_FINDE = re.compile(r"\b(?:(?:para )?(?:el|este) (?:proximo )?(?:fin de semana|finde))\b(?: que viene)?")
@@ -115,7 +118,21 @@ def proxima(repite, desde=None):
     return None if cuando and repite.get("fin") and cuando >= datetime.fromisoformat(repite["fin"]) else cuando
 
 
+def _nesimo(ano, mes, cual, dia):
+    """El primer lunes de un mes, el último viernes…"""
+    primero, largo = calendar.monthrange(ano, mes)
+    d = (dia - primero) % 7 + 1
+    return d + 7 * (cual - 1) if cual > 0 else d + (largo - d) // 7 * 7
+
+
 def _proxima(repite, desde):
+    if repite.get("mes_dia"):
+        (cual, dia), h = repite["mes_dia"], repite["hora"]
+        for n in range(3):
+            ano, mes = desde.year + (desde.month - 1 + n) // 12, (desde.month - 1 + n) % 12 + 1
+            cuando = datetime(ano, mes, _nesimo(ano, mes, cual, dia), int(h[:2]), int(h[3:]))
+            if cuando > desde:
+                return cuando
     if repite.get("ano"):
         (dia, mes), h = repite["ano"], repite["hora"]
         for n in range(2):
@@ -186,6 +203,9 @@ def decir(repite):
 def _decir(repite):
     if repite.get("ano"):
         return f"todos los años, el {repite['ano'][0]} de {MESES[repite['ano'][1] - 1]} a las {repite['hora']}"
+    if repite.get("mes_dia"):
+        cual, dia = repite["mes_dia"]
+        return f"el {({1: 'primer', 2: 'segundo', 3: 'tercer', 4: 'cuarto', -1: 'último'})[cual]} {DIAS[dia]} de cada mes a las {repite['hora']}"
     if repite.get("cada"):
         n = repite["cada"]
         base = "cada hora" if n == 60 else "cada media hora" if n == 30 else f"cada {n // 60} horas" if n % 60 == 0 else f"cada {n} minutos"
@@ -203,7 +223,7 @@ def _decir(repite):
 
 
 def tiene_cuando(t):
-    return any(p.search(t) for p in (_DURACION, _HORA_Y_MEDIA, _RELOJ, _CADA, _SEMANAL, _TODOS, _FINDE, _HABILES, _DE_A, _PUNTO, _RATO, _QUINCENA,
+    return any(p.search(t) for p in (_DURACION, _HORA_Y_MEDIA, _RELOJ, _CADA, _SEMANAL, _TODOS, _FINDE, _HABILES, _DE_A, _PUNTO, _RATO, _QUINCENA, _NESIMO,
                                      _MINUTOS_PELADOS, _RELOJ_SUELTO, _DESDE_HASTA, _MENSUAL, _CADA_DIAS, _UN_FINDE, _FIN_DE_MES, _FIESTA, _MOMENTO,
                                      _MANANA, _EL_DIA, _FECHA, _PARTE_SUELTA))
 
@@ -212,6 +232,20 @@ def respuesta(texto, t):
     """Lo que contestó a «¿para cuándo?»: «18» o «mañana 18» son horas, aunque no diga «a las»."""
     m = re.fullmatch(rf"\W*((?:para )?(?:hoy|manana|pasado manana|(?:el )?{_DIA})\s+)?(\d{{1,2}}(?:[:.]\d{{2}})?)\W*", t)
     return f"{m.group(1) or ''}a las {m.group(m.lastindex)}" if m else texto
+
+
+def nombrando(texto, t, nombres):
+    """«cambiá el dentista para las 16»: si hay un recordatorio que se llama así, es «cambiá el recordatorio de dentista…». Si no, queda igual."""
+    m = re.match(r"\W*(?:cambi\w+|pasa(?:me)?|corre(?:me)?|move(?:me)?|pospone(?:me)?|atrasa(?:me)?|adelanta(?:me)?)\s+(?P<q>(?:el |la |los |las |lo del? |mi )[^,.;:]+?)\s"
+                 r"(?=(?:a|para|al)\s+(?:las?|el|manana|pasado|hoy|mediodia|medianoche|primera|\d{1,2}(?: de|/)|" + "|".join(_DIAS) + r")\b[^,]*$|(?:en|dentro de)\s+\S+\s+\S+$)", t)
+    if not m or len(t) > 110 or re.search(r"\b(?:recordatorio|alarma)", t):
+        return texto
+    q = re.sub(rf"\s+(?:del? |de las? )(?:{_DIA}|\d{{1,2}}(?:[:.]\d\d)?|manana|hoy|proximo {_DIA})$", "", m["q"])
+    palabras = {x for x in re.findall(r"\w+", q) if len(x) > 2 and x not in ("los", "las", "del")}
+    if not palabras or not any(palabras <= set(re.findall(r"\w+", n)) for n in nombres):
+        return texto
+    cola = re.sub(rf"^al (?={_DIA}|\d)", "para el ", t[m.end():])
+    return f"{t[:m.start('q')]}el recordatorio de {' '.join(x for x in re.findall(r'\w+', q) if x in palabras)} {cola}"
 
 
 def _que_cambia(t):
@@ -257,7 +291,9 @@ def _pelado(t, repite):
 
 
 # ---- otras formas de decirlo: se pasan a una que ya se entiende
-_ANTES_DE = re.compile(rf"\b(?:{_N}\s+(minutos?|minutitos|min|horas?|dias?)|(media hora)|(hora y media|una hora y media)) antes (?=del? |que |de)")
+_ANTES_DE = re.compile(rf"\b(?:{_N}\s+(minutos?|minutitos|min|horas?|dias?|semanas?)|(media hora)|(hora y media|una hora y media)) antes (?=del? |que |de)")
+# «tengo dentista el jueves a las 15, avisame una hora antes»: el «antes» al final, sin decir de qué. Mismos grupos.
+_ANTES_SOLO = re.compile(rf"(?:(?<=avisame )|(?<=recordame )|(?<=despertame )|(?<=acordar )|(?<=con ))(?:{_N}\s+(minutos?|minutitos|min|horas?|dias?|semanas?)|(media hora)|(hora y media|una hora y media)) antes\b(?! del? | que )")
 _POR_TANTO = re.compile(rf",?\s*\b(?:(?:por|durante) (?:los proximos )?{_N}\s+(dias|semanas|mes(?:es)?)|hasta el (?:({'|'.join(_DIAS)})|(\d{{1,2}})(?: de ({'|'.join(_MESES)}))?))\b(?!\s*(?:hs|:|horas))")
 _TODOS_LOS_ANOS = re.compile(r",?\s*\b(?:de )?(?:todos los anos|cada ano|una vez (?:por|al) ano)\b,?")
 _VIENE = re.compile(rf"\b(?:(?:el |para el )?({'|'.join(_DIAS)}) (?:de )?(?:la semana (?:que viene|proxima)|la proxima semana)|(?:para )?(?:la semana (?:que viene|proxima)|la proxima semana)"
@@ -271,6 +307,31 @@ def _otra_forma(texto, t, ahora):
         nonlocal texto, t
         texto, t = texto[:a] + nuevo + texto[b:], t[:a] + nuevo + t[b:]
 
+    # «recuérdame», «ponme»: lo mismo dicho de tú
+    for r, nuevo in ((r"\brecuerdame(?=(?:lo)?\b)", "recordame"), (r"\bdespiertame\b", "despertame"), (r"\bacuerdame\b", "acordame"), (r"\bponme\b", "poneme"), (r"\bhazme\b", "haceme"),
+                     (rf"\b(?:un poco|un rat(?:o|ito)) antes\b", "15 minutos antes"),
+                     (rf"\bcuando (?:pasen|hayan pasado) (?={_N} {_UNIDAD})", "en "),
+                     (rf"(?<=avisame )(?={_N} (?:minutos?|min|horas?)\W*$)", "en "),
+                     (rf"(?<=manana )de (?=(?:tarde|noche|tardecita)\b)", "a la "), (rf"(?<=hoy )de (?=(?:tarde|noche|tardecita)\b)", "a la "),
+                     (rf"(?:(?<=lunes )|(?<=martes )|(?<=miercoles )|(?<=jueves )|(?<=viernes )|(?<=sabado )|(?<=domingo ))de (?=(?:tarde|noche|manana|tardecita)\b)", "a la "),
+                     (r"\b(?:el |los )?(?:primer dia|primero|principio)s? de (?=cada mes|todos los meses)", "el 1 de "),
+                     (r"\b(?:el |los )?ultimo dia de (?:cada mes|todos los meses)\b", "a fin de cada mes"), (r"\bel ultimo dia del mes\b(?! que| de)", "a fin de mes")):
+        if m := re.search(r, t):
+            pone(m.start(), m.end(), nuevo)
+    if m := re.search(r"\btodos los (?:dias )?(\d{1,2})\b(?!\s*(?:y |de |,|/|:|minutos|min\b|hs|horas|h\b|dias|segundos|anos|meses|semanas))", t):   # «todos los 10»
+        pone(m.start(), m.end(), f"el {m.group(1)} de cada mes")
+    if m := re.search(rf"\b(?:todos los dias|cada dia) (?:menos|excepto|salvo) ((?:(?:los |el )?{_DIA}s?(?:,? y |, | )?)+)", t):   # «todos los días menos el domingo»
+        van = [x for x in _DIAS if x not in re.findall(_DIA, m.group(1))]
+        if van:
+            pone(m.start(), m.end(), "los " + " ".join(van) + (" " if m.group(1)[-1:] in ", " else ""))
+    if m := _NESIMO_DE.search(t):   # «el primer lunes del mes que viene», «el último viernes de marzo»
+        mes = _MESES.index(m.group(3)) + 1 if m.group(3) else ahora.month % 12 + 1
+        ano = ahora.year + (mes < ahora.month)
+        d = _nesimo(ano, mes, _ORDEN[m.group(1)], _DIAS.index(m.group(2)))
+        if datetime(ano, mes, d).date() < ahora.date():
+            ano += 1
+            d = _nesimo(ano, mes, _ORDEN[m.group(1)], _DIAS.index(m.group(2)))
+        pone(m.start(), m.end(), f"el {d} de {_MESES[mes - 1]} de {ano}")
     for r, nuevo in ((r"^(\W*)(?:pone(?:me|r)? )?(?:un |el )?cronometro (?:de|por)(?= \d)", "timer de"), (r"^(\W*)conta(?:me|r)?(?= \S+ (?:minutos?|segundos?)\W*$)", "timer de"),
                      (r"\b()tres cuartos de hora\b", "45 minutos"), (r"\b()un cuarto de hora\b", "15 minutos"), (r"\b()(?:cuando sean?|apenas sean?) las?(?= )", "a las"),
                      (r"^(\W*)acordate (?:de )?(?:que )?(?=.*\b(?:a las?|al mediodia|\d ?hs)\b)", "recordame "),
@@ -308,17 +369,31 @@ def entender(texto, t, ahora):
     if re.fullmatch(r"\W*(?:(?:a que hora|para cuando|cuando|para que hora) (?:es|suena|esta|tengo|puse|me pusiste)(?: puesta)?|cuanto falta para) (?:la |mi |el )?(?:proxim[ao] )?(?:alarma|recordatorio|despertador)\W*", t):
         return "recordatorios", {}
     texto, t = _otra_forma(texto, t, ahora)
-    antes, por, anual = _ANTES_DE.search(t), None if _DE_A.search(t) else _POR_TANTO.search(t), _TODOS_LOS_ANOS.search(t)
+    antes, por, anual = _ANTES_DE.search(t) or _ANTES_SOLO.search(t), None if _DE_A.search(t) else _POR_TANTO.search(t), _TODOS_LOS_ANOS.search(t)
     if anual and not _VERBO.search(t) and re.search(r"\b(?:cumple|aniversario)", t) and _FECHA.search(t) and not re.search(r"[?¿]", t):
         texto, t = "recordame " + texto, "recordame " + t
         antes, por, anual = _ANTES_DE.search(t), None, _TODOS_LOS_ANOS.search(t)
     if antes:
+        otro = [v for v in _VERBO.finditer(t[:antes.start()])]
+        if len(otro) > 1 and not t[otro[-1].end():antes.start()].strip():   # «recordame el cumple…, avisame dos días antes»
+            a, b = otro[-1].span()
+            texto, t = texto[:a] + " " * (b - a) + texto[b:], t[:a] + " " * (b - a) + t[b:]
+        cada_ano = anual or re.search(r"\bcumple(?:anos)?\b", t) and _FECHA.search(t)
+        if anual:
+            blanco = " " * (anual.end() - anual.start())
+            texto, t = texto[:anual.start()] + blanco + texto[anual.end():], t[:anual.start()] + blanco + t[anual.end():]
         r = _entender(texto[:antes.start()] + texto[antes.end():], t[:antes.start()] + t[antes.end():], ahora)
         if r and r[0] == "recordar" and r[1].get("cuando"):
-            n = 30 if antes.group(3) else 90 if antes.group(4) else _numero(antes.group(1)) * {"m": 1, "h": 60, "d": 1440}[antes.group(2)[0]]
+            n = 30 if antes.group(3) else 90 if antes.group(4) else _numero(antes.group(1)) * {"m": 1, "h": 60, "d": 1440, "s": 10080}[antes.group(2)[0]]
             r[1]["texto"] = re.sub(r"^De ", "", re.sub(r"^Del (?=\w+(?:ar|er|ir)\b)", "", r[1]["texto"]))
             r[1]["texto"] = re.sub(r"^Del ", "El ", r[1]["texto"][:1].upper() + r[1]["texto"][1:])
-            return _adelantar(r[1], timedelta(minutes=n), ahora)
+            if n % 1440 and not r[1].get("repite") and not _que_cambia(t[:antes.start()] + t[antes.end():])["reloj"]:
+                return "recordar", {"error": "¿A qué hora es? Decímelo todo junto, por ejemplo: «tengo dentista el jueves a las 15, avisame una hora antes».", "texto": r[1]["texto"]}
+            r = _adelantar(r[1], timedelta(minutes=n), ahora)
+            if cada_ano and r[1].get("cuando") and not r[1].get("repite") and not r[1].get("mas"):
+                f = datetime.fromtimestamp(r[1]["cuando"])
+                r[1]["repite"] = {"ano": [f.day, f.month], "hora": _hhmm(f.hour, f.minute)}
+            return r
     if por:
         r = _entender(texto[:por.start()] + texto[por.end():], t[:por.start()] + t[por.end():], ahora)
         if r and r[0] == "recordar" and r[1].get("repite"):
@@ -349,6 +424,18 @@ def _adelantar(d, cuanto, ahora):
     """«10 minutos antes de las 5»."""
     rep, tarde = d.get("repite"), ("recordar", {"error": "Para eso ya es tarde. ¿A qué hora te aviso?", "texto": d["texto"], "falta": True, "tipo": d["tipo"]})
     if rep:
+        if dias := cuanto.days if cuanto >= timedelta(days=1) and not cuanto.seconds else 0:   # «el 10 de cada mes, avisame dos días antes»
+            otra = None
+            if "horas" in rep:
+                otra = {**rep, "dias": sorted((x - dias) % 7 for x in rep["dias"])}
+            elif rep.get("mes") and not rep.get("mes2") and dias < rep["mes"] < 29:
+                otra = {**rep, "mes": rep["mes"] - dias}
+            elif rep.get("cada_dias"):
+                otra = {**rep, "ancla": f"{datetime.fromisoformat(rep['ancla']) - timedelta(days=dias):%Y-%m-%d}"}
+            if otra:
+                return "recordar", {**d, "repite": otra, "cuando": proxima(otra, ahora).timestamp()}
+            return "recordar", {"error": "Ese aviso no lo puedo adelantar solo. Decime directamente qué día te aviso, por ejemplo: «el 8 de cada mes».", "texto": d["texto"]}
+
         def corre(h):
             return (datetime(2024, 1, 2, int(h[:2]), int(h[3:])) - cuanto)
         if rep.get("cada") or cuanto >= timedelta(days=1) or any(corre(h).day != 2 for h in rep.get("horas") or [rep["hora"]]):
@@ -387,7 +474,7 @@ def _entender(texto, t, ahora):
             or re.search(r"\b(?:tengo|ver|mostra\w*)\s+(?:\w+ )?(?:recordatorios|alarmas)\b", t) and not re.search(r"\d", t):
         return "recordatorios", {}
 
-    repite_dicho = _TODOS.search(t) or _SEMANAL.search(t) or _CADA.search(t) or _DE_A.search(t) or _FINDE.search(t) or _HABILES.search(t) or _MENSUAL.search(t) or _CADA_DIAS.search(t)
+    repite_dicho = _TODOS.search(t) or _SEMANAL.search(t) or _CADA.search(t) or _DE_A.search(t) or _FINDE.search(t) or _HABILES.search(t) or _NESIMO.search(t) or _MENSUAL.search(t) or _CADA_DIAS.search(t)
     if not verbo:
         # «todos los días a esta hora tengo que tomar agua»: no dijo «recordame», pero se entiende
         dicho = repite_dicho and len(t) < 140 and re.search(r"\btengo que\b", t) and (_RELOJ.search(t) or _PUNTO.search(t) or _CADA.search(t))
@@ -423,8 +510,10 @@ def _entender(texto, t, ahora):
         for a, b in tramos:
             resto[a:b] = " " * (b - a)
         msg = _limpiar("".join(resto))
+        msg = re.sub(r"\s+,", ",", msg)
         for _ in range(8):
             antes = msg
+            msg = re.sub(r"^del (?=\w)", "", msg, flags=re.I) if re.match(r"del \w+(?:ar|er|ir)\b", msg, flags=re.I) else re.sub(r"^del (?=\w)", "el ", msg, flags=re.I)
             msg = _limpiar(re.sub(r"^(?:que tengo que|tengo que|que|de que|de|para|por favor|pone(?:me|r)?|poné(?:me)?|podes|podés|podrias|podrías|"
                                   r"quiero|necesito|y|o|a|en|me|un|una|timai|hola|che|dale|bueno)\b(?!\s*$)\s*", "", msg, flags=re.I))
             msg = _limpiar(re.sub(r"\s+(?:por favor|para|del?|que|a|y|o|en|el|los|las)$", "", msg, flags=re.I))
@@ -532,6 +621,12 @@ def _entender(texto, t, ahora):
             claras = [True] * len(horas)
 
     # --- una vez por mes, o cada tantos días
+    if m := _NESIMO.search(t):   # «el primer lunes de cada mes»; «el primer lunes del mes» es una sola vez
+        usar(m)
+        if not horas:
+            horas, claras = [_HORA_PARTE[parte.group(1) or parte.group(2)] if parte else (9, 0)], [True]
+        repite = {"mes_dia": [_ORDEN[m.group(1)], _DIAS.index(m.group(2))], "hora": _hhmm(horas[0][0] if claras[0] else _de_dia(horas[0][0], alarma), horas[0][1])}
+        return listo(proxima(repite, ahora), **({} if m.group(0).endswith("del mes") else {"repite": repite}))
     m = _MENSUAL.search(t)
     if dos := _QUINCENA.search(t):   # «los días 1 y 15»
         usar(dos)

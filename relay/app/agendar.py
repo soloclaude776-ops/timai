@@ -207,7 +207,10 @@ def atender(uid, historia, zona, ahora=None):
         for r in lista:
             tareas.cambiar(uid, r["id"], "borrar")
         return f"Borré {len(lista)} recordatorio{'' if len(lista) == 1 else 's'}." if lista else "No había recordatorios."
-    pedido = _entender(_completo(historia, ahora), ahora)
+    dicho = _completo(historia, ahora)
+    if re.match(r"\W*(?:cambi|pasa|corre|move|pospon|atrasa|adelanta)", plano(dicho)):
+        dicho = agenda.nombrando(dicho, plano(dicho), [plano(r["texto"]) for r in _los(uid, z)])
+    pedido = _entender(dicho, ahora)
     if not pedido or pedido[0] == "recordar" and buscador.hace_falta(texto):
         return None
     que, args = pedido

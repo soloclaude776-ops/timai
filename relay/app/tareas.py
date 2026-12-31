@@ -95,6 +95,14 @@ def _leer_repite_sola(r):
         except (TypeError, ValueError):
             raise mal
         return {"ano": [d, m], "hora": r["hora"]}
+    if "mes_dia" in r:
+        try:
+            cual, dia = r["mes_dia"]
+        except (TypeError, ValueError):
+            raise mal
+        if type(cual) is not int or type(dia) is not int or cual not in (1, 2, 3, 4, -1) or not 0 <= dia <= 6:
+            raise mal
+        return {"mes_dia": [cual, dia], "hora": r["hora"]}
     if "mes" in r:
         return {"mes": entero("mes", 1, 31), **({"mes2": entero("mes2", 1, 31)} if r.get("mes2") else {}), "hora": r["hora"]}
     try:

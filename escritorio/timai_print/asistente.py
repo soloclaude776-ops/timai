@@ -405,6 +405,8 @@ class Asistente:
 
     def completar(self, texto):
         """Timai preguntó «¿para cuándo?» y esto es la respuesta: se arma el pedido entero. Si no lo es, queda como vino."""
+        with self._lock:
+            texto = agenda.nombrando(texto, plano(texto), [plano(r["texto"]) for r in self.lista])
         p = self._pendiente
         if not p or time.time() - p[0] > 180:
             return texto
