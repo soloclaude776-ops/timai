@@ -616,6 +616,24 @@ def _ahorro(p):
     return None
 
 
+_CARNE = re.compile(rf"\b(?:cuant[ao]s? (?:kilos? de )?(?:carne|asado)|cuantos kilos)\b.*?\b(?:para|somos) ({_W})(?: (?:personas?|adultos?)\b|\W*$)|"
+                    rf"\b(?:asado|parrillada) para ({_W}) (?:personas?|adultos?)\b.*\bcuant[ao]s? (?:kilos? de )?(?:carne|asado|compro|kilos?)\b")
+
+
+def _asado(p):
+    '''«Un asado para 10 personas, ¿cuánta carne compro?»: medio kilo con hueso por adulto, la cuenta de siempre.'''
+    if not re.search(r"\b(?:asado|parrilla|parrillada)\b", p) or not (m := _CARNE.search(p + " ")):
+        return None
+    n = numero(m[1] or m[2])
+    c = re.search(rf"\b({_W}) (?:niños|ninos|chicos|gurises|nenes)\b", p)
+    chicos = numero(c[1]) if c and c[1] != (m[1] or m[2]) else 0
+    if not n or n.denominator != 1 or n > 500 or chicos is None:
+        return None
+    kilos = (n + Fraction(chicos) / 2) / 2
+    return (f"Unos {escrito(kilos, 2)} kilos de carne con hueso: medio kilo por adulto" + (" y un cuarto por chico" if chicos else "") + f". Si es todo pulpa, alcanza con {escrito(kilos * 4 / 5, 2)}. "
+            f"Los chorizos van aparte, uno por persona: {escrito(n + chicos)}. Si comen mucho o no hay picada, sumale un kilo.")
+
+
 def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
     """La respuesta, o None si es para la IA. `pais`: los feriados son los de Uruguay. `dichos`: lo que Timai ya contestó en la charla."""
     texto = str(texto or "").strip()
@@ -634,6 +652,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None

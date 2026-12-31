@@ -255,7 +255,7 @@ _COSA = {k: re.compile(rf"\b(?:{v})\b") for k, v in _COSAS.items()}
 _PIDE = re.compile(rf"\b{_HACER}\b")
 _SUELTA = re.compile(r"\W*(?:(?:una?|otr[ao]|nuev[ao]|mini|super|buen|lind[ao]|simple|pequen[ao])\s+)*")   # «una calculadora…», «juego de…»
 _PREGUNTA = re.compile(r"^\W*(?:que|cual|cuales|cuando|cuanto|cuantas?|cuantos|donde|quien|quienes|por que|como|para que|es verdad|explica|contame)\b")
-_ESTUDIAR = re.compile(r"\bestudi|\bcuestionario|\bexamen|\bparcial\b|\bsimulacro|\brepas|\bdeberes\b|\btarjetas\b|\bflashcard|\bescrito de\b|"
+_ESTUDIAR = re.compile(r"\bestudi|\bcuestionario|\bexamen|\bparcial\b|\bsimulacro|\brepas|\bdeberes\b(?<!hacer los deberes)|\btarjetas\b|\bflashcard|\bescrito de\b|"
                        r"\btarea de (?:la )?(?:escuela|matematica|historia|ingles|biologia|fisica|quimica|geografia|lengua)|\btomame\b|\bejercicios? de\b|"
                        r"\b(?:prueba|oral|control) de (?:matematica|historia|ingles|biologia|fisica|quimica|geografia|lengua|literatura)")
 _TEXTO = re.compile(r"\bescrib|\bredact|\bcarta\b|\bmail\b|\bcorreo\b|\bcuentos?\b|\bpoemas?\b|\bpoesia\b|\bdiscurso|\bposteo|\bpost\b|\bguion\b|"
@@ -385,6 +385,8 @@ AVISOS = (
      "ESCRITO. En Uruguay un «escrito» es una prueba en clase, no una redacción: ayudá a estudiar el tema. Nunca des una estructura con introducción y conclusión."),
     (re.compile(r"\b(?:con|tengo|hasta|menos de|maximo) (?:solo )?\$? ?\d[\d.]* ?(?:pesos|mangos)\b|\b(?:con|hasta|menos de) \$ ?\d"),
      "PRESUPUESTO. Son pesos uruguayos: $ 500 son unos 12 dólares, y un café solo ya pasa los $ 100. Proponé de 3 a 5 opciones separadas que de verdad entren en esa plata, una línea cada una; si algo no entra, no lo pongas. No digas precios exactos."),
+    (re.compile(r"\b(?:me aburro|estoy (?:re |muy )?aburrid[oa]|que embole)\b"),
+     "ABURRIDO. Tres cosas concretas para hacer ya, distintas y en una línea cada una; una puede ser jugar acá mismo (adivinanza, trivia, historia entre los dos). Nada de armar páginas ni listas."),
     (re.compile(r"\bque (?:significa|quiere decir)\b"),
      "SIGNIFICADO. Decí en una o dos frases cómo se usa y dá un ejemplo corto. Si es una expresión de la calle, la de acá («clavar el visto»: leyó tu mensaje y no te contestó). No cuentes sentimientos tuyos. Si no la conocés, decilo."),
     (re.compile(r"\b(?:peli|pelis|peliculas?|series?|libros?|documental(?:es)?)\b.{0,60}\b(?:ver|mirar|leer|recomend\w*)\b|\b(?:recomend\w*|que (?:puedo )?(?:ver|mirar|leer))\b"),

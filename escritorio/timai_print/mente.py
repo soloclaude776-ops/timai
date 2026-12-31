@@ -447,7 +447,8 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
         yield {"t": "texto", "v": "\n\n" + cambios}
         completo = completo.strip() + "\n\n" + cambios
     if tarea in ("charla", "estudiar", "datos"):
-        completo = sin_inventar_telefonos(completo, " ".join(str(m["content"]) for m in viaja))
+        visto = " ".join(str(m["content"]) for m in viaja)
+        completo = sin_inventar_enlaces(sin_inventar_telefonos(completo, visto), visto)
     if tarea == "charla" and "```" not in completo:
         completo = dias_bien(completo, ahora)
     r = leer(completo if emojis else limpiar(completo), cortado, frenado(parar))
@@ -466,6 +467,25 @@ def sin_inventar_telefonos(texto, visto):
     """Un 0800 que no estaba en ninguna fuente ni lo escribió la persona es inventado, y alguien lo puede necesitar de verdad."""
     hay = {re.sub(r"\D", "", t) for t in _GRATIS.findall(visto)}
     return _GRATIS.sub(lambda m: m[0] if re.sub(r"\D", "", m[0]) in hay else "número que figura en su página oficial", texto)
+
+
+_ENLACE = re.compile(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)|(?<![\w/@.])(?:https?://|www\.)[^\s)\]>»”\"*]+", re.I)
+_SITIOS = ("timaitec.com", "gub.uy", "ute.com.uy", "ose.com.uy", "antel.com.uy", "bps.gub.uy", "dgi.gub.uy", "wikipedia.org", "google.com", "youtube.com", "whatsapp.com", "microsoft.com", "apple.com", "android.com")
+
+
+def sin_inventar_enlaces(texto, visto):
+    """Una página que no estaba en ninguna fuente ni la pasó la persona: queda solo el sitio, si existe de verdad, o nada."""
+    if "```" in texto:
+        return texto
+
+    def ver(m):
+        u = (m[2] or m[0]).rstrip(".,;:")
+        cola = "" if m[2] else m[0][len(u):]
+        if u.split("://")[-1].removeprefix("www.").rstrip("/") in visto:
+            return m[0]
+        sitio = re.split(r"[/?#]", u.split("://")[-1])[0].lower().removeprefix("www.")
+        return (m[1] if m[1] and not m[1].startswith(("http", "www")) else sitio if sitio in _SITIOS else "su página oficial") + cola
+    return _ENLACE.sub(ver, texto)
 
 
 def _con_freno(trozos, parar):

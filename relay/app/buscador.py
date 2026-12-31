@@ -37,8 +37,18 @@ _VIVO = re.compile(
     r"\b(?:a que hora|hasta que hora|que dias?) (?:abren?|cierran?|atienden?|sale|pasa)\b|\bferiados? (?:de |del |en |este |que viene)|"
     r"\bcuant[oa]s? (?:km|kilometros|horas|demora|tarda|se (?:demora|tarda)|hay)\b.{0,40}\b(?:de|desde|entre|a|hasta) .{2,40}\b(?:a|hasta|y) \w{4,}|\ba cuant[oa]s? (?:km|kilometros|horas)? ?(?:queda|esta)\b|\bdistancia (?:entre|de|desde)\b|"
     r"\bproxim[oa]s? (?:eclipse|luna llena|eleccion\w*|feriado|partido|mundial|paro|estreno)\b|"
+    r"\b(?:donde|que (?:hay|eventos|fiestas)|fuegos artificiales|espectaculos?)\b.{0,60}\b(?:hoy|esta noche|este finde|este fin de semana)\b.{0,30}\ben (?!casa|mi |la (?:tele|casa))[a-zñ]{4,}|\bdatos? curiosos? (?:de|del|sobre)\b|"
     r"\b(?:telefono|numero|whatsapp)s? (?:de telefono |de emergencias? |de reclamos? )?(?:de|del|de la|para llamar a(?:l| la)?) (?:los )?(?:ose|ute|antel|bps|dgi|bse|asse|sucive|correo|bomberos|policia|caminera|intendencia|ministerio|hospital|mutualista|"
     r"casmu|medica uruguaya|banco|brou|aeropuerto|tres cruces|terminal|embajada|consulado|movistar|claro|ciat|linea de vida)\b")   # de memoria inventaba los 0800
+# Trámites e impuestos: de memoria inventaba oficinas, requisitos, montos y páginas.
+_TRAMITE = re.compile(
+    r"\b(?:cedula|pasaporte|partida de nacimiento|libreta de (?:conducir|manejar|matrimonio)|licencia de conducir|carne de (?:salud|asistencia)|credencial(?: civica)?|monotributo|unipersonal|patente de(?:l| la)|asignacion(?:es)? familiar(?:es)?|"
+    r"seguro de paro|jubilacion|pension|(?:tarjeta )?stm|boleto (?:estudiantil|gratuito)|beca\w*|apostilla\w*|antecedentes judiciales|certificado de buena conducta|tarjeta uruguay social|vui|dgi|bps)\b")
+_PIDE_TRAMITE = re.compile(r"\b(?:como|que (?:necesito|se necesita|hace falta|preciso|papeles|documentos|es)|donde|cuanto|cuando|requisitos?|tramit\w*|sac(?:o|ar)|renov\w+|perdi|cobr\w+|pag\w+)\b")
+_ROBO = re.compile(r"\b(?:me robaron|me hurtaron|perdi) (?:el|mi) (?:celular|telefono|celu)\b|\bbloquear (?:el|un) (?:imei|celular robado)\b")
+# Paseos: inventaba plazas y puentes que no existen.
+_PASEO = re.compile(r"\bque (?:puedo |podemos |se puede |hay para |hay que )?(?:hacer|ver|visitar|conocer|recorrer)\b.{0,45}\ben (?!casa|mi |la (?:casa|cama|escuela|compu)|el (?:recreo|liceo|cuarto|trabajo)|vacaciones|verano|invierno|familia|grupo|pareja|navidad|año|internet|un|caso|clase|enero|febrero|general|vez)(?:el |la |los |las )?[a-zñ]{4,}|"
+                    r"\b(?:lugares|paseos|playas|excursiones|atracciones) (?:para (?:visitar|conocer|ir) )?(?:en|de|cerca de) (?!mi\b)[a-zñ]{4,}")
 _NO_VIVO = re.compile(
     r"\b(?:hac(?:e|eme|er)|crea\w*|arma\w*|disena\w*|dibuja\w*|escrib\w*|inventa\w*|traduc\w*|correg\w*|corregi\w*|recorda\w*|avisa(?:me)?|agenda\w*|anota\w*|calcula\w*|"
     r"cuento|poema|juego de|ejercicio|problema|ecuacion|formula|angulo|si (?:compro|vendo|tengo|cada)|cuanto (?:sale|vale|esta) (?:el|la) (?:resultado|raiz|suma|x|pi)|(?:18|19)\d\d)\b")
@@ -129,11 +139,21 @@ def _estudiado(tema):
     return r
 
 
+def de_memoria_no(pedido):
+    """«tramite», «robo» o «paseo» si preguntan algo de eso: sin buscarlo, la IA inventa."""
+    t = _llano(pedido)
+    if _NO_VIVO.search(re.sub(r"\b(?:que|para) (?:puedo |podemos |se puede |hay para |hay que )?hacer\b", "", t)):
+        return ""
+    return "robo" if _ROBO.search(t) else "tramite" if _TRAMITE.search(t) and _PIDE_TRAMITE.search(t) else "paseo" if _PASEO.search(t) else ""
+
+
 def hace_falta(pedido):
     """¿Pide algo que solo está en internet? («buscá en internet…», «noticias de…», o un enlace pegado en un mensaje corto)"""
     p = pedido or ""
     if len(p) > 700 or _DE_OTRO.search(_llano(p)):
         return False
+    if len(p) <= 140 and (de_memoria_no(p)):
+        return True
     vivo = len(p) <= 140 and _VIVO.search(_llano(p)) and not _NO_VIVO.search(_llano(p))
     return bool(_PIDE.search(_llano(p)) or vivo or enlace(p))
 
@@ -217,6 +237,12 @@ def ubicar(consulta, zona="", ahora=None):
         if _SIN_TEMA.search(t) and (p := pais(zona)):
             consulta += f" de {p}"
         return consulta if re.search(r"\d{4}|\b(?:ayer|semana|mes)\b", t) else f"{consulta} {ahora.day} de {_MESES[ahora.month - 1]} de {ahora.year}"
+    if (de := de_memoria_no(consulta)) and (p := pais(zona)):
+        if de == "robo":
+            return f"me robaron el celular qué hacer {p} bloquear IMEI denuncia"
+        if de == "tramite":
+            return f"{consulta} {p} {ahora.year}" + (" trámite gub.uy BPS" if p == "Uruguay" else " trámite oficial")
+        return consulta if _LUGAR.search(t) and p.lower() in t else f"{consulta} {p}"
     if not _DE_ACA.search(t):
         return consulta
     if not _LUGAR.search(t) and (p := pais(zona)):
