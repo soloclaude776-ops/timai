@@ -135,7 +135,37 @@
     copiar(() => `Aguinaldo de ${cual}: ${pesos(total / 12)} (antes de los descuentos)\nCobrado en el semestre: ${pesos(total)}`); armar();
   }
 
+  // ---- repartir gastos: quién le paga a quién, con pocos pagos. La misma cuenta que repartir.py, en centésimos.
+  function repartos(gente) {
+    const total = gente.reduce((s, g) => s + g.puso, 0), n = gente.length, cada = Math.floor(total / n), resto = total % n, pagos = [];
+    const saldo = gente.map((g, i) => ({ i, v: g.puso })).sort((a, b) => b.v - a.v).map((x, i) => ({ i: x.i, v: x.v - cada - (i < resto ? 1 : 0) }));
+    for (;;) {
+      const debe = saldo.reduce((a, b) => (b.v < a.v ? b : a)), mas = saldo.reduce((a, b) => (b.v > a.v ? b : a));
+      if (debe.v >= 0 || mas.v <= 0) return { total, cada: total / n, pagos };
+      const justo = saldo.find((x) => x.v === -debe.v) || mas, v = Math.min(-debe.v, justo.v); debe.v += v; justo.v -= v; pagos.push([debe.i, justo.i, v]);
+    }
+  }
+  function repartir() {
+    const filas = $(".g-filas"); let r = null, gente = [];
+    const caja = (valor, extra) => el("input", { value: valor, autocomplete: "off", oninput: pintar, ...extra });
+    const fila = (n = "", puso = "") => {
+      const quitar = el("button", { type: "button", className: "g-quitar", textContent: "×", title: "Sacar" }), f = el("div", { className: "g-fila g-dosc" }, campo("Quién", caja(n, { maxLength: 30, className: "g-n" })), campo("Puso $", caja(puso, { inputMode: "decimal", maxLength: 12, className: "g-p" })), quitar);
+      quitar.setAttribute("aria-label", "Sacar a esta persona"); quitar.onclick = () => { f.remove(); pintar(); }; return f;
+    };
+    function pintar() {
+      gente = [...filas.children].map((f, i) => ({ n: f.querySelector(".g-n").value.trim() || `Persona ${i + 1}`, puso: Math.round(numero(f.querySelector(".g-p").value) * 100) }));
+      r = gente.length > 1 && gente.some((g) => g.puso > 0) && gente.every((g) => g.puso >= 0 && g.puso < 1e12) ? repartos(gente) : null; aviso(""); $(".g-copiar").disabled = !r;
+      $(".g-que").textContent = "Cada uno pone"; $(".g-precio").textContent = r ? pesos(r.cada / 100) : "—";
+      detalle(r ? [["Gastaron en total", r.total / 100], ...(r.pagos.length ? r.pagos.map(([a, b, v]) => [`${gente[a].n} le paga a ${gente[b].n}`, v / 100]) : [["Ya están a mano", ""]])] : [[gente.length < 2 ? "Agregá por lo menos dos personas" : "Poné cuánto puso cada uno", ""]]);
+    }
+    filas.replaceChildren(fila("Ana", "1.200"), fila("Juan", "800"), fila("Pedro", "0"));
+    $(".g-sumar").onclick = () => { if (filas.children.length >= 60) return; const f = fila("", "0"); filas.append(f); f.querySelector("input").focus(); pintar(); };
+    $(".g-vaciar").onclick = () => { filas.replaceChildren(fila(), fila()); filas.querySelector("input").focus(); pintar(); };
+    copiar(() => `Gastamos ${pesos(r.total / 100)} entre ${gente.length}: ${pesos(r.cada / 100)} cada uno.\n${r.pagos.map(([a, b, v]) => `${gente[a].n} le paga ${pesos(v / 100)} a ${gente[b].n}`).join("\n") || "Ya estamos a mano."}\n\nHecho en timaitec.com/dividir-gastos`); pintar();
+  }
+
   if (tipo === "precio") precio();
+  else if (tipo === "repartir") repartir();
   else if (tipo === "iva") iva();
   else if (tipo === "aguinaldo") aguinaldo();
   else carteles().catch(() => aviso("No se pudo abrir. Recargá la página para probar de nuevo."));

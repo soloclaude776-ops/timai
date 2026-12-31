@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 PC, SERVIDOR = RAIZ / "escritorio" / "timai_print", RAIZ / "relay"
 WEB = ["mate.js", "base.js", "entrada.js", "visual.js", "visual.css", "exportar.js", "correr.js", "hablada.js", "revisar.js", "botones.js", "panel.js", "partes.js", "charla.js", "inicio.js", "tareas.js", "fotos.js", "ayuda.js", "ojos.js", "tema.js",
        "vigia.js", "voz.js", "estilo.css"]
-PYTHON = ["agenda.py", "encargos.py", "alinstante.py", "feriados.py", "paginas.py", "creativo.py", "mente.py", "lectura.py", "direcciones.json", "buscador.py", "mcp.py", "vestidor.py"]
+PYTHON = ["agenda.py", "encargos.py", "alinstante.py", "feriados.py", "repartir.py", "paginas.py", "creativo.py", "mente.py", "lectura.py", "direcciones.json", "buscador.py", "mcp.py", "vestidor.py"]
 
 
 def pares():

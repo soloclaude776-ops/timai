@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from fractions import Fraction
 from math import factorial, gcd, isqrt, lcm
 
-from . import feriados
+from . import feriados, repartir
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
@@ -580,6 +580,8 @@ def contestar(texto, ahora=None, azar=None, pais=""):
         return None
     p = re.sub(r"^timai[, ]+", "", llano(texto))
     if r := _sorteos(p, texto, azar or random.SystemRandom()):
+        return r
+    if r := repartir.contestar(p, texto):
         return r
     if len(p) > 140 or "\n" in texto:
         return None

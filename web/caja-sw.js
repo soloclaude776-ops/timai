@@ -1,6 +1,6 @@
 "use strict";
 // La caja abre aunque no haya internet. Solo se ocupa de sus propios archivos: primero la red y, si no hay, lo guardado.
-const GUARDA = "timai-caja-2", BASE = ["/caja", "/caja.css?v=2", "/caja.js?v=2", "/caja.webmanifest", "/icono.svg?v=5", "/icono-192.png"];
+const GUARDA = "timai-caja-3", BASE = ["/caja", "/caja.css?v=3", "/caja.js?v=3", "/caja.webmanifest", "/icono.svg?v=5", "/icono-192.png"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(GUARDA).then((c) => c.addAll(BASE))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((k) => k.startsWith("timai-caja-") && k !== GUARDA).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

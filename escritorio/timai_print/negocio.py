@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS neg_productos(id INTEGER PRIMARY KEY AUTOINCREMENT, n
 CREATE TABLE IF NOT EXISTS neg_insumos(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio INTEGER DEFAULT 0, trae REAL NOT NULL, unidad TEXT NOT NULL, creado REAL);
 CREATE TABLE IF NOT EXISTS neg_cuotas(id INTEGER PRIMARY KEY AUTOINCREMENT, movimiento_id INTEGER NOT NULL, n INTEGER NOT NULL, cada TEXT NOT NULL, primera TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS neg_arqueos(id INTEGER PRIMARY KEY AUTOINCREMENT, monto INTEGER NOT NULL, debia INTEGER, creado REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS neg_traidos(id INTEGER PRIMARY KEY AUTOINCREMENT, clave TEXT NOT NULL, movimiento_id INTEGER NOT NULL, lote INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS neg_movimientos(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, monto INTEGER NOT NULL,
   que TEXT DEFAULT '', cantidad REAL, unidades REAL DEFAULT 0, contacto_id INTEGER, producto_id INTEGER, fiado INTEGER DEFAULT 0,
   fecha TEXT NOT NULL, creado REAL, medio TEXT DEFAULT '');
@@ -48,6 +49,7 @@ TABLAS = {
     "neg_productos": {"id": int, "nombre": str, "precio": int, "stock": float, "minimo": float, "creado": float, "costo": int, "receta": str, "unidad": str, "promo_n": int, "promo_precio": int, "antes": int, "hasta": str, "prox": str},
     "neg_cuotas": {"id": int, "movimiento_id": int, "n": int, "cada": str, "primera": str},
     "neg_arqueos": {"id": int, "monto": int, "debia": int, "creado": float},
+    "neg_traidos": {"id": int, "clave": str, "movimiento_id": int, "lote": int},
     "neg_insumos": {"id": int, "nombre": str, "precio": int, "trae": float, "unidad": str, "creado": float},
     "neg_movimientos": {"id": int, "tipo": str, "monto": int, "que": str, "cantidad": float, "unidades": float, "contacto_id": int, "producto_id": int, "fiado": int, "fecha": str, "creado": float, "medio": str},
     "neg_notas": {"id": int, "texto": str, "hecha": int, "creado": float, "para": str, "hora": str, "repite": str},
@@ -57,7 +59,7 @@ TABLAS = {
 UNIDADES = {"g": ("peso", 1), "kg": ("peso", 1000), "ml": ("liquido", 1), "l": ("liquido", 1000), "u": ("unidad", 1), "docena": ("unidad", 12), "cm": ("largo", 1), "m": ("largo", 100)}
 COPIA = re.compile(r"Negocio \d{4}-\d\d-\d\d\.json")
 GUARDAR_COPIAS = 30
-MEDIOS = {"efectivo": "en efectivo", "transferencia": "por transferencia", "tarjeta": "con tarjeta", "mercado pago": "por Mercado Pago"}
+MEDIOS = {"efectivo": "en efectivo", "transferencia": "por transferencia", "tarjeta": "con tarjeta", "mercado pago": "por Mercado Pago", "otro": "de otra forma"}
 TOPE = 10 ** 13   # centésimos: cien mil millones
 
 
@@ -1791,7 +1793,7 @@ class Negocio:
             d = json.loads(texto)
             if d["timai"] != "negocio" or d["version"] != 1:
                 raise mala
-            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in (d["datos"].get(t, []) if t in ("neg_fijos", "neg_insumos", "neg_arqueos", "neg_cuotas") else d["datos"][t])] for t, cols in TABLAS.items()}   # las copias viejas no traen los gastos fijos ni las recetas
+            filas = {t: [tuple(None if f.get(c) is None else clase(f[c]) for c, clase in cols.items()) for f in (d["datos"].get(t, []) if t in ("neg_fijos", "neg_insumos", "neg_arqueos", "neg_cuotas", "neg_traidos") else d["datos"][t])] for t, cols in TABLAS.items()}   # las copias viejas no traen los gastos fijos ni las recetas
             hay = {int(x["id"]) for x in d["datos"].get("neg_insumos", [])}
             for x in d["datos"].get("neg_insumos", []):
                 if not str(x["nombre"]).strip() or not 0 <= int(x["precio"] or 0) <= TOPE or not 0 < float(x["trae"]) < 1e9 or x["unidad"] not in UNIDADES:

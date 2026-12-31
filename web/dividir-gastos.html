@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dividir gastos entre amigos: quién le paga a quién | Timai</title>
+  <meta name="description" content="Ponés quién gastó cuánto en el asado, el viaje o el regalo y te dice cuánto le toca a cada uno y quién le paga a quién. Gratis, sin cuenta ni app.">
+  <link rel="canonical" href="https://timaitec.com/dividir-gastos">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <link rel="icon" href="icono-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Timai">
+  <meta property="og:locale" content="es_UY">
+  <meta property="og:url" content="https://timaitec.com/dividir-gastos">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta property="og:title" content="Dividir gastos entre amigos: quién le paga a quién | Timai">
+  <meta property="og:description" content="Ponés quién gastó cuánto en el asado, el viaje o el regalo y te dice cuánto le toca a cada uno y quién le paga a quién. Gratis, sin cuenta ni app.">
+  <meta property="og:image" content="https://timaitec.com/img/gratis-dividir-gastos.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=21">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://timaitec.com/#timai", "name": "Timai Tec", "alternateName": ["Timai", "TimAI", "TimAI Tec", "TimAI Tech"], "sameAs": ["https://www.instagram.com/timai_tec/"], "url": "https://timaitec.com/", "logo": "https://timaitec.com/img/conector.png", "description": "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos, en español rioplatense.", "foundingLocation": {"@type": "Country", "name": "Uruguay"}, "areaServed": ["UY", "AR"], "knowsLanguage": "es-UY"}, {"@type": "WebApplication", "name": "Dividir los gastos", "url": "https://timaitec.com/dividir-gastos", "description": "Ponés quién gastó cuánto en el asado, el viaje o el regalo y te dice cuánto le toca a cada uno y quién le paga a quién. Gratis, sin cuenta ni app.", "inLanguage": "es-UY", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Cualquiera con navegador", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "UYU"}, "publisher": {"@id": "https://timaitec.com/#timai"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "¿Cómo hace la cuenta?", "acceptedAnswer": {"@type": "Answer", "text": "Suma todo lo que gastaron y lo divide entre todos. El que puso de menos le paga al que puso de más, juntando los pagos para que haya que hacer pocos."}}, {"@type": "Question", "name": "¿Y si alguien no comió o no tomó?", "acceptedAnswer": {"@type": "Answer", "text": "Sacá esa parte del gasto y repartila aparte entre los que sí. Por ejemplo, primero la comida entre todos y después la bebida entre los que tomaron."}}, {"@type": "Question", "name": "¿Por qué a veces hay un centésimo de diferencia?", "acceptedAnswer": {"@type": "Answer", "text": "Porque hay totales que no se pueden dividir justo. Ese centésimo queda del lado del que más puso."}}, {"@type": "Question", "name": "¿Tengo que registrarme o pagar?", "acceptedAnswer": {"@type": "Answer", "text": "No. Se usa en esta página, sin cuenta y sin pagar."}}]}]}</script>
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="/" aria-label="Timai Tec, inicio">
+    <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
+    <span>timai tec</span>
+  </a>
+  <nav class="links" aria-label="Productos">
+    <a href="/tech">Tech</a>
+    <a href="/glasses">Glasses</a>
+    <a href="/module">Module</a>
+    <a href="/desktop">Desktop</a>
+    <a href="/print">Print</a>
+    <a href="/cam">Cam</a>
+    <a href="/ecosistema">Ecosistema</a>
+    <a href="/ideas">Ideas</a>
+  </nav>
+  <a class="pastilla entrar" href="/cuenta">Entrar</a>
+</header>
+
+<main>
+  <section class="seccion">
+    <h1 class="titulo">Dividir los gastos</h1>
+    <p class="bajada">Poné cuánto gastó cada uno y te dice quién le paga a quién. Sin registrarse y sin que nadie baje nada.</p>
+    <div class="g" data-gratis="repartir">
+      <div class="g-caja">
+        <h2>¿Quién puso cuánto?</h2>
+        <div class="g-filas"></div>
+        <div class="acciones"><button type="button" class="boton g-sumar">Sumar otra persona</button><button type="button" class="boton g-vaciar">Empezar de cero</button></div>
+        <p class="nota">Lo que ves es un ejemplo: cambialo por lo de ustedes. El que no puso nada va con 0.</p>
+      </div>
+      <div class="g-caja g-fija">
+        <h2 class="g-que">Resultado</h2>
+        <output class="g-precio g-largo">—</output>
+        <dl class="g-detalle"></dl>
+        <div class="acciones"><button type="button" class="boton principal g-copiar">Copiar el resultado</button></div>
+        <p class="g-aviso" role="status"></p>
+        <p class="nota">Copiá el resultado y pegalo en el grupo de WhatsApp.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Cómo se usa</h2>
+    <div class="funciones"><div class="funcion"><h3>Anotá a todos</h3><p>También a los que no pusieron plata: ellos son los que después pagan.</p></div><div class="funcion"><h3>Poné lo que gastó cada uno</h3><p>Si alguien compró varias cosas, sumalas.</p></div><div class="funcion"><h3>Pasalo al grupo</h3><p>Copiás el resultado y cada uno ve a quién le tiene que pagar.</p></div></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    <div class="preguntas"><details><summary>¿Cómo hace la cuenta?</summary><p>Suma todo lo que gastaron y lo divide entre todos. El que puso de menos le paga al que puso de más, juntando los pagos para que haya que hacer pocos.</p></details><details><summary>¿Y si alguien no comió o no tomó?</summary><p>Sacá esa parte del gasto y repartila aparte entre los que sí. Por ejemplo, primero la comida entre todos y después la bebida entre los que tomaron.</p></details><details><summary>¿Por qué a veces hay un centésimo de diferencia?</summary><p>Porque hay totales que no se pueden dividir justo. Ese centésimo queda del lado del que más puso.</p></details><details><summary>¿Tengo que registrarme o pagar?</summary><p>No. Se usa en esta página, sin cuenta y sin pagar.</p></details></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntáselo escribiendo</h2>
+    <p class="bajada">En Timai Desktop escribís «Ana puso 1.200, Juan 800 y Pedro nada, ¿cómo quedamos?» y te contesta al instante.</p>
+    <div class="acciones"><a class="boton principal" href="https://apps.microsoft.com/detail/9P9FJLK5NHVQ" target="_blank" rel="noopener">Instalar Timai gratis</a><a class="boton" href="/desktop">Ver qué hace</a></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Más herramientas gratis</h2>
+    <div class="g-lista"><a href="/caja"><b>Tu caja en el celular</b><span>Tocás lo que vendiste y lleva las ventas, los gastos y el fiado. Anda sin internet.</span></a><a href="/tarjetas-para-estudiar"><b>Tarjetas para estudiar</b><span>Pegás tu lista de preguntas y respuestas, repasás, te ponés a prueba y se las pasás a tus compañeros.</span></a><a href="/qr-wifi"><b>Cartel con el QR del wifi</b><span>Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave.</span></a><a href="/carteles"><b>Carteles para tu negocio</b><span>Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir.</span></a><a href="/precio-de-venta"><b>¿Cuánto cobro?</b><span>Ponés lo que gastaste y tu tiempo, y te dice a qué precio venderlo para que te quede ganancia.</span></a><a href="/calculadora-iva"><b>Calculadora de IVA</b><span>Le sacás o le sumás el IVA a un precio, al 22 % o al 10 %.</span></a><a href="/calculadora-aguinaldo"><b>Calculadora de aguinaldo</b><span>Ponés lo que cobraste cada mes y te dice cuánto te toca en junio o en diciembre.</span></a><a href="/llavero-con-nombre"><b>Llavero 3D con tu nombre</b><span>Escribís el nombre, lo girás en la pantalla y bajás el archivo para imprimir.</span></a></div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="pie-col">
+    <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
+    <p>El agente de IA hecho en Uruguay, por uruguayos. 100% rioplatense.</p>
+  </div>
+  <div class="pie-col">
+    <b>Productos</b>
+    <a href="/tech">Timai Tech</a><a href="/glasses">Timai Glasses</a><a href="/module">Timai Module</a>
+    <a href="/desktop">Timai Desktop</a><a href="/print">Timai Print</a>
+    <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Button</a>
+    <a href="/ideas">Proponé una idea</a>
+  </div>
+  <div class="pie-col">
+    <b>Conocé más</b>
+    <a href="/caja">Tu caja en el celular</a><a href="/demo">Probalo en tu negocio</a><a href="/herramientas">Herramientas gratis</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
+  </div>
+  <div class="pie-col">
+    <b>Legal</b>
+    <a href="/privacidad">Política de privacidad</a><a href="/cookies">Política de cookies</a>
+    <a href="/cookies" data-cookies>Configurar cookies</a>
+    <a href="https://www.instagram.com/timai_tec/" target="_blank" rel="noopener">Instagram</a>
+    <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a>
+  </div>
+  <span class="pie-copy">© 2026 Timai Tec</span>
+</footer>
+
+<script src="ojos.js?v=1"></script>
+<script src="sitio.js?v=21"></script>
+<script src="movimiento.js?v=21"></script><script src="gratis.js?v=21"></script>
+</body>
+</html>

@@ -83,7 +83,7 @@ function mostrador(d, recargar) {
       if (!(quien = r.quien.trim())) return aviso("Poné el nombre, así Timai te lo recuerda.", "alerta");
     }
     const r = await post("/api/negocio/vender", { lista, medio: como === "fiado" ? "" : como, contacto: quien, fiado: como === "fiado" });
-    cuentaNeg.clear(); buscaNeg = ""; paga = 0; recienNeg = false; hechoNeg = { texto: r.texto, ids: r.ids, hasta: Date.now() + 12000 };
+    cuentaNeg.clear(); buscaNeg = ""; paga = 0; recienNeg = false; hechoNeg = { texto: r.texto, ids: r.ids, recibo: { l: lista.map(({ id, n }) => { const p = con.find((x) => x.id === id); return `${cuantoNeg(n)} ${p.nombre}`; }), monto: r.total, contacto: quien, medio: como === "fiado" ? "" : como, fiado: como === "fiado" }, hasta: Date.now() + 12000 };
     recargar();
   });
   const pintar = () => {
@@ -97,7 +97,7 @@ function mostrador(d, recargar) {
     if (!l.length) {
       if (hechoNeg && Date.now() < hechoNeg.hasta) {
         const h = hechoNeg;
-        return cuenta.replaceChildren(el("p", { className: "mos-hecho" }, icono("tilde", 18), el("span", { textContent: h.texto })), boton("Deshacer", () => intentar(async () => { for (const id of h.ids) await post("/api/negocio/borrar", { id }); hechoNeg = null; aviso("Listo, la saqué.", "ok"); recargar(); }), { ico: "deshacer", clase: "btn chico" }));
+        return cuenta.replaceChildren(el("p", { className: "mos-hecho" }, icono("tilde", 18), el("span", { textContent: h.texto })), h.recibo && !h.recibo.fiado ? boton("Mandar recibo", () => recibo(d, { tipo: "venta", id: h.ids[0], que: h.recibo.l.join(", "), monto: h.recibo.monto, contacto: h.recibo.contacto, medio: h.recibo.medio, fecha: d.hoy }), { ico: "enviar", clase: "btn chico" }) : "", boton("Deshacer", () => intentar(async () => { for (const id of h.ids) await post("/api/negocio/borrar", { id }); hechoNeg = null; aviso("Listo, la saqué.", "ok"); recargar(); }), { ico: "deshacer", clase: "btn chico" }));
       }
       return cuenta.replaceChildren(el("p", { className: "tenue", textContent: recienNeg ? "¡Ya está tu caja! Probá: tocá algo que hayas vendido hoy." : "Tocá lo que vendiste y cobrá." }));
     }

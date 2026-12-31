@@ -102,7 +102,7 @@ function selectorModo() {
 // ------------------------------------------------------------------ formularios
 const marcoNeg = (...h) => el("form", { onsubmit: (e) => e.preventDefault() }, ...h);
 const listaDe = (l) => l.map((x) => x.nombre);
-const MEDIOS_NEG = [["", "Sin anotar"], ["efectivo", "Efectivo"], ["transferencia", "Transferencia"], ["tarjeta", "Tarjeta"], ["mercado pago", "Mercado Pago"]];
+const MEDIOS_NEG = [["", "Sin anotar"], ["efectivo", "Efectivo"], ["transferencia", "Transferencia"], ["tarjeta", "Tarjeta"], ["mercado pago", "Mercado Pago"], ["otro", "De otra forma"]];
 async function formMovimiento(d, tipo, m = {}, recargar) {
   const titulos = { venta: "Venta", gasto: "Gasto", cobro: "Me pagaron", pago: "Le pagué a alguien", retiro: "Saqué plata", aporte: "Puse plata", devolucion: "Devolución" }, presto = !!m.fiado && (tipo === "retiro" || tipo === "aporte"), mia = !presto && (tipo === "retiro" || tipo === "aporte"), fiable = tipo === "venta" || tipo === "gasto";
   const r = await dialogo({ titulo: presto ? "Cambiar el préstamo" : m.id ? `Cambiar: ${titulos[tipo].toLowerCase()}` : titulos[tipo], aceptar: "Guardar", campos: [
@@ -465,7 +465,7 @@ Vistas.negocio = {
       if (!vivo || n !== turno || !d) return;
       const [t, b] = TITULOS_NEG[hoja] || [d.config.nombre || "Mi negocio", d.config.rubro || "Tus cuentas y tus ideas, en un solo lugar."];
       const borrador = $("textarea", cuerpo)?.value;   // si llega un cambio de otro lado, no se pierde lo que estaba escribiendo
-      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" && !pideArranque(d) ? [boton("Copias", () => copiasNeg(recargar), { ico: "archivo", titulo: "Copias de seguridad" }), boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
+      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" && !pideArranque(d) ? [boton("Celular", () => celularNeg(d, recargar), { ico: "celular", titulo: "Pasar tus precios al celular y traer lo que vendiste" }), boton("Copias", () => copiasNeg(recargar), { ico: "archivo", titulo: "Copias de seguridad" }), boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
       cuerpo.replaceChildren(...HOJAS_NEG[hoja](d, recargar, estado).filter(Boolean));
       if (borrador && $("textarea", cuerpo)) $("textarea", cuerpo).value = borrador;
     };

@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "20"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "21"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -893,6 +893,7 @@ def desktop():
         ("Turnos", "Escribís «María tiene turno el martes a las 15» y Timai lo ordena por hora, te avisa media hora antes y te dice si ya tenías a alguien a esa hora. También te deja escrito el recordatorio para el cliente. Lo mandás vos."),
         ("Quién te paga y cuándo", "Escribís «Ana me debe 890 y me paga el viernes» y ese día Timai te avisa. Si no te pagó, te lo recuerda al otro día."),
         ("Vendés tocando", "La primera vez elegís a qué te dedicás y ponés tus precios. Después tocás lo que vendiste, te dice el vuelto y queda anotado."),
+        ("También en el celular", "Apuntás con la cámara y te llevás tus precios. Vendés en la feria sin internet y después traés las ventas a la PC, sin que se repitan."),
         ("Cómo te pagaron", "Decile «vendí 2 tortas por transferencia» y después preguntale cuánto entró en efectivo, por transferencia, con tarjeta o por Mercado Pago."),
         ("Clientes que no volvieron", "Te muestra quién te compraba y hace más de un mes que no aparece, con un mensaje ya escrito para saludar. Lo mandás vos."),
         ("Le preguntás y contesta", "«¿Cuánto vendí en noviembre?», «¿cuánto gasté en harina?», «¿qué es lo que más vendo?». Contesta con tus números, sin usar IA."),
@@ -1754,6 +1755,7 @@ GRATIS = [("caja", "Tu caja en el celular", "Tocás lo que vendiste y lleva las 
     ("qr-wifi", "Cartel con el QR del wifi", "Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave."),
     ("carteles", "Carteles para tu negocio", "Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir."),
     ("precio-de-venta", "¿Cuánto cobro?", "Ponés lo que gastaste y tu tiempo, y te dice a qué precio venderlo para que te quede ganancia."),
+    ("dividir-gastos", "Dividir los gastos", "El asado, el viaje o el regalo: quién le paga cuánto a quién, con pocos pagos."),
     ("calculadora-iva", "Calculadora de IVA", "Le sacás o le sumás el IVA a un precio, al 22 % o al 10 %."),
     ("calculadora-aguinaldo", "Calculadora de aguinaldo", "Ponés lo que cobraste cada mes y te dice cuánto te toca en junio o en diciembre."),
     ("llavero-con-nombre", "Llavero 3D con tu nombre", "Escribís el nombre, lo girás en la pantalla y bajás el archivo para imprimir."),
@@ -1887,6 +1889,21 @@ def herramientas_gratis():
     </div>
   </section>
 """
+    gratis("dividir-gastos", "Dividir gastos entre amigos: quién le paga a quién | Timai", "Ponés quién gastó cuánto en el asado, el viaje o el regalo y te dice cuánto le toca a cada uno y quién le paga a quién. Gratis, sin cuenta ni app.", """  <section class="seccion">
+    <h1 class="titulo">Dividir los gastos</h1>
+    <p class="bajada">Poné cuánto gastó cada uno y te dice quién le paga a quién. Sin registrarse y sin que nadie baje nada.</p>
+    <div class="g" data-gratis="repartir">
+      <div class="g-caja">
+        <h2>¿Quién puso cuánto?</h2>
+        <div class="g-filas"></div>
+        <div class="acciones"><button type="button" class="boton g-sumar">Sumar otra persona</button><button type="button" class="boton g-vaciar">Empezar de cero</button></div>
+        <p class="nota">Lo que ves es un ejemplo: cambialo por lo de ustedes. El que no puso nada va con 0.</p>
+      </div>""" + resultado("Copiá el resultado y pegalo en el grupo de WhatsApp."),
+           [("Anotá a todos", "También a los que no pusieron plata: ellos son los que después pagan."), ("Poné lo que gastó cada uno", "Si alguien compró varias cosas, sumalas."), ("Pasalo al grupo", "Copiás el resultado y cada uno ve a quién le tiene que pagar.")],
+           [("¿Cómo hace la cuenta?", "Suma todo lo que gastaron y lo divide entre todos. El que puso de menos le paga al que puso de más, juntando los pagos para que haya que hacer pocos."),
+            ("¿Y si alguien no comió o no tomó?", "Sacá esa parte del gasto y repartila aparte entre los que sí. Por ejemplo, primero la comida entre todos y después la bebida entre los que tomaron."),
+            ("¿Por qué a veces hay un centésimo de diferencia?", "Porque hay totales que no se pueden dividir justo. Ese centésimo queda del lado del que más puso."), sin_cuenta],
+           ("Preguntáselo escribiendo", "En Timai Desktop escribís «Ana puso 1.200, Juan 800 y Pedro nada, ¿cómo quedamos?» y te contesta al instante."))
     gratis("calculadora-iva", "Calculadora de IVA Uruguay: sacar o sumar 22 % y 10 % | Timai", "Sacale el IVA a un precio o sumáselo, con la tasa básica del 22 % o la mínima del 10 %. Ves el precio sin IVA, el impuesto y el total. Gratis y sin registrarte.", """  <section class="seccion">
     <h1 class="titulo">Calculadora de IVA</h1>
     <p class="bajada">Poné un precio y te separa el IVA, o se lo suma. Con las tasas de Uruguay.</p>
@@ -1937,7 +1954,7 @@ def herramientas_gratis():
     <p class="bajada">Timai Desktop se instala en Windows y le pedís las cosas escribiendo como hablás. Es gratis durante la beta.</p>
     <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/desktop">Ver todo lo que hace</a></div>
   </section>"""
-    pagina("herramientas", "Herramientas gratis: IVA, aguinaldo, carteles, QR de wifi y estudiar | Timai", "Tu caja en el celular, calculadoras de IVA, aguinaldo y precio de venta, carteles, QR del wifi y tarjetas para estudiar. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
+    pagina("herramientas", "Herramientas gratis: dividir gastos, IVA, aguinaldo, carteles y estudiar | Timai", "Tu caja en el celular, dividir gastos, calculadoras de IVA, aguinaldo y precio de venta, carteles, QR del wifi y tarjetas para estudiar. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
 
 
 def mapa():
