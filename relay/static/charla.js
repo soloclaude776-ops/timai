@@ -52,8 +52,9 @@ class Flujo {
 const TEXTO_MAX = 100000, CON_LECTOR = /\.(pdf|docx|xlsx|pptx|odt)$/i;
 async function leerAdjunto(f) {
   if (f.type.startsWith("image/") && f.type !== "image/svg+xml") {
-    if (!app.ia.imagenes) aviso(app.celular ? "Todavía no puedo mirar fotos desde el celular." : "La IA de Timai todavía no puede mirar fotos. Con una clave gratis de Gemini sí: Ajustes → IA.", "alerta");
-    return { nombre: f.name || "imagen.png", imagen: await achicarImagen(f, 1280) };
+    if (!app.ia.imagenes) aviso(app.celular ? "Todavía no puedo mirar fotos desde el celular. Sí achicarlas, sacarles el fondo o pasarlas a PDF: pedímelo." : "La IA de Timai todavía no puede mirar fotos, pero sí las achico o las paso a PDF si me lo pedís. Con una clave gratis de Gemini sí: Ajustes → IA.", "alerta");
+    // La original queda a mano sin viajar con el mensaje, por si pide «pasalas a PDF».
+    return Object.defineProperty({ nombre: f.name || "imagen.png", imagen: await achicarImagen(f, 1280) }, "original", { value: f });
   }
   if (f.size > 15_000_000) throw new Error(`«${f.name}» es muy grande. Puedo leer archivos de hasta 15 MB.`);
   if (CON_LECTOR.test(f.name)) {
@@ -288,6 +289,7 @@ class Hilo {
     if (modo === "navegar") { navegarPorVos(texto); return null; }
     if (typeof tarjetasDeEnlace !== "undefined" && !modo && !adjuntos.length && !desde) try { const m = await tarjetasDeEnlace(texto); if (m) { app.mazoLlego = m; ir("#/repaso/llego"); return null; } } catch (e) { aviso(e.message, "alerta"); return null; }
     if (typeof pideRepasar !== "undefined" && !modo && !adjuntos.length && !desde && pideRepasar(texto) !== null && await abrirRepaso(pideRepasar(texto)).catch(() => false)) return null;
+    if (typeof pideFotos !== "undefined" && !modo && !desde) { const m = pideFotos(texto, adjuntos, !this.charla?.id); if (m) { app.fotosLlegan = m; ir("#/fotos"); return null; } }
     if (typeof avisaEscrito !== "undefined" && !modo && !adjuntos.length && !desde && await avisaEscrito(texto).catch(() => false)) return null;
     if (this.o.antes) await this.o.antes();
     $$(".seguir-corte", this.lista).forEach((n) => n.remove());

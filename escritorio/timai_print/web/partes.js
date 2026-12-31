@@ -156,6 +156,7 @@ Object.assign(PanelVista.prototype, {
     }
     Object.assign(m, { codigo, P, nuevo: null, info: null, chica: -1, sel: desde < 0 ? -1 : P.findIndex((p) => p.desde === desde) });
     viejo.remove(); f.style.cssText = ""; this.acomodar(); f.focus();   // así las flechas y Suprimir siguen andando
+    if (!f.contentWindow) return;   // cambió de sección justo ahora
     f.contentWindow.postMessage({ timai: "mover", n: m.sel, y: m.y || 0 }, "*"); this.pintarMover();
   },
   oirMover(ev) {
@@ -237,6 +238,6 @@ Object.assign(PanelVista.prototype, {
     if (this.modo !== "vista") { this.modo = "vista"; await this.cargar(); }
     for (let i = 0; i < 40 && !this.listo; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (!this.listo) return aviso("La página todavía no cargó. Probá de nuevo.", "alerta");
-    const f = $("iframe", this.marco); f.contentWindow.focus(); f.contentWindow.postMessage({ timai: "imprimir" }, "*");
+    const f = $("iframe", this.marco); if (!f?.contentWindow) return; f.contentWindow.focus(); f.contentWindow.postMessage({ timai: "imprimir" }, "*");
   },
 });

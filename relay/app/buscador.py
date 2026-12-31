@@ -8,6 +8,7 @@ import html
 import json
 import logging
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -147,9 +148,19 @@ def completo(pedido, antes=(), modo=""):
     return previa.rstrip(" ?.!") + ", " + nuevo
 
 
+_NOTICIAS = re.compile(r"\b(?:noticias?|titulares|novedades)\b")
+_SIN_TEMA = re.compile(r"^(?:(?:las?|los|el|un|resumen|de|del|con|principales|ultim[ao]s|mas|importantes?|noticias?|titulares|novedades|dia|hoy|aca|mi pais|pais|y|manana|esta|noche|tarde|semana|locales|nacionales)\s*)+$")
+_CURIOSO = re.compile(r"\b(?:datos? curiosos?|curiosidad(?:es)?|algo curioso|algo nuevo)\b")
+_TEMAS = "los animales|el espacio|la historia|el cuerpo humano|los océanos|los inventos|los idiomas|la comida|la geografía|las plantas|la música|el deporte|los insectos|la física|las ciudades|la prehistoria|los récords".split("|")
+
+
 def ubicar(consulta, zona="", ahora=None):
     """Le agrega el país (y el día, si cambia a diario) a lo que depende de dónde estés: sin eso «el dólar» trae el de otro país."""
     t, ahora = _llano(consulta), ahora or datetime.now()
+    if _NOTICIAS.search(t):   # sin el día trae las de cualquier fecha; sin tema, las de acá
+        if _SIN_TEMA.search(t) and (p := pais(zona)):
+            consulta += f" de {p}"
+        return consulta if re.search(r"\d{4}|\b(?:ayer|semana|mes)\b", t) else f"{consulta} {ahora.day} de {_MESES[ahora.month - 1]} de {ahora.year}"
     if not _DE_ACA.search(t):
         return consulta
     if not _LUGAR.search(t) and (p := pais(zona)):
@@ -168,6 +179,7 @@ def limpiar(pedido):
     p = re.sub(r"\+?\d[\d\s().-]{6,}\d", lambda m: m.group(0) if re.fullmatch(r"(19|20)\d\d\s*-\s*(19|20)\d\d", m.group(0)) else " ", p)
     p = re.sub(r"^\W*(por favor,?\s*)?(me\s+)?(busc\w+|averigu\w+)\s*(me\s+)?(en (internet|la web)\s*)?(sobre|acerca de)?\s*", "", p, flags=re.I)
     p = re.sub(r"\s*,?\s*\ben (internet|la web)\b", " ", p, flags=re.I)
+    p = re.sub(r"^\W*(?:me\s+)?(?:mand[aá]me|pas[aá]me|tra[eé]me|dame|mostrame|contame|decime)\s+(?:un resumen (?:de |con ))?(?=(?:las?|los|el|un[ao]?|cu[aá]l|cu[aá]nto|qu[eé])\b)", "", p, flags=re.I)
     return " ".join(p.split())[:200].strip(" ,.;:¿?")
 
 
@@ -185,10 +197,35 @@ def _separar(texto):
     return salida
 
 
+_OCUPADO = re.compile(r"^\W*you.{0,3}ve hit .{0,40}rate limit|^\W*(?:rate limit|too many requests)", re.I)
+_conexion = {"cliente": None, "desde": 0.0}   # saludar cuesta tres llamadas de las que cuentan para el tope: se saluda una vez y se sigue
+_turno = threading.Lock()
+
+
 def _exa(herramienta, args):
-    c = mcp.Cliente(EXA)
-    c.conectar()
-    return mcp.texto_de(c.usar(herramienta, args))
+    """Usa Exa. Si dice que está ocupado, espera un poco y prueba de nuevo, hasta dos veces más."""
+    for espera in (1.5, 3, 0):
+        with _turno:
+            c = _conexion["cliente"] if time.time() - _conexion["desde"] < 600 else None
+        nuevo = c is None
+        try:
+            if nuevo:
+                c = mcp.Cliente(EXA)
+                c.conectar()
+            t = mcp.texto_de(c.usar(herramienta, args))
+        except (mcp.ErrorMCP, mcp.PideCuenta, OSError, ValueError) as e:
+            with _turno:
+                _conexion["cliente"] = None
+            if not espera or (nuevo and getattr(e, "http", None) != 429 and getattr(e, "codigo", None) != 429):
+                raise
+        else:
+            with _turno:
+                if nuevo:
+                    _conexion.update(cliente=c, desde=time.time())
+            if not _OCUPADO.search(t[:200]):   # ese aviso no es una página ni un resultado
+                return t
+        time.sleep(espera)
+    raise mcp.ErrorMCP("El buscador está ocupado.")
 
 
 def _wikipedia(consulta):
@@ -248,6 +285,8 @@ def buscar(pedido, zona="", ahora=None):
                 return r
         except (mcp.ErrorMCP, mcp.PideCuenta, OSError, ValueError) as e:
             log.info("Exa: %s", e)
+        if _NOTICIAS.search(_llano(consulta)):   # una enciclopedia no tiene las noticias de hoy
+            raise ErrorMente("No pude traer las noticias: el buscador está ocupado. Probá en un rato.")
         try:
             return _wikipedia(consulta)
         except (OSError, ValueError, KeyError) as e:
@@ -276,7 +315,11 @@ def para(pedido, modo="", antes=(), zona="", ahora=None):
 
 def para_tarea(pedido, zona="", ahora=None):
     """Para las tareas programadas: si no se puede buscar, se hace igual."""
+    ahora = ahora or datetime.now()
     try:
+        if _CURIOSO.search(_llano(pedido)) and len(pedido) < 80:   # de memoria los inventa. Cada día, otro tema.
+            tema = re.search(r"\b(?:sobre|del?|acerca de) (?!(?:hoy|dia|cada)\b)(.{3,40})$", limpiar(pedido), re.I)
+            return buscar("datos curiosos verificados sobre " + (tema.group(1) if tema else _TEMAS[ahora.toordinal() % len(_TEMAS)]), zona, ahora)
         return buscar(pedido, zona, ahora) if hace_falta(pedido) or _TAREA.search(_llano(pedido)) else []
     except ErrorMente:
         return []

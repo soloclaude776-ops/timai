@@ -495,7 +495,16 @@ def programada(ia, pedido, fuentes=(), ahora=None):
     """Una tarea programada: sin charla, lista para leer en el celular."""
     sistema = creativo.PROGRAMADA + "\n" + hoy(ahora) + ("\n\n" + fuentes_texto(fuentes, 6000, ahora) if fuentes else "")
     texto = ia.completar([{"role": "system", "content": sistema}, {"role": "user", "content": str(pedido)[:3000]}], max_tokens=1200, tarea="programada")
-    return texto if "emoji" in str(pedido).lower() else limpiar(texto)
+    texto = texto if "emoji" in str(pedido).lower() else limpiar(texto)
+    # En el celular «[2]» solo no dice nada: se sacan los números y abajo va de dónde salió.
+    usadas = sorted({int(n) for g in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", texto) for n in re.split(r"\s*,\s*", g) if 0 < int(n) <= len(fuentes)})
+    texto = re.sub(r"[ \t]*\[\d+(?:\s*,\s*\d+)*\](?!\()", "", texto).strip()
+    casas = {}
+    for n in usadas:
+        u = str(fuentes[n - 1].get("url") or "")
+        if re.fullmatch(r"https?://[^\s()<>]+", u):
+            casas.setdefault(re.sub(r"^https?://(?:www\.)?|[/?#].*$", "", u), u)
+    return texto + ("\n\nDe: " + ", ".join(f"[{c}]({u})" for c, u in casas.items()) if casas else "")
 
 
 def titulo(texto):

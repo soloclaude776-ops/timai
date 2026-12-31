@@ -505,7 +505,7 @@ function editorDiseno(raiz, did) {
   const bAtras = botonIcono("deshacer", "Deshacer (Ctrl+Z)", () => viajar(historia, futuro)), bAdelante = botonIcono("rehacer2", "Rehacer (Ctrl+Y)", () => viajar(futuro, historia));
   const bZoom = el("button", { type: "button", className: "btn chico", title: "Tamaño en pantalla" });
   bZoom.onclick = () => menu(bZoom, [["Entero", 0], ["50%", 0.5], ["100%", 1], ["200%", 2]].map(([t, z]) => ({ ico: "lupa", texto: t, hacer: () => { escala = z; encuadrar(); } })));
-  const bajarComo = boton("Descargar", () => menu(bajarComo, [
+  const bajarComo = boton("Descargar", () => doc && menu(bajarComo, [
     { ico: "imagen", texto: "Imagen PNG", hacer: () => exportar(1) }, { ico: "imagen", texto: "Imagen PNG, el doble de grande", hacer: () => exportar(2) },
     { ico: "diseno", texto: "SVG (para imprimir o editar)", hacer: () => completo(() => descargar(`${archivo()}.svg`, new XMLSerializer().serializeToString(dibujarDocumento(doc)), "image/svg+xml")) },
     { ico: "impresora", texto: "Imprimir o guardar en PDF", hacer: () => completo(() => imprimirDiseno(doc, archivo())) },
@@ -549,9 +549,10 @@ function editorDiseno(raiz, did) {
 
   const pegarFoto = (ev) => { if (!doc || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const f = [...ev.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { ev.preventDefault(); sumarFoto(f); } else if (copiado.length) pegar(copiado); };
   document.addEventListener("paste", pegarFoto);
+  const quieto = [...raiz.children]; quieto.forEach((x) => (x.inert = true));   // hasta que cargue el diseño no hay nada para tocar
   intentar(async () => {
     const d = await api(`/api/disenos/${encodeURIComponent(did)}`).catch((e) => { ir("#/diseno"); throw e; });
-    meta = d; doc = conIds(d.datos); nombre.value = d.nombre;
+    meta = d; doc = conIds(d.datos); nombre.value = d.nombre; quieto.forEach((x) => (x.inert = false));
     miraTamano.observe(marcoLienzo); encuadrar(); pintarProps(); marcoLienzo.focus();
   });
   return {
