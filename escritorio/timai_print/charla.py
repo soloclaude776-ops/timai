@@ -425,14 +425,14 @@ class Charlas:
                              {"role": "user", "content": f"Eso no es válido ({e}). Devolvé SOLO el JSON completo."}]
 
     # ---------------------------------------------------------------- tarjetas para estudiar
-    def tarjetas(self, tema, apuntes="", cuantas=12):
+    def tarjetas(self, tema, apuntes="", cuantas=12, ya=()):
         motivo = self.nucleo.bloqueo()
         if motivo:
             raise ErrorIA(motivo)
         ia = self.nucleo.proveedor()
         if not ia:
             raise ErrorIA("Para que las arme Timai hace falta la IA, que viene gratis con tu cuenta. Igual podés pegar una lista o escribirlas vos.")
-        tema, apuntes = tema.strip(), apuntes.strip()[:max(2000, min(24_000, ia.contexto - 4000))]
+        tema, apuntes, ya = tema.strip(), apuntes.strip()[:400_000], [str(x) for x in ya if isinstance(x, str)][:repaso.TOPE]
         if not tema and not apuntes:
             raise ErrorIA("Decime de qué tema las querés, o pegá tus apuntes.")
         fuentes = []
@@ -441,13 +441,30 @@ class Charlas:
                 hallado, fuentes = repaso.material(buscador.buscar(tema[:200]), min(12_000, ia.contexto - 5000))
             except Exception:   # sin internet o el buscador ocupado: las hace con lo que sabe, y la ventana lo avisa
                 hallado = ""
-            pide = repaso.mensajes(tema, hallado, cuantas, de_internet=bool(hallado))
+            pedidos = [repaso.mensajes(tema, hallado, cuantas, de_internet=bool(hallado), ya=ya)]
         else:
-            pide = repaso.mensajes(tema, apuntes, cuantas)
+            tope = max(2000, min(24_000, ia.contexto - 4000)) - min(3000, sum(len(x[:120]) + 3 for x in ya[-60:]))
+            pedidos = [repaso.mensajes(tema, parte, n, ya=ya) for parte, n in repaso.en_partes(apuntes, max(1500, tope), cuantas)]
+        salen = {"nombre": "", "tarjetas": []}
+        for pide in pedidos:
+            try:
+                d = self._pedir_tarjetas(ia, pide)
+            except ErrorIA:
+                if not salen["tarjetas"]:
+                    raise
+                break   # ya hay de las partes anteriores: mejor esas que nada
+            salen = {"nombre": salen["nombre"] or d["nombre"], "tarjetas": salen["tarjetas"] + d["tarjetas"]}
+        salen["tarjetas"] = repaso.sin_las_que_ya(salen["tarjetas"], ya)
+        if not salen["tarjetas"]:
+            raise ErrorIA("No me salió ninguna que no tuvieras. Probá con otro tema o pegando más apuntes.")
+        return {**salen, "fuentes": fuentes}
+
+    @staticmethod
+    def _pedir_tarjetas(ia, pide):
         for intento in range(2):
             crudo = ia.completar(pide, max_tokens=3600, tarea="estudiar")
             try:
-                return {**repaso.leer_ia(crudo), "fuentes": fuentes}
+                return repaso.leer_ia(crudo)
             except ValueError as e:
                 if intento:
                     raise ErrorIA("Esta vez no me salieron las tarjetas. Probá decirme el tema de otra forma.")

@@ -543,7 +543,7 @@ def crear_rutas(nucleo):
     async def pedir_mazo(req: Request):
         d = await cuerpo(req)
         n = d.get("cuantas")
-        return await hacer(lambda: nucleo.charlas.tarjetas(str(d.get("tema") or ""), str(d.get("apuntes") or ""), n if type(n) is int else 12))
+        return await hacer(lambda: nucleo.charlas.tarjetas(str(d.get("tema") or ""), str(d.get("apuntes") or ""), n if type(n) is int else 12, d["ya"] if isinstance(d.get("ya"), list) else ()))
 
     @r.post("/api/mazos/{mid}/respuesta")
     async def responder_mazo(mid: str, req: Request):

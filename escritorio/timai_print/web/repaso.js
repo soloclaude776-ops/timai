@@ -60,10 +60,10 @@ async function guardarParaRepasar(nombre, tarjetas, b) {
 
 Vistas.repaso = {
   montar(raiz, [cual = "", que = ""]) {
-    let alTeclado = null, vivo = true, para = null;   // para: el escrito que acaba de contar en el chat
+    let alTeclado = null, alSoltar = null, vivo = true, para = null;   // para: el escrito que acaba de contar en el chat
     const tecla = (e) => { if (!e.ctrlKey && !e.altKey && !e.metaKey && !$("dialog[open]")) alTeclado?.(e); };
     addEventListener("keydown", tecla);
-    const poner = (...h) => { alTeclado = null; raiz.replaceChildren(...h.filter(Boolean)); raiz.parentElement.scrollTop = 0; };
+    const poner = (...h) => { alTeclado = alSoltar = null; raiz.replaceChildren(...h.filter(Boolean)); raiz.parentElement.scrollTop = 0; };
     const volver = (a, texto) => el("a", { className: "rep-volver", href: a }, icono("volver", 15), el("span", { textContent: texto }));
     const traer = async (ruta, sigue) => { try { const d = await api(ruta); if (vivo) sigue(d); } catch (e) { if (vivo) { aviso(e.message, "alerta"); ir("#/repaso"); } } };
 
@@ -84,6 +84,7 @@ Vistas.repaso = {
     function nuevo() {
       const FORMAS = [["ia", "Que las haga Timai"], ["pegar", "Pegar una lista"], ["mano", "Escribirlas"]], zona = el("div", { className: "tarjeta" }), fichas = el("div", { className: "opciones", role: "group", "aria-label": "Cómo las querés hacer" });
       const elegir = (f) => {
+        alSoltar = null;
         fichas.replaceChildren(...FORMAS.map(([id, t]) => el("button", { type: "button", textContent: t, "aria-pressed": String(id === f), onclick: () => elegir(id) })));
         if (f === "mano") return editor({ id: "", nombre: "", tarjetas: [] }, fichas);
         if (f === "pegar") {
@@ -92,7 +93,7 @@ Vistas.repaso = {
             boton("Armar las tarjetas", () => intentar(async () => { const e = await tarjetasDeEnlace(t.value); if (e) return editor(e); const d = await post("/api/mazos/leer", { texto: t.value }); if (!d.tarjetas.length) return aviso("No encontré preguntas con respuesta. Probá así: perro = dog", "alerta"); if (d.sueltos.length) aviso(`Dejé afuera ${d.sueltos.length === 1 ? "un renglón" : `${d.sueltos.length} renglones`} sin respuesta: «${d.sueltos[0].slice(0, 60)}»`, "alerta"); editor({ id: "", nombre: "", tarjetas: d.tarjetas }); }), { clase: "btn primario" }));
           t.focus();
         } else {
-          const tema = el("input", { placeholder: "La Revolución Oriental, para un escrito de tercero", maxLength: 300, value: para?.tema ? `${para.tema[0].toUpperCase()}${para.tema.slice(1)}, para un escrito` : "" }), apuntes = el("textarea", { rows: 6, placeholder: "Pegalos y las tarjetas salen de ahí: es lo más seguro. Si no, busca los datos en internet." }), n = el("select", {}, [8, 12, 20, 30].map((x) => el("option", { value: x, textContent: HACE_FALTA(x), selected: x === 12 })));
+          const tema = el("input", { placeholder: "La Revolución Oriental, para un escrito de tercero", maxLength: 300, value: para?.tema ? `${para.tema[0].toUpperCase()}${para.tema.slice(1)}, para un escrito` : "" }), apuntes = el("textarea", { rows: 6, placeholder: "Pegalos, o soltá acá un PDF, un Word o una presentación: las tarjetas salen de ahí. Si no, busca los datos en internet." }), n = el("select", {}, [8, 12, 20, 30].map((x) => el("option", { value: x, textContent: HACE_FALTA(x), selected: x === 12 })));
           const b = boton("Hacer las tarjetas", hacer, { ico: "chispa", clase: "btn primario" }), estado = el("div", { className: "tenue", role: "status" });
           async function hacer() {
             if (!tema.value.trim() && !apuntes.value.trim()) { tema.focus(); return aviso("Decime de qué tema las querés, o pegá tus apuntes.", "alerta"); }
@@ -103,7 +104,21 @@ Vistas.repaso = {
             b.disabled = false;
           }
           tema.onkeydown = (e) => { if (e.key === "Enter") hacer(); };
-          zona.replaceChildren(el("label", { className: "campo" }, el("span", { textContent: "¿Qué tenés que estudiar?" }), tema), el("label", { className: "campo" }, el("span", { textContent: "Tus apuntes" }), apuntes), el("div", { className: "fila" }, n, b), estado);
+          const elegido = el("input", { type: "file", multiple: true, hidden: true, accept: ".pdf,.docx,.pptx,.odt,.xlsx,.txt,.md" });
+          const traerApuntes = async (fs) => {
+            for (const f of fs) {
+              if (f.type.startsWith("image/")) { aviso("De una foto no puedo sacar los apuntes acá. Mandámela en el chat y pedile las tarjetas ahí.", "alerta"); continue; }
+              estado.textContent = `Leyendo «${f.name}»…`;
+              try {
+                const { texto } = await leerAdjunto(f); if (!vivo) return;
+                apuntes.value = [apuntes.value.trim(), texto.trim()].filter(Boolean).join("\n\n");
+                if (!tema.value.trim()) tema.value = f.name.replace(/\.\w+$/, "").replace(/[_-]+/g, " ").trim();
+                estado.textContent = `Listo «${f.name}». Podés sacar lo que no entre en el escrito.`;
+              } catch (e) { estado.textContent = ""; aviso(e.message, "error"); }
+            }
+          };
+          elegido.onchange = () => { const fs = [...elegido.files]; elegido.value = ""; traerApuntes(fs); }; alSoltar = traerApuntes;
+          zona.replaceChildren(el("label", { className: "campo" }, el("span", { textContent: "¿Qué tenés que estudiar?" }), tema), el("label", { className: "campo" }, el("span", { textContent: "Tus apuntes" }), apuntes), el("div", { className: "fila" }, n, boton("Usar un archivo", () => elegido.click(), { ico: "archivo" }), b), estado, elegido);
           n.setAttribute("aria-label", "Cuántas"); tema.focus();
         }
       };
@@ -131,18 +146,30 @@ Vistas.repaso = {
         if (!m.id && para) { await post(`/api/mazos/${id}/escrito`, { dia: para.dia }); para = null; }
         cambio = false; aviso("Guardado.", "ok"); if (m.id) enrutar(); else ir(`#/repaso/${id}`);
       });
+      const bMas = boton("Que Timai sume más", () => intentar(async () => {
+        if (!app.ia.lista) return aviso("Para eso hace falta la IA, que viene gratis con tu cuenta.", "alerta");
+        const r = await dialogo({ titulo: "Sumar tarjetas", aceptar: "Hacerlas", campos: [{ id: "tema", etiqueta: "¿De qué?", valor: nombre.value.trim(), ejemplo: "Las causas de la Revolución Oriental" }, { id: "apuntes", etiqueta: "Tus apuntes (opcional)", tipo: "largo", filas: 4 }] });
+        if (!r || !r.tema && !r.apuntes) return;
+        const ya = [...filas.children].map((f) => f.dato().p).filter(Boolean); bMas.disabled = true; $("span", bMas).textContent = "Haciéndolas…";
+        try {
+          const d = await post("/api/mazos/pedir", { tema: r.tema || "", apuntes: r.apuntes || "", cuantas: 8, ya }); if (!vivo || !filas.isConnected) return;
+          [...filas.children].forEach((f) => { const t = f.dato(); if (!t.p && !t.r) f.remove(); });
+          const nuevas = d.tarjetas.map(fila); filas.append(...nuevas); nuevas.forEach((f) => { f.classList.add("recien"); $$("textarea", f).forEach((t) => crecer(t, 160)); }); toco();
+          nuevas[0].scrollIntoView({ block: "center" }); aviso(`${nuevas.length === 1 ? "Sumé una" : `Sumé ${nuevas.length}`}. Miralas y guardá.`, "ok");
+        } finally { bMas.disabled = false; $("span", bMas).textContent = "Que Timai sume más"; }
+      }), { ico: "chispa" });
       const bGuardar = boton("Guardar", guardar, { clase: "btn primario" }); bGuardar.hidden = !cambio;
       nombre.oninput = toco;
       const primero = async (hacer) => { if (cambio) { aviso("Primero guardá los cambios.", "alerta"); return bGuardar.focus(); } hacer(); };
       filas.append(...m.tarjetas.map(fila)); if (!m.tarjetas.length) filas.append(fila(), fila());
       poner(volver("#/repaso", "Repaso"), m.id ? cabecera(m.nombre, `${HACE_FALTA(m.total)}, ${m.sabidas} aprendidas. ${m.hoy ? `${m.hoy === 1 ? "Una toca" : `${m.hoy} tocan`} hoy.` : `Vuelven ${diaRepaso(m.proxima)}.`}`,
         boton(m.hoy ? "Repasar" : "Repasar igual", () => primero(() => ir(`#/repaso/${m.id}/estudiar`)), { clase: "btn primario" }), boton("Ponerme a prueba", () => primero(() => ir(`#/repaso/${m.id}/prueba`))),
-        botonIcono("puntos", "Más", (e) => menu(e.currentTarget, [{ ico: "archivo", texto: "Imprimir para recortar", hacer: () => imprimirTarjetas(m) }, { ico: "archivo", texto: "Imprimir como escrito", hacer: () => imprimirEscrito(m) }, { ico: "enlace", texto: "Compartir con un enlace", hacer: () => compartir(m) }, { ico: "copiar", texto: "Copiar la lista", hacer: () => copiar(m.tarjetas.map((t) => `${t.p}\t${t.r}`).join("\n")) },
+        botonIcono("puntos", "Más", (e) => menu(e.currentTarget, [{ ico: "volver", texto: "Repasar al revés", hacer: () => primero(() => ir(`#/repaso/${m.id}/reves`)) }, { ico: "archivo", texto: "Imprimir para recortar", hacer: () => imprimirTarjetas(m) }, { ico: "archivo", texto: "Imprimir como escrito", hacer: () => imprimirEscrito(m) }, { ico: "enlace", texto: "Compartir con un enlace", hacer: () => compartir(m) }, { ico: "copiar", texto: "Copiar la lista", hacer: () => copiar(m.tarjetas.map((t) => `${t.p}\t${t.r}`).join("\n")) },
           { ico: "tacho", texto: "Borrar", peligro: true, hacer: async () => { if (await confirmar(`¿Borrar «${m.nombre}»?`, "Se borran las tarjetas y lo que llevabas aprendido.", "Borrar", true)) intentar(async () => { await post(`/api/mazos/${m.id}/borrar`); ir("#/repaso"); }); } }]))) : cabecera("Tarjetas nuevas"), arriba,
         m.llego ? el("p", { className: "tenue", textContent: "Te las compartieron. Miralas y guardalas para empezar a repasar." }) : m.fuentes?.length ? el("p", { className: "tenue" }, "Los datos salieron de ", m.fuentes.flatMap((f, i) => [i ? (i === m.fuentes.length - 1 ? " y " : ", ") : "", el("a", { href: f.url, target: "_blank", rel: "noreferrer", textContent: f.titulo })]), ". Comparalas con lo que dieron en clase antes de guardar.")
           : m.deIA ? el("p", { className: "tenue", textContent: m.deMemoria ? "Las hizo de memoria y puede errarle a una fecha o un nombre. Comparalas con tu material antes de guardar." : "Salieron de tus apuntes. Miralas antes de guardar: podés cambiarlas o sacar las que no van." }) : null,
         m.id ? escrito(m, primero) : null,
-        el("label", { className: "campo" }, el("span", { textContent: "Nombre" }), nombre), filas, el("div", { className: "fila rep-pie" }, boton("Sumar una", sumar, { ico: "mas" }), bGuardar));
+        el("label", { className: "campo" }, el("span", { textContent: "Nombre" }), nombre), filas, el("div", { className: "fila rep-pie" }, boton("Sumar una", sumar, { ico: "mas" }), bMas, bGuardar));
       requestAnimationFrame(() => $$("textarea", filas).forEach((t) => crecer(t, 160)));
       if (!m.id && !m.nombre) nombre.focus();
     }
@@ -257,11 +284,12 @@ Vistas.repaso = {
     });
     else traer(`/api/mazos/${encodeURIComponent(cual)}`, (m) => {
       if (que === "prueba") return prueba(m);
+      if (que === "reves") return estudiar(m.tarjetas.map((t) => ({ ...t, p: t.r, r: t.p, practica: true })), `${m.nombre}, al revés`, `#/repaso/${m.id}`);   // de práctica: no cambia cuándo vuelven
       if (que !== "estudiar") return editor(m);
       const hoy = fechaLocalRepaso(), T = m.tarjetas.map((t) => ({ ...t, mazo: m.id })), tocan = T.filter((t) => t.toca <= hoy);
       estudiar(tocan.length ? tocan : T, m.nombre, `#/repaso/${m.id}`);
     });
-    return { salir() { vivo = false; removeEventListener("keydown", tecla); } };
+    return { soltar: (fs) => alSoltar?.(fs), salir() { vivo = false; removeEventListener("keydown", tecla); } };
   },
 };
 const fechaLocalRepaso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

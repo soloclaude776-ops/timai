@@ -326,3 +326,4 @@ body.con-nav .app, body.con-nav .bloqueo { width: 48%; } body.con-nav .avisos { 
 .a-repaso { margin-top: 12px; } .toca-repasar { color: inherit; text-decoration: none; justify-content: flex-start; gap: 12px; } .toca-repasar > :last-child { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .carta-hoja { transition: none; } }
 .suelta-archivos.encima { border-color: var(--acento); background: var(--acento-suave); }
+.rep-fila.recien textarea { border-color: var(--acento); }
