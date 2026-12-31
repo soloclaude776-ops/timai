@@ -76,7 +76,10 @@ async function intentar(fn) { try { return await fn(); } catch (e) {
 
 function aviso(texto, nivel = "info", notificar = false) {
   const n = el("div", { className: `aviso ${nivel}`, textContent: texto, onclick: () => n.remove() });
-  $("#avisos").append(n);
+  const c = $("#avisos");
+  for (const x of [...c.children]) if (x.textContent === texto) x.remove();   // el mismo aviso no se apila
+  while (c.children.length > 2) c.firstElementChild.remove();
+  c.append(n);
   setTimeout(() => n.remove(), nivel === "error" || nivel === "alerta" ? 12000 : 5000);
   if (notificar && "Notification" in window && Notification.permission === "granted" && document.hidden)
     new Notification("Timai Desktop", { body: texto, icon: "icono.svg?v=5" });

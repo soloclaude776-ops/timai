@@ -112,6 +112,8 @@ const Visual = (() => {
     const o = [bien, ...mal].sort((a, b) => peso(a) - peso(b));
     return { o, ok: o.indexOf(bien) };
   }
+  // Repaso está solo en la PC (repaso.js): en el celular no se ofrece.
+  const alRepaso = (titulo, T) => { if (typeof guardarParaRepasar === "undefined") return null; const b = boton("Guardar para repasar", () => guardarParaRepasar(txt(titulo, 60), T, b), { ico: "libro", clase: "btn chico" }); return el("div", { className: "a-repaso" }, b); };
   function quiz(d) {
     const P = lista(d.preguntas, 20).map((q) => ({ p: txt(q.p, 300), ...opciones(q), porque: txt(q.porque, 300) })).filter((q) => q.p && q.o.length > 1 && q.ok < q.o.length);
     if (!P.length) throw new Error("sin preguntas");
@@ -134,7 +136,7 @@ const Visual = (() => {
         el("div", {}, el("h4", { textContent: `${bien} de ${P.length}` }), el("p", { className: "tenue", textContent: k === 1 ? "¡Perfecto! Lo tenés dominado." : k >= 0.6 ? "Muy bien. Una vuelta más y lo tenés." : "Repasalo y probá otra vez: de eso se trata." }), boton("Otra vez", () => { i = bien = 0; [...barra.children].forEach((b) => (b.className = "")); pregunta(); }, { ico: "rehacer", clase: "btn chico" }))));
     };
     pregunta();
-    return caja("v-quiz", txt(d.titulo, 90) || "Ponete a prueba", barra, cuerpo);
+    return caja("v-quiz", txt(d.titulo, 90) || "Ponete a prueba", barra, cuerpo, alRepaso(d.titulo, P.map((q) => [q.p, q.o[q.ok]])));
   }
   function tarjetas(d) {
     const T = lista(d.tarjetas, 40).map((t) => (Array.isArray(t) ? [txt(t[0]), txt(t[1], 400)] : [txt(t?.frente ?? t?.p), txt(t?.dorso ?? t?.r, 400)])).filter(([a, b]) => a && b);
@@ -145,7 +147,7 @@ const Visual = (() => {
     const poner = () => { frente.replaceChildren(el("b", { textContent: T[i][0] }), el("small", { textContent: "Tocá para ver la respuesta" })); dorso.replaceChildren(el("p", { textContent: T[i][1] })); cual.textContent = `${i + 1} de ${T.length}`; };
     const ir = (p) => { carta.classList.remove("vuelta"); i = (i + p + T.length) % T.length; setTimeout(poner, 140); };
     poner();
-    return caja("v-tarjetas", txt(d.titulo, 90) || "Tarjetas para estudiar", carta, el("div", { className: "carta-pie" }, botonIcono("volver", "Anterior", () => ir(-1)), cual, botonIcono("adelante", "Siguiente", () => ir(1))));
+    return caja("v-tarjetas", txt(d.titulo, 90) || "Tarjetas para estudiar", carta, el("div", { className: "carta-pie" }, botonIcono("volver", "Anterior", () => ir(-1)), cual, botonIcono("adelante", "Siguiente", () => ir(1))), alRepaso(d.titulo, T));
   }
 
   // ---------------------------------------------------------------- explicar

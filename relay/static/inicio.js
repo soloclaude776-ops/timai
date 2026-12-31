@@ -34,8 +34,10 @@ function armarInicio(hilo, col) {
     await intentar(async () => { const { charla } = await post(`/api/ejemplos/${id}`); document.dispatchEvent(new CustomEvent("charlas")); ir(`#/chat/${charla}`); });
     b.disabled = false;
   }
+  const toca = el("div"); falta.after(toca);
+  const tocaRepasar = () => api("/api/mazos").then(({ mazos }) => { const n = mazos.reduce((s, m) => s + m.hoy, 0); toca.replaceChildren(...(n ? [el("a", { className: "conectar-ia toca-repasar", href: "#/repaso/hoy" }, icono("libro", 20), el("b", { textContent: n === 1 ? "Te toca repasar una tarjeta" : `Te toca repasar ${n} tarjetas` }), icono("adelante", 16))] : [])); }).catch(() => {});
   const yo = {
-    actualizar() { falta.replaceChildren(app.config && !app.ia.lista ? tarjetaSinIA() : ""); },
+    actualizar() { if (app.modo !== "empresa" && !app.celular) tocaRepasar(); falta.replaceChildren(app.config && !app.ia.lista ? tarjetaSinIA() : ""); },
     remove() { arriba.remove(); abajo.remove(); },
     temporal(si) { titulo.textContent = si ? "Charla temporal" : saludo(); nota.hidden = !si; abajo.hidden = si; },
   };

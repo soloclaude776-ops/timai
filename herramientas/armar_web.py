@@ -807,6 +807,7 @@ def desktop():
     cuerpo += galeria([
         ("img/app-pagina.webp", "Un sistema solar que se mueve, abierto al lado de la charla", "Pedís una página y la ves andando"),
         ("img/app-piezas.webp", "Una caja con tapa en 3D, con sus medidas al costado para cambiarlas", "Piezas 3D: la girás, la medís y la imprimís"),
+        ("img/app-repaso.webp", "Una tarjeta para estudiar biología, con la respuesta a la vista y tres botones: no la sabía, más o menos, la sabía", "Repaso: te arma las tarjetas y te toma la lección"),
         ("img/app-diseno.webp", "Nueve opciones de afiche para una feria de ciencias", "Diseño: elegís entre varias opciones"),
         ("img/app-editor.webp", "El editor de diseño con un afiche, sus colores y sus capas", "Y cambiás todo a mano"),
         ("img/app-codigo.webp", "La página de un café probándose dentro de Código", "Código: lo probás al lado"),
@@ -911,6 +912,7 @@ def desktop():
     {funciones([
         ("Modo Empresa", "Ventas, gastos, deudas, productos y pedidos, escribiendo como hablás. Y todo lo que necesitás para mostrar lo que hacés."),
         ("Piezas 3D", "Decile «un gancho para los auriculares, la mesa tiene 25 mm» y te lo arma. Lo girás, le cambiás las medidas, te avisa si algo no se va a poder imprimir y lo abrís en Bambu Studio."),
+        ("Repaso", "Decile qué tenés que estudiar o pegá tus apuntes y te arma las tarjetas. Las que te cuestan vuelven enseguida; las que sabés, cada vez más tarde. Y antes del escrito, te ponés a prueba."),
         ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Le decís «explicame con un dibujo el ciclo del agua» y te arma una lámina. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio."),
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),
@@ -1539,7 +1541,7 @@ def agente():
         ("Navegar por vos", "«Fijate cuánto sale un rollo de PLA». Busca a la vista y te cuenta."),
         ("Acordarse", "«Agendame para hoy a las 3 mirar el mail» o «todos los días a las 10, tomar agua»."),
         ("Vigilar", "«Avisame si se cae mi página». Corre en nuestro servidor y te avisa al celular."),
-        ("Estudiar", "«Explicame la fotosíntesis fácil» y «tomame una prueba»."),
+        ("Estudiar", "«Explicame la fotosíntesis fácil», «tomame una prueba» o «quiero repasar» tus tarjetas."),
     ])}
   </section>
 

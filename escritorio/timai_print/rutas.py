@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, pieza, piloto, taller, manos_pc
+from . import creativo, diseno, laboratorio, lectura, modelo_propio, paginas, pieza, piloto, repaso, taller, manos_pc
 from .charla import a_linea
 from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
@@ -472,6 +472,49 @@ def crear_rutas(nucleo):
     @r.post("/api/disenos/{did}/borrar")
     def borrar_diseno(did: str):
         a.borrar_diseno(did)
+        return {"ok": True}
+
+    # ------------------------------------------------------------- repaso: tarjetas para estudiar
+    estudio = repaso.Repaso(a)
+
+    def con_error(fn):
+        try:
+            return fn()
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, 400)
+
+    @r.get("/api/mazos")
+    def mazos():
+        return {"mazos": estudio.lista()}
+
+    @r.get("/api/mazos/{mid}")
+    def un_mazo(mid: str):
+        return estudio.uno(mid) or JSONResponse({"error": "Ese mazo ya no está."}, 404)
+
+    @r.post("/api/mazos")
+    async def guardar_mazo(req: Request):
+        d = await cuerpo(req)
+        return await run_in_threadpool(con_error, lambda: {"id": estudio.guardar(str(d.get("id") or ""), d.get("nombre"), d.get("tarjetas"))})
+
+    @r.post("/api/mazos/leer")
+    async def leer_mazo(req: Request):
+        tarjetas, sueltos = repaso.leer_lista((await cuerpo(req)).get("texto"))
+        return {"tarjetas": tarjetas, "sueltos": sueltos[:20]}
+
+    @r.post("/api/mazos/pedir")
+    async def pedir_mazo(req: Request):
+        d = await cuerpo(req)
+        n = d.get("cuantas")
+        return await hacer(lambda: nucleo.charlas.tarjetas(str(d.get("tema") or ""), str(d.get("apuntes") or ""), n if type(n) is int else 12))
+
+    @r.post("/api/mazos/{mid}/respuesta")
+    async def responder_mazo(mid: str, req: Request):
+        d = await cuerpo(req)
+        return await run_in_threadpool(con_error, lambda: {"tarjeta": estudio.responder(mid, d.get("tarjeta"), d.get("nota"))})
+
+    @r.post("/api/mazos/{mid}/borrar")
+    def borrar_mazo(mid: str):
+        a.borrar_mazo(mid)
         return {"ok": True}
 
     # ------------------------------------------------------------- piezas 3D

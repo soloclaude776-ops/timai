@@ -12,7 +12,7 @@ import logging
 import re
 import threading
 
-from . import alinstante, buscador, creativo, diseno, mente, negocio, manos_pc, pieza
+from . import alinstante, buscador, creativo, diseno, mente, negocio, manos_pc, pieza, repaso
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -410,6 +410,35 @@ class Charlas:
                     raise ErrorIA("La IA no me devolvió un diseño que se pueda usar. Probá pidiéndolo de otra forma.")
                 mensajes += [{"role": "assistant", "content": crudo[:3000]},
                              {"role": "user", "content": f"Eso no es válido ({e}). Devolvé SOLO el JSON completo."}]
+
+    # ---------------------------------------------------------------- tarjetas para estudiar
+    def tarjetas(self, tema, apuntes="", cuantas=12):
+        motivo = self.nucleo.bloqueo()
+        if motivo:
+            raise ErrorIA(motivo)
+        ia = self.nucleo.proveedor()
+        if not ia:
+            raise ErrorIA("Para que las arme Timai hay que conectar una IA en Ajustes → IA. Igual podés pegar una lista o escribirlas vos.")
+        tema, apuntes = tema.strip(), apuntes.strip()[:max(2000, min(24_000, ia.contexto - 4000))]
+        if not tema and not apuntes:
+            raise ErrorIA("Decime de qué tema las querés, o pegá tus apuntes.")
+        fuentes = []
+        if not apuntes and repaso.conviene_buscar(tema):
+            try:
+                hallado, fuentes = repaso.material(buscador.buscar(tema[:200]), min(12_000, ia.contexto - 5000))
+            except Exception:   # sin internet o el buscador ocupado: las hace con lo que sabe, y la ventana lo avisa
+                hallado = ""
+            pide = repaso.mensajes(tema, hallado, cuantas, de_internet=bool(hallado))
+        else:
+            pide = repaso.mensajes(tema, apuntes, cuantas)
+        for intento in range(2):
+            crudo = ia.completar(pide, max_tokens=3600, tarea="estudiar")
+            try:
+                return {**repaso.leer_ia(crudo), "fuentes": fuentes}
+            except ValueError as e:
+                if intento:
+                    raise ErrorIA("Esta vez no me salieron las tarjetas. Probá decirme el tema de otra forma.")
+                pide = pide + [{"role": "assistant", "content": crudo[:2000]}, {"role": "user", "content": f"Eso no sirve ({e}). Devolvé SOLO el JSON completo."}]
 
     # ---------------------------------------------------------------- piezas 3D
     def modelar(self, pedido, documento=None, problema=""):

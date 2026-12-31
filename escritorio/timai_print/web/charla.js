@@ -286,6 +286,7 @@ class Hilo {
   async enviar(texto, { adjuntos = [], pensar = false, voz = false, desde = null, modo = "" } = {}) {
     if (this.flujo) { aviso("Esperá a que termine de responder, o frenalo.", "alerta"); return null; }
     if (modo === "navegar") { navegarPorVos(texto); return null; }
+    if (typeof pideRepasar !== "undefined" && !modo && !adjuntos.length && !desde && pideRepasar(texto) !== null && await abrirRepaso(pideRepasar(texto)).catch(() => false)) return null;
     if (this.o.antes) await this.o.antes();
     $$(".seguir-corte", this.lista).forEach((n) => n.remove());
     const propio = { rol: "yo", texto, extra: { ...(adjuntos.length ? { adjuntos } : {}), ...(modo ? { modo } : {}) } };

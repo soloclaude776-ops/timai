@@ -22,6 +22,7 @@ CREATE INDEX IF NOT EXISTS i_mensajes ON mensajes(charla_id, id);
 CREATE TABLE IF NOT EXISTS disenos(id TEXT PRIMARY KEY, nombre TEXT, proyecto_id TEXT, datos TEXT, miniatura TEXT,
   creado REAL, tocado REAL);
 CREATE TABLE IF NOT EXISTS piezas(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, miniatura TEXT, creado REAL, tocado REAL);
+CREATE TABLE IF NOT EXISTS mazos(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, creado REAL, tocado REAL);
 CREATE TABLE IF NOT EXISTS inspiracion(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, datos TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS memoria(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS versiones(id INTEGER PRIMARY KEY AUTOINCREMENT, proyecto_id TEXT, ruta TEXT, contenido TEXT,
@@ -215,7 +216,7 @@ class Almacen:
 
     def todo(self):
         """Charlas y memoria, para que la persona se las lleve en un archivo."""
-        return {"memoria": [m["texto"] for m in self.memoria(-1)], "charlas": [
+        return {"tarjetas": [{"nombre": m["nombre"], "tarjetas": [[t["p"], t["r"]] for t in m["tarjetas"]]} for m in self.mazos()], "memoria": [m["texto"] for m in self.memoria(-1)], "charlas": [
             {"titulo": c["titulo"], "creado": c["creado"], "mensajes": [{"de": "vos" if m["rol"] == "yo" else "timai", "texto": m["texto"]} for m in self._leer(
                 "SELECT rol, texto FROM mensajes WHERE charla_id=? ORDER BY id", c["id"])]} for c in self._leer("SELECT * FROM charlas ORDER BY creado")]}
 
@@ -318,6 +319,34 @@ class Almacen:
 
     def borrar_pieza(self, pid):
         self._hacer("DELETE FROM piezas WHERE id=?", pid)
+
+    # ---------------------------------------------------------------- repaso (repaso.py)
+    def junto(self):
+        """Para leer, cambiar y guardar sin que otro pedido se meta en el medio."""
+        return self._lock
+
+    @staticmethod
+    def _mazo(m):
+        return {**{k: m[k] for k in ("id", "nombre", "tocado")}, "tarjetas": json.loads(m["datos"] or "[]")}
+
+    def mazos(self):
+        return [self._mazo(m) for m in self._leer("SELECT * FROM mazos ORDER BY tocado DESC LIMIT 300")]
+
+    def mazo(self, mid):
+        m = self._uno("SELECT * FROM mazos WHERE id=?", mid)
+        return m and self._mazo(m)
+
+    def guardar_mazo(self, mid, nombre, tarjetas):
+        t, texto = time.time(), json.dumps(tarjetas, ensure_ascii=False)
+        if mid and self._uno("SELECT id FROM mazos WHERE id=?", mid):
+            self._hacer("UPDATE mazos SET nombre=?, datos=?, tocado=? WHERE id=?", nombre, texto, t, mid)
+        else:
+            mid = nuevo_id()
+            self._hacer("INSERT INTO mazos VALUES(?,?,?,?,?)", mid, nombre, texto, t, t)
+        return mid
+
+    def borrar_mazo(self, mid):
+        self._hacer("DELETE FROM mazos WHERE id=?", mid)
 
     # ---------------------------------------------------------------- memoria
     def memoria(self, limite=200):

@@ -9,6 +9,8 @@ const AYUDA = [
   { ico: "libro", titulo: "Estudiar", nota: "Con cuestionarios y tarjetas que se contestan ahí mismo.", lista: [
     ["Tomame un cuestionario de 5 preguntas sobre la Revolución Industrial", { modo: "estudiar" }], ["Explicame las fracciones con ejemplos de la vida real", { modo: "estudiar" }],
     ["Haceme tarjetas para repasar verbos irregulares en inglés", { modo: "estudiar" }]] },
+  { ico: "libro", titulo: "Repasar para un escrito", nota: "Tarjetas que vuelven justo antes de que te las olvides. Quedan en tu PC.", pc: true, lista: [
+    ["Hacer tarjetas para estudiar", { ir: "#/repaso/nuevo" }], ["Quiero repasar"]] },
   { ico: "reloj", titulo: "Acordarte de las cosas", nota: "Lo decís como te salga. También podés preguntarle, moverlo o borrarlo. Los que pedís en el celular te llegan aunque la PC esté apagada.", lista: [
     ["Avisame en 20 minutos que saque la torta del horno"], ["Agendame para mañana a las 3 mirar el mail"], ["Todos los días a las 10, tomar agua"],
     ["Avisame el 1 de cada mes que pague la luz"], ["¿Qué tengo que hacer hoy?"], ["Borrá el recordatorio del agua"]] },
