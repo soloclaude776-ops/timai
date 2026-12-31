@@ -13,7 +13,7 @@ import re
 import threading
 from datetime import datetime
 
-from . import alinstante, buscador, creativo, diseno, encargos, mente, negocio, manos_pc, pieza, repaso
+from . import alinstante, buscador, chistes, creativo, diseno, encargos, mente, negocio, manos_pc, pieza, repaso
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -175,10 +175,11 @@ class Charlas:
 
     def _al_instante(self, cid, texto):
         """Una cuenta, una medida o una fecha: exacta y sin gastar IA. Si Timai recién preguntó algo, «3 por 4» puede ser la respuesta."""
-        antes = next((m for m in reversed(self.casa(cid).mensajes(cid, 4)) if m["rol"] == "timai"), None)
-        if antes and (antes["texto"] or "").rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", texto):
+        dichos = [m for m in self.casa(cid).mensajes(cid, 40) if m["rol"] == "timai"]
+        antes = dichos[-1] if dichos else None
+        if antes and antes["texto"] not in chistes.CHISTES and (antes["texto"] or "").rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", texto):
             return None
-        return alinstante.contestar(texto, pais=buscador.pais())
+        return alinstante.contestar(texto, pais=buscador.pais(), dichos=[m["texto"] or "" for m in dichos])
 
     def _chat(self, d, charla, texto, adjuntos, parar):
         cid, ia = charla["id"], self.nucleo.proveedor()

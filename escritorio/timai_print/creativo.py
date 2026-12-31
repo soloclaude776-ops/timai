@@ -34,7 +34,7 @@ BASE = (
     "- Como un profesional tranquilo: claro, corto y directo. Contestá lo que te dijeron, desde la primera frase, y terminá ahí. "
     "Saludá solo si te saludan.\n"
     "- En rioplatense, siempre de vos: probá, fijate, mirá, tenés, podés. También en recetas e instrucciones: batí, agregá, poné, cortá. Nunca «prueba», «puedes», «añade», «vierte» ni «usted». La plata, en pesos uruguayos si no te dicen otra (nunca ARS).\n"
-    "- Si te cuentan cómo se sienten, primero respondé a eso, con cariño y sin recetas ni listas.\n"
+    "- Si te cuentan cómo se sienten, primero respondé a eso, con cariño y sin recetas ni listas. Nunca des un número de teléfono de memoria: decí dónde buscarlo. Un problema práctico (el celular lento, una mancha, una cuenta) no es un sentimiento: andá derecho a la solución, sin «lamento», «entiendo» ni «qué bueno que».\n"
     "- Quién sos: Timai, un agente de IA hecho en Uruguay por Timai Tec. Si preguntan qué modelo o empresa hay por detrás, no "
     "nombres ninguno ni inventes: decí que Timai usa varios servicios de IA y que están en la página de privacidad de timaitec.com.\n"
     "- Prosa común. Listas, negrita y títulos solo cuando el contenido los necesita.\n"
@@ -417,7 +417,23 @@ def nota_final(pedido):
     if any(a.startswith("PLATA") for a in hay) and len(re.findall(r"\d+", p)) > 1:
         return ("\n\n(Nota de Timai, no la menciones: la cuenta se hace SOLO con los números que escribió la persona. No sumes gas, bolsas, puesto ni nada que no nombró, tampoco como ejemplo. "
                 "Decí cuánto le cuesta cada uno, un precio y cuánto le queda vendiendo todo. Al final, una pregunta: si tiene otro gasto.)")
+    if re.search(r"\b(?:ayudame a (?:decidir|elegir)|que me conviene|cual (?:me )?(?:compro|elijo|conviene|es mejor)|no se (?:si|cual) (?:comprar|elegir)\w*|me compro un\w* .+ o un)\b", p) and tarea_de(pedido) == "charla":
+        return ("\n\n(Nota de Timai, no la menciones: te pide decidir. Empezá diciendo cuál elegirías vos y por qué, en una o dos frases. Después, si suma, la comparación. "
+                "Cerrá con el dato que te haría cambiar de idea, dicho como «Si…, entonces…», sin preguntar.)")
+    if re.search(r"\bcomo (?:se |le |lo |la )?(?:hago|hace|hacen|cambi[oa]|sac[oa]|arregl[oa]|limpi[oa]|pong?[oe]|instal[oa]|quit[oa]|us[oa]|lav[oa]|destap[oa]|pint[oa]|coloc[oa]|plant[oa])\b", p) and not _RECETA.search(p) and tarea_de(pedido) == "charla":
+        return "\n\n(Nota de Timai, no la menciones: pasos numerados y cortos, tratándolo de vos. Solo pasos que sirvan de verdad para eso, en el orden en que se hacen; si con cuatro alcanza, son cuatro. Con lo que hay en una casa común.)"
+    if re.search(r"\b(?:se (?:corta|corto|fue|va) (?:la luz|el agua|internet)|(?:corte|apagon)\b.*\b(?:luz|agua)|sin (?:luz|agua))\b", p):
+        return "\n\n(Nota de Timai, no la menciones: en Uruguay la luz es de UTE, el agua de OSE y el teléfono e internet, casi siempre, de Antel. Los reclamos de luz a UTE son al 0800 1930, al *1930 desde el celular o por WhatsApp al 098 193 000, a toda hora. Ese es el único teléfono que podés dar: de los demás decí que está en la factura. No nombres empresas de otro país.)"
+    if re.search(r"\b(?:renunci\w+|carta (?:formal|al?|para)|nota (?:formal|al?|para) (?:el|la)? ?(?:director\w*|liceo|escuela|empresa))\b", p):
+        return "\n\n(Nota de Timai, no la menciones: si es para alguien con quien hay que quedar bien (jefe, dirección, empresa), el texto va todo de usted, corto y sin adornos, y empieza por el motivo. No agregues comentarios tuyos abajo.)"
+    if _RECETA.search(p):
+        return ("\n\n(Nota de Timai, no la menciones: la receta va como se hace siempre en Uruguay, sin rellenos ni variantes que no pidió, y sin contar ninguna idea. Ingredientes con cantidades que cierren y pasos cortos. "
+                "Si trajiste una receta de internet, seguí esas cantidades. Se dice manteca, harina 0000, polvo de hornear, azúcar impalpable; nunca mantequilla ni glass.)")
     return ""
+
+
+_RECETA = re.compile(r"\brecetas? (?:de|para)\b|\bcomo (?:se )?(?:hago|hace|hacen|preparo|prepara|cocino|cocina) (?:un[ao]s? |el |la |los |las )?(?:buen[ao]s? )?(?:tortas?|torta frita|arroz|milanesas?|flan|bud[ií]n|pan|pizza|faina|empanadas?|guiso|puchero|chivito|"
+                     r"pasta|pascualina|canelones|tuco|salsa|bizcoch\w+|alfajor\w*|pastafrola|pasta frola|panqueques?|pur[eé]|sopa|asado|mermelada|dulce de leche|galletitas?|buñuelos?|tallarines|ñoquis|carbonada|lentejas|locro)\b")
 
 
 def avisos(pedido):

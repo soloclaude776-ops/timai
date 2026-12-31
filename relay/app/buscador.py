@@ -36,14 +36,16 @@ _VIVO = re.compile(
     r"\bcuanto (?:sale|salen|cuesta|cuestan|vale|valen|esta|estan) (?:hoy |ahora )?(?:una?|el|la|los|las|viajar|sacar|ir)\b|\bprecios? (?:actual(?:es)? )?(?:de|del)\b|"
     r"\b(?:a que hora|hasta que hora|que dias?) (?:abren?|cierran?|atienden?|sale|pasa)\b|\bferiados? (?:de |del |en |este |que viene)|"
     r"\bcuant[oa]s? (?:km|kilometros|horas|demora|tarda|se (?:demora|tarda)|hay)\b.{0,40}\b(?:de|desde|entre|a|hasta) .{2,40}\b(?:a|hasta|y) \w{4,}|\ba cuant[oa]s? (?:km|kilometros|horas)? ?(?:queda|esta)\b|\bdistancia (?:entre|de|desde)\b|"
-    r"\bproxim[oa]s? (?:eclipse|luna llena|eleccion\w*|feriado|partido|mundial|paro|estreno)\b")
+    r"\bproxim[oa]s? (?:eclipse|luna llena|eleccion\w*|feriado|partido|mundial|paro|estreno)\b|"
+    r"\b(?:telefono|numero|whatsapp)s? (?:de telefono |de emergencias? |de reclamos? )?(?:de|del|de la|para llamar a(?:l| la)?) (?:los )?(?:ose|ute|antel|bps|dgi|bse|asse|sucive|correo|bomberos|policia|caminera|intendencia|ministerio|hospital|mutualista|"
+    r"casmu|medica uruguaya|banco|brou|aeropuerto|tres cruces|terminal|embajada|consulado|movistar|claro|ciat|linea de vida)\b")   # de memoria inventaba los 0800
 _NO_VIVO = re.compile(
     r"\b(?:hac(?:e|eme|er)|crea\w*|arma\w*|disena\w*|dibuja\w*|escrib\w*|inventa\w*|traduc\w*|correg\w*|corregi\w*|recorda\w*|avisa(?:me)?|agenda\w*|anota\w*|calcula\w*|"
     r"cuento|poema|juego de|ejercicio|problema|ecuacion|formula|angulo|si (?:compro|vendo|tengo|cada)|cuanto (?:sale|vale|esta) (?:el|la) (?:resultado|raiz|suma|x|pi)|(?:18|19)\d\d)\b")
 # «¿Y Peñarol?» después de «¿cuándo juega Nacional?»: solo se entiende con la pregunta anterior.
 _SIGUE = re.compile(r"^\W*(?:ah,? |bueno,? |ok,? |dale,? )?(?:y|e) (?!(?:por ?que|para que|entonces|como (?:hago|se|lo|te)|que (?:mas|pasa si|opinas|pensas)|si|vos|tu|yo|ahora que|gracias|nada|listo|despues que|dale|bueno)\b)", re.I)
 # Lo que depende de dónde estés: el dólar, los precios, los feriados, quién gobierna.
-_DE_ACA = re.compile(r"\b(?:dolar(?:es)?|euros?|cotizacion|precios?|cuanto (?:sale|salen|cuesta|cuestan|vale|valen)|nafta|gasoil|supergas|feriados?|abren?|cierran?|atienden?|president\w+|vicepresident\w+|ministr\w+|elecciones|quiniela|paro)\b")
+_DE_ACA = re.compile(r"\b(?:telefonos?|dolar(?:es)?|euros?|cotizacion|precios?|cuanto (?:sale|salen|cuesta|cuestan|vale|valen)|nafta|gasoil|supergas|feriados?|abren?|cierran?|atienden?|president\w+|vicepresident\w+|ministr\w+|elecciones|quiniela|paro)\b")
 _LUGAR = re.compile(
     r"\b(?:uruguay\w*|argentin\w*|brasil\w*|chile\w*|paraguay\w*|bolivia\w*|peru\w*|colombia\w*|venez\w*|ecuador\w*|mexic\w*|espan\w*|estados unidos|eeuu|usa|china|japon\w*|"
     r"ital\w*|franc\w*|aleman\w*|portugal\w*|inglaterra|reino unido|europ\w*|rusia|ucrania|corea|india|cuba\w*|panama|costa rica|buenos aires|montevideo|madrid|santiago|lima|bogota|mundo|blue|bitcoin|cripto\w*|"
@@ -331,6 +333,9 @@ def leer(url):
     return r
 
 
+_RECETA = re.compile(r"\breceta (?:tradicional |facil |casera |rapida |clasica )*(?:de|del|para (?:hacer|preparar)) (?:la |el |las |los |unas? |unos? )?([a-zñ ]{3,40}?)(?: por favor)?\W*$")
+
+
 def buscar(pedido, zona="", ahora=None):
     """Las fuentes para contestar este pedido. Si pegaron un enlace, lee esa página."""
     u = enlace(pedido)
@@ -372,6 +377,12 @@ def para(pedido, modo="", antes=(), zona="", ahora=None):
                 tema += " " + _llano(pais(zona))
             r = _estudiado(tema.strip())
             return r, "Es para estudiar: las fechas, los nombres y los hechos salen SOLO de lo que traje de la enciclopedia, y las preguntas también. Lo que no esté ahí, no lo pongas." if r else ""
+        if (m := _RECETA.search(_llano(pedido))) and len(pedido) < 90 and modo in ("", "hablada"):   # de memoria le ponía queso crema a la torta frita
+            yield {"t": "estado", "texto": "Buscando la receta…"}
+            try:
+                return buscar(f"receta tradicional de {m[1].strip()}" + (f" {pais(zona)}" if pais(zona) else ""), zona, ahora)[:3], ""
+            except ErrorMente:
+                return [], ""
         return [], ""
     u = enlace(pedido)
     yield {"t": "estado", "texto": f"Leyendo {urllib.parse.urlsplit(u).hostname.removeprefix('www.')}…" if u else "Buscando en internet…"}

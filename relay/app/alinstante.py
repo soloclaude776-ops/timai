@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from fractions import Fraction
 from math import factorial, gcd, isqrt, lcm
 
-from . import feriados, repartir
+from . import chistes, feriados, repartir
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
@@ -573,13 +573,58 @@ def _sorteos(p, texto, azar):
     return None
 
 
-def contestar(texto, ahora=None, azar=None, pais=""):
-    """La respuesta, o None si es para la IA. `pais`: los feriados son los de Uruguay."""
+_CADA = r"(?:(?:por|al|a la|cada|todos los|todas las) (?P<per>mes(?:es)?|semanas?|dias?|quincenas?)|(?P<per2>mensual(?:es)?|semanal(?:es)?|diari[oa]s|quincenal(?:es)?))"
+_PER = {"mes": ("mes", "meses"), "men": ("mes", "meses"), "sem": ("semana", "semanas"), "dia": ("día", "días"), "qui": ("quincena", "quincenas")}
+
+
+def _ahorro(p):
+    """«Quiero ahorrar para un celular de 12.000, me dan 1.500 por mes» y «cuánto ahorro por mes para juntar 12.000 en 6 meses». None si hay un número que no se entiende."""
+    if not re.search(r"\b(?:ahorr\w*|junt(?:o|ar|e|ando)|llegar? a|guard(?:o|ar|ando))\b", p) or re.search(r"\b(?:interes(?:es)?|%|plazo fijo|gast\w+|alquiler)\b", p):
+        return None
+    r, tengo = p, Fraction(0)
+    if m := re.search(rf"\b(?:ya )?(?:tengo|junte|ahorre)(?: ya)?(?: (?:ahorrad[oa]s?|juntad[oa]s?|guardad[oa]s?))? {_PLATA}(?: (?:ahorrad[oa]s?|juntad[oa]s?|guardad[oa]s?|ya))?(?! ?{_CADA})", r):
+        tengo, r = numero(m[1]), r[:m.start()] + " " + r[m.end():]
+    if m := re.search(rf"{_PLATA} {_CADA}", r):
+        cada, resto = numero(m[1]), r[:m.start()] + " " + r[m.end():]
+        per = _PER[(m["per"] or m["per2"])[:3]]
+        l = re.findall(rf"(?<![\w.,]){_NUM}(?: ?mil(?:lon(?:es)?)?\b)?", resto)
+        if len(l) != 1 or not cada or tengo is None or not (meta := numero(l[0].strip())):
+            return None
+        falta = meta - tengo
+        if falta <= 0:
+            return f"Ya llegás: tenés ${_centavos(tengo)} y son ${_centavos(meta)}."
+        n = -(-falta // cada)
+        if n > 5000:
+            return None
+        t = f"Guardando ${_centavos(cada)} por {per[0]}, " + (f"y con los ${_centavos(tengo)} que ya tenés, " if tengo else "") + f"llegás a ${_centavos(meta)} en {escrito(n)} {per[n != 1]}"
+        t += f" y te sobran ${_centavos(s)}." if (s := cada * n + tengo - meta) else "."
+        if n > 1:
+            mitad = -(-falta // (cada / 2))
+            t += f" Si guardás la mitad, son {escrito(mitad)}."
+        return t
+    if m := re.search(rf"\ben ({_W}) (?P<per>mes(?:es)?|semanas?|dias?|quincenas?|anos?)\b", r):
+        n, resto = numero(m[1]), r[:m.start()] + " " + r[m.end():]
+        l = re.findall(rf"(?<![\w.,]){_NUM}(?: ?mil(?:lon(?:es)?)?\b)?", resto)
+        if len(l) != 1 or not re.search(r"\bcuanto\b", p) or not n or n.denominator != 1 or tengo is None or not (meta := numero(l[0].strip())) or meta <= tengo:
+            return None
+        if m["per"][:3] == "ano":
+            n, per = n * 12, ("mes", "meses")
+        else:
+            per = _PER[m["per"][:3]]
+        falta = (meta - tengo) / n
+        return f"Tenés que guardar ${_centavos(Fraction(-(-falta * 100 // 1), 100))} por {per[0]} durante {escrito(n)} {per[n != 1]}" + (f", además de los ${_centavos(tengo)} que ya tenés." if tengo else ".")
+    return None
+
+
+def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
+    """La respuesta, o None si es para la IA. `pais`: los feriados son los de Uruguay. `dichos`: lo que Timai ya contestó en la charla."""
     texto = str(texto or "").strip()
     if not texto or len(texto) > 1600:
         return None
     p = re.sub(r"^timai[, ]+", "", llano(texto))
     if r := _sorteos(p, texto, azar or random.SystemRandom()):
+        return r
+    if r := chistes.contestar(p, azar or random.SystemRandom(), dichos):
         return r
     if r := repartir.contestar(p, texto):
         return r
@@ -589,6 +634,6 @@ def contestar(texto, ahora=None, azar=None, pais=""):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None

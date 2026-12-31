@@ -290,7 +290,11 @@ def _abrir(mensajes, max_tokens, pensar, transmitir, tarea="", formato=None):
             req = urllib.request.Request(url + "/chat/completions", data=json.dumps(cuerpo).encode(), headers={
                 "Authorization": f"Bearer {clave}", "Content-Type": "application/json", "User-Agent": "Timai"})
             try:
-                r = urllib.request.urlopen(req, timeout=90)
+                r = urllib.request.urlopen(req, timeout=90 if not groq else 25 if transmitir else 50)   # si no arranca, que siga el respaldo: nadie espera un minuto y medio
+                try:
+                    r.fp.raw._sock.settimeout(90)   # ya arrancó: entre una parte y otra puede pensar tranquilo
+                except AttributeError:
+                    pass
                 _aprender(modelo, r.headers)
                 return r, modelo
             except urllib.error.HTTPError as e:

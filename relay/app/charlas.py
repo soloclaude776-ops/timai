@@ -8,7 +8,7 @@ import re
 import time
 from datetime import datetime
 
-from . import alinstante, agendar, buscador, estudio, ia, mente, tareas
+from . import alinstante, agendar, buscador, chistes, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
@@ -95,8 +95,8 @@ def responder(u, d, impresora=None, al_agendar=lambda: None):
                 yield {"t": "texto", "v": texto}
                 yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
                 return
-            pregunto = len(mensajes) > 1 and mensajes[-2]["texto"].rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", mensajes[-1]["texto"])
-            if not mensajes[-1]["extra"].get("adjuntos") and not pregunto and (texto := alinstante.contestar(mensajes[-1]["texto"], datetime.now(tareas.zona(_texto(d.get("zona"), 60))), pais=buscador.pais(_texto(d.get("zona"), 60) or "UTC"))):
+            pregunto = len(mensajes) > 1 and mensajes[-2]["texto"] not in chistes.CHISTES and mensajes[-2]["texto"].rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", mensajes[-1]["texto"])
+            if not mensajes[-1]["extra"].get("adjuntos") and not pregunto and (texto := alinstante.contestar(mensajes[-1]["texto"], datetime.now(tareas.zona(_texto(d.get("zona"), 60))), pais=buscador.pais(_texto(d.get("zona"), 60) or "UTC"), dichos=[m["texto"] for m in mensajes if m["rol"] == "timai"])):
                 yield {"t": "texto", "v": texto}   # una cuenta o una fecha: exacta y sin gastar un mensaje
                 yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
                 return

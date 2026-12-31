@@ -163,7 +163,7 @@ const Visual = (() => {
     return caja("v-linea", txt(d.titulo, 90), el("ol", { className: "linea-tiempo" }, H.map(([a, b]) => el("li", {}, el("b", { textContent: a }), el("p", { textContent: b })))));
   }
   function comparar(d) {
-    const O = lista(d.opciones, 4).map((o) => ({ n: txt(o?.nombre, 60), b: lista(o?.bien, 8).map((t) => txt(t)), m: lista(o?.mal, 8).map((t) => txt(t)) })).filter((o) => o.n);
+    const O = lista(d.opciones, 4).map((o) => ({ n: txt(o?.nombre || o?.name || o?.titulo || o?.opcion, 60), b: lista(o?.bien, 8).map((t) => txt(t)), m: lista(o?.mal, 8).map((t) => txt(t)) })).filter((o) => o.n);
     if (!O.length) throw new Error("sin opciones");
     const l = (t, ico, c) => el("li", { className: c }, icono(ico, 16), el("span", { textContent: t }));
     return caja("v-comparar", txt(d.titulo, 90), el("div", { className: "comparar" }, O.map((o) => el("article", {}, el("h4", { textContent: o.n }), el("ul", {}, o.b.map((t) => l(t, "tilde", "a-favor")), o.m.map((t) => l(t, "menos", "en-contra")))))));
