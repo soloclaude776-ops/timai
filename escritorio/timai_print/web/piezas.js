@@ -85,6 +85,8 @@ function inicioPiezas(raiz) {
     e.preventDefault();
     const t = pedido.value.trim();
     if (!t || crear.disabled) return;
+    const hecha = piezaHecha(t, PIEZAS);   // «un llavero que diga Ana» no necesita IA
+    if (hecha) return intentar(async () => { await guardarPiezaNueva(hecha.doc); aviso(`Lista. ${hecha.dicho ? `${hecha.dicho}. ` : ""}Podés cambiarle las medidas o pedirme otra cosa.`, "ok"); });
     if (!app.ia.lista) {   // sin IA, lo que ya viene hecho se abre igual
       const lista = piezaParecida(t);
       if (!lista) return sinIA.replaceChildren(tarjetaSinIA());
@@ -216,7 +218,7 @@ function editorPieza(raiz, pid) {
   const imprimir = boton("Abrir en Bambu Studio", () => sacar("3mf", true), { ico: "impresora", clase: "btn primario" });
   const mas = botonIcono("puntos", "Más opciones", () => menu(mas, [{ ico: "copiar", texto: "Hacer una copia", hacer: () => intentar(async () => { await guardar(); await guardarPiezaNueva({ ...doc, nombre: `${doc.nombre} (copia)`.slice(0, 60) }, visor.foto()); }) }, { ico: "tacho", texto: "Borrar la pieza", peligro: true, hacer: async () => { if (await confirmar("¿Borrar esta pieza?", "No se puede recuperar.", "Borrar", true)) intentar(async () => { borrado = true; clearTimeout(porGuardar); await post(`/api/piezas/${pid}/borrar`); ir("#/piezas"); }); } }]));
   nombre.onchange = () => { doc.nombre = nombre.value.trim() || "Pieza"; nombre.value = doc.nombre; cambio(false); };
-  const pedir = el("input", { placeholder: "Pedile un cambio: «más alta», «agregale dos agujeros»…", "aria-label": "Pedile un cambio a Timai" }), bPedir = el("button", { className: "btn primario", textContent: "Cambiar" }), forma = el("form", { className: "pedir-diseno" }, icono("chispa", 18), pedir, bPedir);
+  const pedir = el("input", { placeholder: "Pedile un cambio: «12 cm de ancho», «más alta», «agregale dos agujeros»…", "aria-label": "Pedile un cambio a Timai" }), bPedir = el("button", { className: "btn primario", textContent: "Cambiar" }), forma = el("form", { className: "pedir-diseno" }, icono("chispa", 18), pedir, bPedir);
   const pensando = (si) => { pedir.disabled = bPedir.disabled = si; bPedir.textContent = si ? "Pensando…" : "Cambiar"; marco.classList.toggle("armando", si); };
   // Si lo que armó la IA no cierra o tiene partes sueltas, se lo digo una vez y lo arregla sola.
   async function poner(datosNuevos, pedido) {
@@ -235,11 +237,27 @@ function editorPieza(raiz, pid) {
       recordar(); doc = d; ultimaFoto = foto(); nombre.value = doc.nombre; primera = true; await armar(); pintarProps(); guardarLuego();
     } catch (e) { /* queda la primera, con el aviso a la vista */ } finally { if (!fuera) estado.textContent = ""; }
   }
-  forma.onsubmit = (ev) => {
+  // Lo que se entiende sin IA se hace ahí mismo. Si con esas medidas la pieza no se puede armar, vuelve a como estaba.
+  async function directo(t) {
+    if (/^(?:deshace(?:r|lo)?|deshacé(?:lo)?|volv[eé] atr[aá]s|como estaba)[.! ]*$/i.test(t)) { if (!historia.length) return false; viajar(historia, futuro); return true; }
+    const r = cambioDePieza(t, doc);
+    if (!r) return false;
+    clearTimeout(porArmar); arrastra = false;
+    const antes = foto();
+    recordar(); doc = r.doc; ultimaFoto = foto(); botones();
+    const a = await armar();
+    if (fuera) return true;
+    if (a?.error) { doc = JSON.parse(antes); ultimaFoto = foto(); historia.pop(); botones(); pintarProps(); await armar(); aviso(`Con esa medida la pieza no se puede armar, así que la dejé como estaba. (${r.dicho})`, "alerta"); return true; }
+    pintarProps(); guardarLuego(); aviso(`${r.dicho}.`, "ok");
+    return true;
+  }
+  forma.onsubmit = async (ev) => {
     ev.preventDefault();
     const t = pedir.value.trim();
-    if (!t || !doc) return;
-    if (!app.ia.lista) return aviso("Para pedirle cambios hace falta la IA, que viene gratis con tu cuenta. Igual podés cambiar las medidas.", "alerta");
+    if (!t || !doc || pedir.disabled) return;
+    pedir.disabled = bPedir.disabled = true;
+    try { if (await directo(t)) { pedir.value = ""; return; } } finally { pedir.disabled = bPedir.disabled = false; if (!fuera) pedir.focus(); }
+    if (!app.ia.lista) return aviso("Para ese cambio hace falta la IA, que viene gratis con tu cuenta. Sin ella entiendo cosas como «más alta», «12 cm de ancho» o «de color rojo».", "alerta");
     pensando(true);
     intentar(async () => { const { datos: d } = await post("/api/piezas/pedir", { pedido: t, datos: doc }); if (fuera) return; pedir.value = ""; pensando(false); await poner(d, t); }).finally(() => pensando(false));
   };
