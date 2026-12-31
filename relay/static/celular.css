@@ -50,6 +50,9 @@ body.movil { font-size: 16px; -webkit-tap-highlight-color: transparent; -webkit-
 .ver-clave { display: flex; align-items: center; gap: 9px; font-size: 14.5px; color: var(--tenue); } .ver-clave input { width: 19px; height: 19px; accent-color: var(--acento); }
 #entrada form, #en-pago, #en-google { width: 100%; display: flex; flex-direction: column; gap: 14px; }
 
+#entrada { place-items: safe center center; } #en-probar { width: 100%; margin-top: 18px; padding-top: 20px; border-top: 1px solid var(--borde); } #en-probar h2 { font-size: 16px; margin: 0 0 12px; text-align: center; } #en-probar .galeria { grid-template-columns: repeat(2, minmax(0, 1fr)); } #en-pago:not([hidden]) ~ #en-probar { display: none; }
+.probando { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--fondo); } .probando > div { display: flex; align-items: center; gap: 10px; padding: 8px 14px; min-height: 56px; } .probando b { flex: 1; min-width: 0; } .probando iframe { flex: 1; width: 100%; border: 0; background: #fff; min-height: 0; } .probando .btn { flex: 1; min-height: 46px; justify-content: center; }
+
 /* ---- diálogos y tareas */
 .movil dialog.cuadro { width: calc(100vw - 20px); max-height: calc(100dvh - 24px); } .movil .tipos-tarea { grid-template-columns: repeat(2, 1fr); } .movil .dias { flex-wrap: wrap; } .movil .menu button { min-height: 46px; }
 .movil .ideas-grandes { grid-template-columns: minmax(0, 1fr); }

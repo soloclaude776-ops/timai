@@ -8,7 +8,7 @@ const PEDIDOS = [
 const PEDIDO_DISENO = "Haceme el diseño de un afiche, como imagen, para ";   // el celular no tiene el editor de Diseño
 // Páginas que ya vienen hechas: abren al instante, sin gastar un pedido de IA, y se pueden cambiar hablando.
 const EJEMPLOS = [["sistema-solar", "Sistema solar", "Tocá un planeta"], ["viborita", "Viborita", "Juego con récord"], ["cumple", "Invitación", "Con confeti y cuenta regresiva"], ["mandala", "Mandala mágico", "Dibujá y se repite"], ["cafe", "Página de un café", "Con carta y filtros"], ["piano", "Piano de colores", "Suena de verdad"]];
-const saludo = () => { const h = new Date().getHours(); return h < 6 ? "¿Seguimos?" : h < 13 ? "Buen día. ¿Qué hacemos?" : h < 20 ? "Buenas tardes. ¿Qué hacemos?" : "Buenas noches. ¿Qué hacemos?"; };
+const saludo = () => { const h = new Date().getHours(); return h < 6 ? "¿Qué hacemos?" : h < 13 ? "Buen día. ¿Qué hacemos?" : h < 20 ? "Buenas tardes. ¿Qué hacemos?" : "Buenas noches. ¿Qué hacemos?"; };
 
 function armarInicio(hilo, col) {
   const cara = el("img", { src: "icono.svg?v=5", alt: "", className: "inicio-cara" });

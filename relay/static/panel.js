@@ -54,13 +54,13 @@ function fichaPagina(codigo, lengua, { alVer, corre } = {}) {
   const titulo = tituloPagina(codigo, lengua), svg = esSVG(codigo, lengua);
   return el("button", { type: "button", className: "ficha-pagina", onclick: () => alVer?.(codigo, lengua), "aria-label": `Abrir ${titulo}` },
     miniatura(codigo, lengua, { corre, ...(svg ? { ancho: 620, alto: 388 } : {}) }),
-    el("span", { className: "ficha-pagina-pie" }, icono(svg ? "imagen" : "globo", 18), el("span", {}, el("b", { textContent: titulo }), el("small", { textContent: `${svg ? "Dibujo" : "Funciona acá mismo"} · ${codigo.split("\n").length} renglones` })), el("em", { textContent: "Abrir" })));
+    el("span", { className: "ficha-pagina-pie" }, icono(svg ? "imagen" : "globo", 18), el("span", {}, el("b", { textContent: titulo }), el("small", { textContent: `${svg ? "Dibujo" : "Funciona acá mismo"} · ${((n) => `${n} rengl${n === 1 ? "ón" : "ones"}`)(codigo.split("\n").length)}` })), el("em", { textContent: "Abrir" })));
 }
 // Mientras la escribe: qué está haciendo y cuánto lleva.
 const ETAPAS = [[/<script/i, "Haciendo que funcione"], [/<body/i, "Armando la página"], [/<style/i, "Eligiendo colores y formas"], [/./, "Empezando"]];
 function fichaHaciendo(codigo, lengua) {
   const etapa = ETAPAS.find(([re]) => re.test(codigo))?.[1] || "Empezando";
-  return el("div", { className: "ficha-haciendo", role: "status" }, icono(lengua === "svg" ? "imagen" : "globo", 18), el("div", {}, el("b", { textContent: tituloPagina(codigo, lengua) }), el("small", { textContent: `${etapa}… ${codigo.split("\n").length} renglones` })), el("i", {}));
+  return el("div", { className: "ficha-haciendo", role: "status" }, icono(lengua === "svg" ? "imagen" : "globo", 18), el("div", {}, el("b", { textContent: tituloPagina(codigo, lengua) }), el("small", { textContent: `${etapa}… ${((n) => `${n} rengl${n === 1 ? "ón" : "ones"}`)(codigo.split("\n").length)}` })), el("i", {}));
 }
 
 const PANTALLAS = [["pc", "monitor", "Cómo se ve en una compu", 1280], ["tablet", "tablet", "Cómo se ve en una tablet", 820], ["celular", "celular", "Cómo se ve en un celular", 390]];

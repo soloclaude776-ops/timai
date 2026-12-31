@@ -371,7 +371,7 @@ class Hilo {
     if (this.o.tipo === "codigo") {
       const { texto, archivos } = resumirCodigo(f.texto);
       cuerpo.replaceChildren(markdown(texto), ...archivos.map((a) => el("div", { className: "escribiendo" + (a.listo ? " listo" : "") }, icono(a.listo ? "tilde" : "lapiz", 16),
-        el("b", { textContent: a.ruta }), el("small", { textContent: a.tipo === "cambio" ? "cambio" : `${a.renglones} renglones` }))));
+        el("b", { textContent: a.ruta }), el("small", { textContent: a.tipo === "cambio" ? "cambio" : `${a.renglones} rengl${a.renglones === 1 ? "ón" : "ones"}` }))));
     } else {
       cuerpo.replaceChildren(markdown(f.texto, { fichas: !!this.o.alVer, vivo: true, alVer: this.o.alVer }));
       const p = ultimaPagina(f.texto);

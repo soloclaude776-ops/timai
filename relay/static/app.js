@@ -105,7 +105,7 @@ Vistas.mas = {
       const c = app.cuenta?.cuenta || {}, avisos = "Notification" in window && Notification.permission === "granted" && recordado.get("avisos"), eq = equipoActual();
       const temas = { auto: "Como el celular", claro: "Claro", oscuro: "Oscuro" };
       lista.replaceChildren(...[
-        grupo("Timai", fila("foco", "Ayuda", "Qué le podés pedir, con ejemplos", "#/ayuda"), fila("persona", "Sobre vos", Local.sobreVos ? "Timai lo tiene en cuenta" : "Contale quién sos y cómo querés que te hable", "#/mas/sobre-vos"), fila("pin", "Lo que recuerda", Local.conMemoria ? "Mirá y borrá lo que anotó" : "Apagado", "#/mas/memoria"),
+        grupo("Timai", fila("foco", "Ayuda", "Qué le podés pedir, con ejemplos", "#/ayuda"), fila("libro", "Tarjetas para estudiar", "Pegás tu lista y te toma la lección", "https://timaitec.com/tarjetas-para-estudiar"), fila("persona", "Sobre vos", Local.sobreVos ? "Timai lo tiene en cuenta" : "Contale quién sos y cómo querés que te hable", "#/mas/sobre-vos"), fila("pin", "Lo que recuerda", Local.conMemoria ? "Mirá y borrá lo que anotó" : "Apagado", "#/mas/memoria"),
           fila("paleta", "Colores de la app", temas[Tema.elegido], () => { const k = Object.keys(temas); Tema.elegir(k[(k.indexOf(Tema.elegido) + 1) % 3]); colorDeBarra(); pintar(); })),
         grupo("Este celular", fila("bajar", "Copia de tus charlas", "Para no perderlas si cambiás de teléfono", "#/mas/copia"), fila("bandera", avisos ? "Avisos prendidos" : "Prender los avisos", avisos ? "Tocá para mandarte uno de prueba" : "Para enterarte cuando termina una tarea", avisos ? probarAvisos : () => activarAvisos().then(pintar)),
           instalada() ? null : fila("celular", "Instalar Timai", esIOS() ? "Compartir → «Agregar a inicio»" : "Queda con su ícono, como una app", instalar)),
@@ -180,6 +180,17 @@ async function cerrarSesion() {
   history.replaceState(null, "", "/");
   mostrarEntrada();
 }
+// Antes de pedirle el email a alguien, que pueda tocar algo hecho con Timai. Si la quiere cambiar, entra y se la encuentra abierta.
+const porAbrir = (id) => { try { if (id === undefined) { const v = sessionStorage.getItem("probar"); sessionStorage.removeItem("probar"); return EJEMPLOS.some((e) => e[0] === v) ? v : null; } sessionStorage.setItem("probar", id); } catch (e) { return null; } };
+function probarSinCuenta([id, titulo], desde) {
+  const cerrar = () => { caja.remove(); removeEventListener("popstate", cerrar); removeEventListener("keydown", tecla); }, tecla = (e) => { if (e.key === "Escape") history.back(); };
+  const x = botonIcono("cerrar", "Cerrar", () => { history.back(); desde.focus({ preventScroll: true }); });
+  const caja = el("section", { className: "probando", role: "dialog", "aria-modal": "true", "aria-label": titulo }, el("div", {}, el("b", { textContent: titulo }), x), marco({ src: `ejemplos/${id}.html`, title: titulo }),
+    el("div", {}, boton("Cambiarla a mi gusto", () => { porAbrir(id); history.back(); $("#en-texto").textContent = "Entrá, es gratis, y le pedís los cambios hablando."; $("#entrada").scrollTo({ top: 0 }); $("#en-email").focus(); }, { clase: "btn primario" })));
+  history.pushState(null, "", location.href); addEventListener("popstate", cerrar); addEventListener("keydown", tecla);   // «atrás» del celular cierra la prueba, no Timai
+  document.body.append(caja); x.focus();
+}
+$("#en-probar .galeria").append(...EJEMPLOS.slice(0, 4).map((e) => el("button", { type: "button", className: "obra", onclick: (ev) => probarSinCuenta(e, ev.currentTarget) }, el("img", { src: `ejemplos/${e[0]}.webp`, alt: "", loading: "lazy" }), el("span", {}, el("b", { textContent: e[1] }), el("small", { textContent: e[2] })))));
 $("#en-google").append(botonGoogle(() => irALaWeb(true)));
 $("#en-olvide").onclick = () => olvideClave(!$("#en-google").hidden);
 $("#en-ver").onchange = (e) => { $("#en-clave").type = e.target.checked ? "text" : "password"; };
@@ -285,6 +296,7 @@ async function arrancar() {
   elegirEquipos(r.equipos); colorDeBarra(); enrutar(); conectar();
   funcionesListas = leerFunciones().catch(() => {}); mirarTareas();
   alEntrar().catch(() => {});
+  const probada = porAbrir(); if (probada) intentar(async () => { const { charla } = await post(`/api/ejemplos/${probada}`); document.dispatchEvent(new CustomEvent("charlas")); ir(`#/chat/${charla}`); });
   if (recordado.get("avisos")) activarAvisos(true);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
