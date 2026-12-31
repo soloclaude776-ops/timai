@@ -221,6 +221,32 @@ function vestir(codigo, v) {
   return cambios >= 5 ? nuevo : null;
 }
 
+/** Los textos que se ven en una página y dónde está cada uno en su código. Los que arma el programa de la página también valen, si están escritos una sola vez. */
+function textosDePagina(codigo) {
+  const salen = [], t = document.createElement("textarea"), junto = (x) => x.replace(/\s+/g, " ").trim(), claro = (x) => { t.innerHTML = x.replace(/</g, "&lt;"); return junto(t.value); };
+  const PARTES = /<!--[\s\S]*?-->|<(script|style|title|noscript|template|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-zA-Z/!?](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+  const suma = (desde, hasta) => { const x = codigo.slice(desde, hasta), k = claro(x); if (k) salen.push({ clave: k, desde: desde + x.length - x.trimStart().length, hasta: hasta - x.length + x.trimEnd().length }); };
+  let i = 0; const programas = [];
+  for (const m of codigo.matchAll(PARTES)) { suma(i, m.index); i = m.index + m[0].length; if (/^script$/i.test(m[1] || "")) programas.push([m.index, m[0]]); }
+  suma(i, codigo.length);
+  const vistos = new Set(salen.map((x) => x.clave));
+  for (const [en, x] of programas) for (const m of x.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+    const k = junto(m[2]);
+    if (!k || k.length > 600 || /[\\<>&]|\$\{/.test(m[2]) || vistos.has(k) || codigo.split(m[2]).length !== 2) continue;
+    salen.push({ clave: k, desde: en + m.index + 1, hasta: en + m.index + 1 + m[2].length, comilla: m[1] });
+  }
+  return salen;
+}
+/** Cambia textos a mano. `cambios` es [[lo que decía, cuál de los iguales, lo que dice ahora]]. El resto del código queda igual, letra por letra. */
+function cambiarTextos(codigo, cambios) {
+  const T = textosDePagina(codigo), enPagina = (x) => x.replace(/[&<>`]/g, (c) => `&#${c.charCodeAt(0)};`), enPrograma = (x) => x.replace(/[\\"'`<>&$]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  const L = cambios.map(([k, n, ahora]) => ({ k, ahora, donde: T.filter((t) => t.clave === k)[n] })).filter((x) => x.donde).sort((a, b) => b.donde.desde - a.donde.desde);
+  let c = codigo;
+  for (const { donde: d, ahora } of L) c = c.slice(0, d.desde) + (d.comilla ? enPrograma(ahora) : enPagina(ahora)) + c.slice(d.hasta);
+  const titulo = L.find((x) => x.ahora && x.k === (/<title[^>]*>([^<]*)</i.exec(codigo)?.[1] || "").trim());   // el nombre de la pestaña acompaña al título
+  return titulo ? c.replace(/(<title[^>]*>)[^<]*/i, (_, a) => a + enPagina(titulo.ahora)) : c;
+}
+
 /** Pone los datos de la persona donde la IA dejó [corchetes]. `datos` es {"[tu teléfono]": "099 123 456"}. */
 function completarDatos(codigo, datos) {
   const seguro = (t) => t.replace(/[&<>"'`\\$]/g, (x) => `&#${x.charCodeAt(0)};`);

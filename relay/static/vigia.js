@@ -40,6 +40,72 @@ try {
   const salir = (e) => { if (e.key === "Escape") { apagar(); decir({ timai: "elegido" }); } };
   const OIDOS = [["mousemove", mover], ["pointerdown", tocar], ["mousedown", tocar], ["click", tocar], ["keydown", salir]];
 
+  /* ---- escribir encima: se toca un texto y se cambia ahí mismo. `sabidos` dice cuántas veces está cada texto en el código: lo que no está no se puede guardar */
+  let sabidos = null, caja = null, campo = null, marca = null, mio = null;
+  const de = new WeakMap(), cambios = new Map(), veces = new Map();
+  const clave = (t) => t.replace(/\s+/g, " ").trim();
+  const sirve = (n) => n && n.nodeType === 3 && clave(n.data) && n.parentElement && !n.parentElement.closest("script,style,noscript,textarea,title,template");
+  const textosDe = (n) => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), l = []; while (w.nextNode()) if (sirve(w.currentNode)) l.push(w.currentNode); return l; };
+  const cajaDe = (t) => { const r = document.createRange(); r.selectNodeContents(t); return r.getBoundingClientRect(); };
+  const cual = (e) => {
+    const n = e.target;
+    if (!n || n.nodeType !== 1) return null;
+    const c = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY), t = c && c.startContainer;
+    if (sirve(t) && n.contains(t)) { const r = cajaDe(t); if (e.clientX > r.left - 6 && e.clientX < r.right + 6 && e.clientY > r.top - 6 && e.clientY < r.bottom + 6) return t; }
+    const suyos = [...n.childNodes].filter(sirve), todos = suyos.length ? suyos : textosDe(n);
+    return todos.length === 1 ? todos[0] : null;
+  };
+  const anotar = (t) => { if (!de.has(t)) { const k = clave(t.data), i = veces.get(k) || 0; veces.set(k, i + 1); de.set(t, { k, i, antes: t.data }); } return de.get(t); };
+  const lugar = (t) => { const d = anotar(t), hay = sabidos.get(d.k); if (!hay) return -1; return hay === 1 ? 0 : hay === veces.get(d.k) ? d.i : -1; };
+  const cerrarCaja = () => { if (caja) caja.remove(); caja = campo = mio = null; };
+  const enCaja = (e) => caja && e.target === caja;
+  const marcar = (t) => { const r = cajaDe(t); Object.assign(marca.style, { left: r.left - 4 + "px", top: r.top - 3 + "px", width: r.width + 8 + "px", height: r.height + 6 + "px", opacity: 1 }); };
+  const ubicar = () => {
+    if (!mio) return;
+    if (!mio.isConnected) { cerrarCaja(); marca.style.opacity = 0; return; }
+    marcar(mio);
+    const r = cajaDe(mio), alto = caja.offsetHeight, abajo = r.bottom + 10;
+    caja.style.setProperty("left", Math.max(8, Math.min(innerWidth - caja.offsetWidth - 8, r.left)) + "px", "important");
+    caja.style.setProperty("top", Math.max(8, abajo + alto < innerHeight - 8 ? abajo : r.top - alto - 10 > 8 ? r.top - alto - 10 : innerHeight - alto - 8) + "px", "important");
+  };
+  const escribio = () => {
+    const d = de.get(mio), n = clave(campo.value), i = lugar(mio), id = i + "|" + d.k;
+    mio.data = (/^\s*/.exec(d.antes)[0]) + n + (/\s*$/.exec(d.antes)[0]);
+    if (n === d.k) cambios.delete(id); else cambios.set(id, [d.k, i, n]);
+    decir({ timai: "escrito", cambios: [...cambios.values()] }); ubicar();
+  };
+  const abrirCaja = (t) => {
+    cerrarCaja(); mio = t;
+    caja = document.createElement("div"); caja.style.cssText = "all:initial!important;position:fixed!important;z-index:2147483647!important;display:block!important;left:0;top:0";
+    const s = caja.attachShadow({ mode: "open" }), e = document.createElement("style");
+    e.textContent = "div{display:flex;gap:6px;align-items:flex-end;padding:8px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.12),0 12px 34px rgba(0,0,0,.28)}textarea{font:16px/1.4 'Segoe UI',system-ui,sans-serif;color:#1c1f22;background:#f4f4f1;border:0;border-radius:8px;padding:8px 10px;width:min(300px,calc(100vw - 110px));resize:none;outline:2px solid #0f766e;field-sizing:content;max-height:150px;min-height:23px}button{font:600 14px 'Segoe UI',system-ui,sans-serif;color:#fff;background:#0f766e;border:0;border-radius:8px;min-height:40px;padding:0 13px;cursor:pointer}";
+    const f = document.createElement("div"), b = document.createElement("button"); campo = document.createElement("textarea"); campo.rows = 1; campo.maxLength = 2000; campo.value = clave(t.data); campo.setAttribute("aria-label", "Tu texto"); b.type = "button"; b.textContent = "Listo";
+    campo.addEventListener("input", escribio); b.addEventListener("click", cerrarCaja); f.append(campo, b); s.append(e, f); document.documentElement.append(caja); ubicar(); campo.focus({ preventScroll: true }); campo.select();
+  };
+  const rozar = (e) => { if (mio || enCaja(e)) return; const t = cual(e); if (t) marcar(t); else marca.style.opacity = 0; document.documentElement.style.cursor = t ? "text" : ""; };
+  const elegir = (e) => {
+    if (enCaja(e)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type !== "click") return;
+    const t = cual(e);
+    if (!t) { cerrarCaja(); marca.style.opacity = 0; }
+    else if (lugar(t) < 0) { cerrarCaja(); marcar(t); decir({ timai: "nosepuede" }); }
+    else abrirCaja(t);
+  };
+  const teclas = (e) => {
+    if (e.key === "Escape" || (enCaja(e) && e.key === "Enter")) { e.preventDefault(); if (caja) cerrarCaja(); else if (e.type === "keydown") decir({ timai: "salirescribir" }); }
+    e.stopImmediatePropagation();
+  };
+  const ATENTOS = [["mousemove", rozar], ["pointerdown", elegir], ["mousedown", elegir], ["click", elegir], ["submit", elegir], ["scroll", ubicar], ["resize", ubicar]];
+  const escribir = (lista) => {
+    if (marca) return;
+    apagar(); sabidos = new Map(lista); textosDe(document.body).forEach(anotar);
+    marca = document.createElement("div"); marca.style.cssText = "position:fixed;z-index:2147483646;pointer-events:none;opacity:0;border:2px solid #14b8a6;border-radius:6px";
+    document.documentElement.append(marca);
+    for (const [t, f] of ATENTOS) addEventListener(t, f, true);
+    addEventListener("keydown", teclas, true);
+  };
+
   /* ---- la página mientras se escribe: se compara con lo que ya está y se cambia solo lo nuevo */
   const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const entrar = (n) => { if (!quieto && n.nodeType === 1 && n.animate) n.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "ease-out" }); };
@@ -80,6 +146,7 @@ try {
     const x = e.data;
     if (e.source !== parent || !x) return;
     if (x.timai === "vivo") vivo(String(x.html));
+    else if (x.timai === "escribir") escribir(x.textos);
     else if (x.timai === "senalar") {
       apagar();
       if (!x.si) return;

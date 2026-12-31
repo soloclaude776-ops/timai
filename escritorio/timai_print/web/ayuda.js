@@ -38,7 +38,7 @@ const AYUDA = [
 const TRUCOS_PC = [
   ["Ctrl + Alt + T", "Abre la barrita de Timai arriba de cualquier programa. Enter manda, Esc cierra."], ["Ctrl + K", "Busca charlas, proyectos y secciones."],
   ["Ctrl + Mayús + O", "Empieza una charla nueva."], ["La barra /", "En el cuadro del chat, abre los modos: página, estudiar, buscar y navegar."],
-  ["Arrastrar un archivo", "Soltalo en la ventana y preguntale lo que quieras de él."], ["Señalar", "En una página que hizo Timai, tocá «Señalar», después una parte, y pedile el cambio."],
+  ["Arrastrar un archivo", "Soltalo en la ventana y preguntale lo que quieras de él."], ["Señalar", "En una página que hizo Timai, tocá «Señalar», después una parte, y pedile el cambio."], ["Escribir", "En una página que hizo Timai, tocá «Escribir», después un texto, y poné el tuyo. Es al instante y no gasta mensajes."],
 ];
 const TRUCOS_CELU = [
   ["La barra /", "En el cuadro del chat, abre los modos: página, estudiar y buscar."], ["Compartir con Timai", "Desde otra app, tocá Compartir y elegí Timai: le llega el texto, el enlace o la foto. Hay que tenerlo instalado."],
