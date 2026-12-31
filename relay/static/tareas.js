@@ -118,7 +118,7 @@ Vistas.tareas = {
       }))] : []));
       marcarTareas(res.filter((r) => !r.leido && !r.pendiente).length);
     }
-    const cargar = () => api("/api/tareas").then(pintar).catch((e) => lista.replaceChildren(vacio("nube", "No pude leer tus tareas", e.message, boton("Reintentar", cargar))));
+    const cargar = () => api("/api/tareas").then(pintar).catch((e) => lista.replaceChildren(app.cuenta && !app.cuenta.vinculado && !app.celular ? vacio("reloj", "Las tareas van con tu cuenta", "Es gratis. Timai las hace a su hora aunque tengas la PC apagada, y te avisa.", boton("Entrar", () => entrarCuenta(), { clase: "btn primario" })) : vacio("nube", "No pude leer tus tareas", e.message, boton("Reintentar", cargar))));
     const pintarLocales = (l) => locales.replaceChildren(...(l?.length ? l.map((r) => el("li", {}, icono("reloj", 17), el("div", {}, el("b", { textContent: r.texto || (r.tipo === "alarma" ? "Alarma" : "Recordatorio") }), el("small", { className: "tenue", textContent: r.momento })), botonIcono("tacho", "Borrar", () => intentar(() => post("/api/accion/borrar_recordatorio", { id: r.id }))))) : [el("li", { className: "tenue", textContent: "No hay ninguno." })]));
     const pintarLlave = () => { if (!app.celular) llaveCelu.replaceChildren(app.config ? alCelular() : ""); };   // los ajustes pueden llegar después que la pantalla
     pintarLocales(app.recordatorios); pintarLlave();

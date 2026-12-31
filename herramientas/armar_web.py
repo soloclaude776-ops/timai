@@ -912,7 +912,7 @@ def desktop():
     {funciones([
         ("Modo Empresa", "Ventas, gastos, deudas, productos y pedidos, escribiendo como hablás. Y todo lo que necesitás para mostrar lo que hacés."),
         ("Piezas 3D", "Decile «un gancho para los auriculares, la mesa tiene 25 mm» y te lo arma. Lo girás, le cambiás las medidas, te avisa si algo no se va a poder imprimir y lo abrís en Bambu Studio."),
-        ("Repaso", "Decile qué tenés que estudiar o pegá tus apuntes y te arma las tarjetas. Las que te cuestan vuelven enseguida; las que sabés, cada vez más tarde. Y antes del escrito, te ponés a prueba."),
+        ("Repaso", "Decile qué tenés que estudiar o pegá tus apuntes y te arma las tarjetas. Las que te cuestan vuelven enseguida; las que sabés, cada vez más tarde. Y antes del escrito, te ponés a prueba. Se las pasás a tus compañeros con un enlace, y las abren sin instalar nada."),
         ("Chat", "Contesta con gráficos, mapas, cuestionarios y tarjetas. Le decís «explicame con un dibujo el ciclo del agua» y te arma una lámina. Las páginas y los juegos aparecen andando al lado, y tocás una parte para pedir un cambio."),
         ("Código", "Timai escribe y cambia archivos de una carpeta tuya. Ves cada cambio antes de aceptarlo, lo probás al lado y podés volver atrás. Podés empezar de uno que ya anda."),
         ("Diseño", "Escribís qué necesitás y elegís entre nueve opciones ya armadas, con tus textos y tu foto. Después cambiás colores, formas y todo a mano, y lo bajás en PNG o SVG."),

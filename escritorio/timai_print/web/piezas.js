@@ -75,6 +75,8 @@ const guardarPiezaNueva = async (datos, miniatura = "", despues) => { const { id
 // ------------------------------------------------------------------ la portada
 Vistas.piezas = { montar(raiz, [pid]) { return pid ? editorPieza(raiz, pid) : inicioPiezas(raiz); } };
 
+const PARECIDAS = [[/celular|tel[eé]fono|\bcelu\b/i, "Soporte para celular"], [/llavero/i, "Llavero con nombre"], [/maceta/i, "Maceta con plato"], [/gancho|perchero/i, "Gancho en S"], [/lapicer|l[aá]pi(?:z|ces)|portal[aá]p/i, "Lapicero"], [/escuadra|repisa/i, "Escuadra para estante"], [/\bcables?\b/i, "Organizador de cables"], [/posa ?vasos?/i, "Posavasos"], [/cartel|letrero/i, "Cartel de escritorio"], [/engranaje/i, "Par de engranajes"], [/separador|\bbuje/i, "Separador para tornillo"], [/\bcaj(?:a|ita)\b/i, "Caja con tapa"]];
+const piezaParecida = (t) => { const n = PARECIDAS.find(([r]) => r.test(t))?.[1]; return PIEZAS.find((p) => p.nombre === n); };
 function inicioPiezas(raiz) {
   const pedido = el("textarea", { rows: 2, placeholder: "Un soporte para dos joysticks, de 12 cm de ancho, que no se vuelque…", "aria-label": "Qué pieza necesitás" }), crear = el("button", { className: "btn primario", textContent: "Armar" });
   const f = el("form", { className: "redactor diseno-pedir" }, pedido, el("div", { className: "redactor-pie" }, el("small", { className: "tenue", textContent: "Si sabés las medidas, decilas: sale mejor." }), el("span", { className: "espacio" }), boton("Empezar de cero", () => intentar(() => guardarPiezaNueva(piezaVacia())), { clase: "btn" }), crear));
@@ -83,11 +85,16 @@ function inicioPiezas(raiz) {
     e.preventDefault();
     const t = pedido.value.trim();
     if (!t || crear.disabled) return;
-    if (!app.ia.lista) return aviso("Para pedirle piezas hace falta la IA, que viene gratis con tu cuenta. Mientras, podés usar las de abajo.", "alerta");
+    if (!app.ia.lista) {   // sin IA, lo que ya viene hecho se abre igual
+      const lista = piezaParecida(t);
+      if (!lista) return sinIA.replaceChildren(tarjetaSinIA());
+      aviso("Esa ya viene hecha: cambiale las medidas.", "ok");
+      return intentar(() => guardarPiezaNueva(lista, fotosPiezas.get(lista.nombre) || ""));
+    }
     crear.disabled = pedido.disabled = true; crear.textContent = "Pensando la pieza…";
     intentar(async () => { const { datos } = await post("/api/piezas/pedir", { pedido: t }); if (raiz.isConnected) await guardarPiezaNueva(datos, "", t); }).finally(() => { crear.disabled = pedido.disabled = false; crear.textContent = "Armar"; });
   };
-  const tuyas = el("section"), hechas = el("div", { className: "grilla piezas" }), marcos = {};
+  const sinIA = el("div"), tuyas = el("section"), hechas = el("div", { className: "grilla piezas" }), marcos = {};
   const tarjeta = (nombre, foto, hacer, ...mas) => { const m = el("span", { className: "pieza-foto" }, foto ? el("img", { src: foto, alt: "" }) : icono("cubo", 34)); return [el("article", { className: "pieza-tarjeta" }, el("button", { type: "button", onclick: hacer }, m, el("b", { textContent: nombre })), mas), m]; };
   for (const p of PIEZAS) { const [t, m] = tarjeta(p.nombre, null, () => intentar(() => guardarPiezaNueva(p, fotosPiezas.get(p.nombre) || ""))); marcos[p.nombre] = m; hechas.append(t); }
   const leer = () => intentar(async () => {
@@ -95,7 +102,7 @@ function inicioPiezas(raiz) {
     tuyas.hidden = !piezas.length;
     tuyas.replaceChildren(el("h2", { textContent: "Tus piezas" }), el("div", { className: "grilla piezas" }, piezas.map((p) => { const b = botonIcono("puntos", `Opciones de ${p.nombre}`, () => menu(b, [{ ico: "tacho", texto: "Borrar", peligro: true, hacer: async () => { if (await confirmar(`¿Borrar «${p.nombre}»?`, "No se puede recuperar.", "Borrar", true)) intentar(async () => { await post(`/api/piezas/${p.id}/borrar`); leer(); }); } }])); return tarjeta(p.nombre, p.miniatura, () => ir(`#/piezas/${p.id}`), b)[0]; })));
   });
-  raiz.append(cabecera("Piezas 3D", "Decí qué necesitás y Timai te la arma. Después la girás, le cambiás las medidas y la imprimís."), f, tuyas, el("h2", { textContent: "Ya hechas, para cambiarles las medidas" }), hechas);
+  raiz.append(cabecera("Piezas 3D", "Decí qué necesitás y Timai te la arma. Después la girás, le cambiás las medidas y la imprimís."), f, sinIA, tuyas, el("h2", { textContent: "Ya hechas, para cambiarles las medidas" }), hechas);
   leer();
   let parar = () => {};
   fotosDeEjemplo((n, src) => marcos[n].replaceChildren(el("img", { src, alt: "" }))).then((p) => { parar = p; if (!raiz.isConnected) p(); });

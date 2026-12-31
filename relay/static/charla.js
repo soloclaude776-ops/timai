@@ -286,6 +286,7 @@ class Hilo {
   async enviar(texto, { adjuntos = [], pensar = false, voz = false, desde = null, modo = "" } = {}) {
     if (this.flujo) { aviso("Esperá a que termine de responder, o frenalo.", "alerta"); return null; }
     if (modo === "navegar") { navegarPorVos(texto); return null; }
+    if (typeof tarjetasDeEnlace !== "undefined" && !modo && !adjuntos.length && !desde) try { const m = await tarjetasDeEnlace(texto); if (m) { app.mazoLlego = m; ir("#/repaso/llego"); return null; } } catch (e) { aviso(e.message, "alerta"); return null; }
     if (typeof pideRepasar !== "undefined" && !modo && !adjuntos.length && !desde && pideRepasar(texto) !== null && await abrirRepaso(pideRepasar(texto)).catch(() => false)) return null;
     if (this.o.antes) await this.o.antes();
     $$(".seguir-corte", this.lista).forEach((n) => n.remove());
@@ -495,7 +496,7 @@ async function reportar(texto) {
 }
 
 function tarjetaSinIA() {
-  if (!app.celular && !app.cuenta?.vinculado) return el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: "La IA viene incluida con tu cuenta" }), el("p", { textContent: "Es gratis. Sin cuenta podés abrir las páginas ya hechas, diseñar y programar." })), boton("Entrar", () => entrarCuenta(), { clase: "btn primario" }));
+  if (!app.celular && !app.cuenta?.vinculado) return el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: "La IA viene incluida con tu cuenta" }), el("p", { textContent: "Es gratis. Sin cuenta podés abrir las páginas ya hechas, diseñar, armar piezas en 3D y repasar con tus tarjetas." })), boton("Entrar", () => entrarCuenta(), { clase: "btn primario" }));
   const jefe = app.ia.admin, url = `${app.cuenta?.url || ""}/admin`;
   return el("div", { className: "conectar-ia" }, el("div", {}, el("b", { textContent: jefe ? "Falta la clave de la IA" : "La IA de Timai todavía no está prendida" }),
     el("p", { textContent: jefe ? "Ponela una vez en el panel de administrador y les anda a todos. La de Groq es gratis." : app.celular ? "Estamos en eso. Mientras tanto podés abrir las páginas ya hechas." : "Mientras tanto podés usar una clave gratis tuya, de Groq o de Google Gemini. Se hace una sola vez." })),

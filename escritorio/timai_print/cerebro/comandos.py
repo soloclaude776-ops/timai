@@ -89,6 +89,11 @@ class CerebroComandos(Cerebro):
                 return Respuesta("", accion="buscar_web", args={"texto": consulta})
             return Respuesta(f"Busco «{consulta}» en MakerWorld…", accion="buscar_modelos", args={"texto": consulta})
 
+        # De acá para abajo es todo de la impresora. «Cambiale el color a verde» le habla a la página que está haciendo, no al AMS.
+        if not es_orden(t) and not _tiene(t, "impres", "imprim", "filamento", "ams", "bobina", "carrete", "firmware") and (
+                not contexto.get("hay_impresora", True) or re.search(r"\b(cambi|pone|pinta|hace|agrega|quiero|que sea|mas |menos )", t)):
+            return Respuesta("No te entendí. Escribí «ayuda» para ver lo que puedo hacer.")
+
         if _tiene(t, "cancel", "abort", "deten", "frena", "para la impresion", "pará"):
             return Respuesta("¿Seguro que querés cancelar la impresión? No se puede deshacer.",
                              accion="cancelar", confirmar=True)

@@ -140,17 +140,18 @@ const MUESTRAS = [
   ["Publicación", { arriba: "Nos casamos", titulo: "Ana y Juan", bajada: "Queremos festejarlo con vos.", detalles: ["[día y hora]", "[lugar]"], dibujo: "💍" }, "marco", "Papel", "Palatino Linotype", 2], ["Afiche", { arriba: "Escuela abierta", titulo: "Torneo de ajedrez", detalles: ["[día y hora]", "[lugar]"], boton: "Inscribite", dibujo: "♟️" }, "entrada", "Tomate", "Segoe UI", 8],
   ["Logo", { titulo: "Huella", bajada: "Paseo de perros", dibujo: "🐾" }, "sello", "Menta", "Segoe UI", 21], ["Presentación", { titulo: "Plan de ahorro", bajada: "Cómo juntar para lo que querés, mes a mes.", detalles: ["[tu nombre]"], dibujo: "💸" }, "aurora", "Uva", "Segoe UI", 6],
 ];
+const formatoDe = (t) => [[/\b(?:afiches?|carteles?|cartel|p[oó]sters?|flyers?|volantes?|folletos?)\b/i, "Afiche"], [/\b(?:historias? (?:de|para|del) (?:instagram|ig|whatsapp|facebook)|stor(?:y|ies)|estados? de whatsapp)\b/i, "Historia"], [/\b(?:presentaci[oó]n|diapositivas?|portada para una presentaci[oó]n)\b/i, "Presentación"], [/\bminiaturas?\b|\bthumbnail/i, "Miniatura"], [/\btarjetas? (?:personal(?:es)?|de presentaci[oó]n|de visita|de contacto)\b/i, "Tarjeta"]].map(([r, f], i) => [t.search(r), i, f]).filter((x) => x[0] >= 0).sort((a, b) => a[0] - b[0])[0]?.[2] || "Publicación";
 const buscarFormato = (n) => FORMATOS.find((f) => f[0] === n) || FORMATOS[0];
 const dibujoSuelto = (d) => { const v = dibujarDocumento(d); v.removeAttribute("width"); v.removeAttribute("height"); return v; };
 const lamina = (d, texto, hacer) => el("button", { type: "button", className: "lamina", style: { aspectRatio: `${d.ancho} / ${d.alto}`, "--r": d.ancho / d.alto }, title: texto, "aria-label": texto, onclick: hacer }, dibujoSuelto(d));
 const figuraFormato = ([, a, b]) => { const k = 20 / Math.max(a, b); return el("i", { className: "formato", style: { width: `${a * k}px`, height: `${b * k}px` } }); };
 
 function inicioDiseno(raiz, proyecto) {
-  let formato = FORMATOS[0], foto = null;
+  let formato = FORMATOS[0], foto = null, elegido = false;
   const pedido = el("textarea", { rows: 2, placeholder: "Un afiche para la feria de ciencias, alegre, con volcanes…", "aria-label": "Qué querés diseñar" });
   const crear = el("button", { className: "btn primario", textContent: "Diseñar" }), archivo = el("input", { type: "file", accept: "image/*", hidden: true });
   const formatos = el("div", { className: "formatos", role: "group", "aria-label": "Tamaño" }), chipFoto = el("span");
-  const pintarFormatos = () => formatos.replaceChildren(...FORMATOS.map((f) => el("button", { type: "button", "aria-pressed": String(f === formato), title: `${f[1]} × ${f[2]}`, onclick: () => { formato = f; pintarFormatos(); } }, figuraFormato(f), f[0])));
+  const pintarFormatos = () => formatos.replaceChildren(...FORMATOS.map((f) => el("button", { type: "button", "aria-pressed": String(f === formato), title: `${f[1]} × ${f[2]}`, onclick: () => { formato = f; elegido = true; pintarFormatos(); } }, figuraFormato(f), f[0])));
   const pintarFoto = () => chipFoto.replaceChildren(foto ? el("span", { className: "adjunto senalado" }, el("img", { src: foto, alt: "", className: "foto-chica" }), "Tu foto", botonIcono("cerrar", "Sacar la foto", () => { foto = null; pintarFoto(); })) : "");
   archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ""; if (f) intentar(async () => { foto = await achicarImagen(f, 1600, "auto"); pintarFoto(); }); };
   const forma = el("form", { className: "redactor diseno-pedir" }, chipFoto, pedido, el("div", { className: "redactor-pie" }, botonIcono("imagen", "Usar una foto tuya", () => archivo.click()), archivo, el("span", { className: "espacio" }),
@@ -161,6 +162,7 @@ function inicioDiseno(raiz, proyecto) {
     const texto = pedido.value.trim();
     if (!texto) return pedido.focus();
     if (/\blogo(tipo)?\b/i.test(texto)) formato = buscarFormato("Logo");
+    else if (!elegido) formato = buscarFormato(formatoDe(texto));   // «un afiche para…» sale con forma de afiche sin tocar nada
     crear.disabled = true; crear.textContent = "Pensando…";
     const listo = (contenido) => opcionesDiseno(raiz, { contenido, formato, foto, proyecto });
     (app.ia.lista ? post("/api/disenos/contenido", { pedido: texto, formato: formato[0] }).then((r) => listo(r.contenido), (x) => { aviso(`${x.message} Te armé opciones igual: cambiá los textos a mano.`, "alerta"); listo(contenidoDe(texto)); }) : Promise.resolve(listo(contenidoDe(texto))))
