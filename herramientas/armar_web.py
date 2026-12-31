@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "17"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "18"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -124,7 +124,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 
 <script src="ojos.js?v=1"></script>
 <script src="sitio.js?v={V}"></script>
-<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
+<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="tarjetas.js?v=' + V + '"></script>' if 'data-tarjetas' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
 <script src="ojos-foto.js?v=''' + V + '''"></script>''' if ojos else ""}
 </body>
 </html>
@@ -1239,7 +1239,7 @@ def privacidad():
 def cookies():
     cuerpo = f"""  <article class="legal">
     <h1>Política de cookies</h1>
-    <p class="nota">Última actualización: 1 de diciembre de 2026 (versión 2)</p>
+    <p class="nota">Última actualización: 31 de diciembre de 2026 (versión 3)</p>
 
     <p>Las cookies y el almacenamiento local son pequeños datos que un sitio guarda en tu navegador. Esta política vale para
     timaitec.com y para la app de Timai.</p>
@@ -1251,6 +1251,7 @@ def cookies():
       <tbody>
         <tr><td>timai_consent</td><td>Necesaria</td><td>Recordar si aceptaste o rechazaste la analítica</td><td>13 meses</td></tr>
         <tr><td>timai_token (almacenamiento local)</td><td>Necesaria (solo si entrás a «Mi cuenta»)</td><td>Mantener tu sesión abierta en la web</td><td>Hasta que cerrás sesión</td></tr>
+        <tr><td>timai_tarjetas (almacenamiento local)</td><td>Necesaria (solo si escribís tarjetas para estudiar)</td><td>Que tu lista siga ahí cuando volvés. No sale de tu navegador</td><td>Hasta que la borrás</td></tr>
         <tr><td>timai_vid</td><td>Analítica (solo si aceptás)</td><td>Un número al azar para contar visitas y visitantes que vuelven: qué páginas ven, de dónde vienen, desde qué zona horaria e idioma, y con qué equipo</td><td>13 meses</td></tr>
       </tbody>
     </table>
@@ -1742,6 +1743,7 @@ def ia_para_pc():
 
 # ---------------------------------------------------------------- herramientas gratis: se usan sin cuenta ni instalar nada
 GRATIS = [  # (dirección, nombre, qué hace)
+    ("tarjetas-para-estudiar", "Tarjetas para estudiar", "Pegás tu lista de preguntas y respuestas, repasás, te ponés a prueba y se las pasás a tus compañeros."),
     ("qr-wifi", "Cartel con el QR del wifi", "Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave."),
     ("carteles", "Carteles para tu negocio", "Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir."),
     ("precio-de-venta", "¿Cuánto cobro?", "Ponés lo que gastaste y tu tiempo, y te dice a qué precio venderlo para que te quede ganancia."),
@@ -1815,6 +1817,25 @@ def herramientas_gratis():
            [("Elegí el cartel", "Vacaciones, ya vuelvo, horarios, oferta, formas de pago, lo que hay hoy, se busca o uno tuyo."), ("Cambiá el texto", "Lo ves al lado mientras escribís, con el nombre de tu local si querés."), ("Imprimí o bajalo", "Sale en una hoja A4. También podés bajar la imagen y mandarla por WhatsApp.")],
            [("¿Cómo lo guardo en PDF?", "Tocá Imprimir y, donde se elige la impresora, poné «Guardar como PDF»."), ("¿Sale con marca?", "Abajo dice chiquito «Hecho gratis en timaitec.com». Si no lo querés, sacá el tilde y desaparece."), ("¿Puedo usarlo desde el celular?", "Sí. Bajá la imagen y mandala a la impresora o a donde te impriman."), sin_cuenta],
            ("Pedíselo a Timai", "En la app escribís «haceme un cartel de cerrado hasta el 10 de enero» y ya está armado. También lleva las cuentas, hace recibos y prepara lo que publicás."))
+    tarjetas = """  <section class="seccion">
+    <h1 class="titulo">Tarjetas para estudiar</h1>
+    <p class="bajada">Pegás tu lista de preguntas y respuestas y te toma la lección. Se las podés pasar a tus compañeros con un enlace.</p>
+    <div class="g" data-tarjetas>
+      <div class="g-elegir" role="group" aria-label="Empezar con un ejemplo"></div>
+      <div class="g-caja"><div class="g-datos"></div></div>
+      <div class="g-caja g-fija">
+        <div class="t-escena"></div>
+        <div class="acciones t-abajo"><button type="button" class="boton t-compartir">Compartir</button><button type="button" class="boton g-imprimir">Imprimir</button></div>
+        <p class="g-aviso" role="status"></p>
+      </div>
+    </div>
+  </section>
+"""
+    gratis("tarjetas-para-estudiar", "Tarjetas para estudiar gratis: hacelas, repasá y compartilas | Timai", "Hacé tarjetas de estudio (flashcards) pegando una lista. Repasá, ponete a prueba con opciones, imprimilas para recortar o compartilas con un enlace. Gratis y sin registrarte.", tarjetas,
+           [("Pegá tu lista", "«perro = dog», «1811: Batalla de Las Piedras» o una pregunta con la respuesta abajo. También sirven dos columnas de una planilla."), ("Repasá", "Pensás la respuesta, das vuelta la tarjeta y decís si la sabías. Las que no, vuelven enseguida."), ("Compartilas", "El enlace lleva las tarjetas adentro. Lo mandás al grupo de la clase y cada uno las abre en su celular.")],
+           [("¿Dónde quedan guardadas?", "En este navegador, para que las encuentres al volver. No las mandamos a ningún servidor. Con «Vacío» se borran."), ("¿Quién ve lo que comparto?", "Quien tenga el enlace, porque las tarjetas viajan adentro. No pongas datos personales."),
+            ("¿Cómo las imprimo?", "Tocá Imprimir: cada renglón trae la pregunta y la respuesta juntas. Lo cortás, lo doblás al medio y queda la tarjeta."), ("¿Cuántas entran?", "Hasta 200 por lista. Si son muchas, el enlace puede quedar demasiado largo: ahí conviene separarlas por tema."), sin_cuenta],
+           ("Que las tarjetas las haga Timai", "En Timai Desktop le decís qué tenés que estudiar, o le pegás tus apuntes, y te las arma. Además se acuerda de cuáles te cuestan y te las vuelve a tomar justo antes de que te las olvides."))
     calculo = """  <section class="seccion">
     <h1 class="titulo">¿Cuánto cobro por lo que hago?</h1>
     <p class="bajada">Poné lo que gastaste y el tiempo que te lleva. Te dice a qué precio venderlo para que te quede ganancia.</p>
@@ -1861,7 +1882,7 @@ def herramientas_gratis():
     <p class="bajada">Timai Desktop se instala en Windows y le pedís las cosas escribiendo como hablás. Es gratis durante la beta.</p>
     <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/demo">Probar la demostración</a></div>
   </section>"""
-    pagina("herramientas", "Herramientas gratis en español: QR de wifi, carteles y precios | Timai", "QR del wifi, carteles para tu negocio, calculadora de precio de venta y llavero 3D con tu nombre. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
+    pagina("herramientas", "Herramientas gratis en español: estudiar, carteles, QR de wifi y precios | Timai", "Tarjetas para estudiar, QR del wifi, carteles para tu negocio, calculadora de precio de venta y llavero 3D con tu nombre. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
 
 
 def mapa():
