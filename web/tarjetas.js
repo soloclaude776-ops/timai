@@ -1,5 +1,5 @@
 "use strict";
-// Tarjetas para estudiar (timaitec.com/tarjetas-para-estudiar). Todo pasa en el navegador. La lista se lee igual que en Repaso, la sección de Timai Desktop.
+// Tarjetas para estudiar (timaitec.com/tarjetas-para-estudiar). Todo pasa en el navegador. La lista se lee igual que en Repaso, la sección de Timai Desktop; el enlace es el mismo (enlacetarjetas.js).
 (function () {
   const raiz = document.querySelector("[data-tarjetas]");
   if (!raiz) return;
@@ -37,28 +37,6 @@
     return { T, sueltos };
   }
   const llano = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
-
-  // ---- el enlace para compartir: las tarjetas van adentro, después del #, y esa parte no se le manda al servidor
-  const pasar = async (bytes, por) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(por)).arrayBuffer());
-  const aTexto = (b) => btoa(Array.from(b, (x) => String.fromCharCode(x)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const aBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-  const renglones = (T) => T.map(([p, r]) => `${p}\t${r}`.replace(/\n/g, " ")).join("\n");
-  async function guardarEnlace(nombre, T) {
-    const b = new TextEncoder().encode(`${nombre}\n${renglones(T)}`);
-    return typeof CompressionStream === "undefined" ? `#t=0${aTexto(b)}` : `#t=1${aTexto(await pasar(b, new CompressionStream("deflate-raw")))}`;
-  }
-  async function abrirEnlace(h) {
-    const m = /^#t=([01])([\w-]{1,16000})$/.exec(h); if (!m) return null;
-    let b = aBytes(m[2]);
-    if (m[1] === "1") {   // se lee de a poco: un enlace tramposo no puede inflarse sin límite
-      const l = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(), partes = []; let n = 0;
-      for (;;) { const { done, value } = await l.read(); if (done) break; n += value.length; if (n > 200000) { l.cancel(); throw new Error("grande"); } partes.push(value); }
-      b = new Uint8Array(await new Blob(partes).arrayBuffer());
-    }
-    const [nombre, ...resto] = new TextDecoder().decode(b).split("\n"), T = [];
-    for (const x of resto.slice(0, TOPE)) { const [p, r] = x.split("\t"); if (p?.trim() && r?.trim()) T.push([p.slice(0, 300), r.slice(0, 600)]); }
-    return T.length ? { nombre: nombre.slice(0, 60), T } : null;
-  }
 
   // ---- escribir
   const tablas = [6, 7, 8, 9].flatMap((a) => [2, 3, 4, 5, 6, 7, 8, 9].map((b) => `${a} × ${b} = ${a * b}`)).join("\n");
@@ -137,7 +115,7 @@
   };
   $(".t-compartir").onclick = async () => {
     if (!T.length) return aviso("Primero escribí tu lista.");
-    const u = location.origin + location.pathname + await guardarEnlace(nombre.value.replace(/\n/g, " "), T);
+    const u = location.origin + location.pathname + await EnlaceTarjetas.armar(nombre.value.replace(/\n/g, " "), T);
     if (u.length > 7500) return aviso("Son demasiadas para un enlace. Compartí menos tarjetas o imprimilas.");
     if (navigator.share && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ title: nombre.value || "Tarjetas para estudiar", url: u }); return; } catch (e) { if (e.name === "AbortError") return; } }
     try { await navigator.clipboard.writeText(u); aviso("Enlace copiado. Quien lo abra ve estas tarjetas."); } catch (e) { const c = el("input", { value: u, readOnly: true, className: "t-enlace" }); $(".g-aviso").replaceChildren("Copiá este enlace: ", c); c.select(); }
@@ -146,7 +124,7 @@
   const empezar = () => { let v = null; try { v = JSON.parse(localStorage.getItem(LLAVE)); } catch (e) {} if (Array.isArray(v) && typeof v[1] === "string" && v[1]) poner(String(v[0] || ""), v[1]); else poner(EJEMPLOS[0][1], EJEMPLOS[0][2]); };
   // Las que llegan por enlace no pisan la lista propia: se guardan recién si las cambiás.
   const llegar = async () => {
-    let d = null; try { d = await abrirEnlace(location.hash); } catch (e) {}
+    let d = null; try { d = await EnlaceTarjetas.abrir(location.hash); } catch (e) {}
     if (d) { raiz.classList.add("t-llego"); poner(d.nombre, d.T.map(([p, r]) => `${p}\t${r}`).join("\n")); aviso("Te compartieron estas tarjetas."); } else { empezar(); if (location.hash.startsWith("#t=")) aviso("Ese enlace llegó cortado. Pedí que te lo manden de nuevo."); }
   };
   addEventListener("hashchange", () => { if (location.hash.startsWith("#t=")) llegar(); });

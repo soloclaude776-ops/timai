@@ -525,7 +525,7 @@ function editorDiseno(raiz, did) {
     ev.preventDefault();
     const pedido = pedir.value.trim();
     if (!pedido) return;
-    if (!app.ia.lista) return aviso("Para pedirle cambios a Timai conectá una IA en Ajustes.", "alerta");
+    if (!app.ia.lista) return aviso("Para pedirle cambios hace falta la IA, que viene gratis con tu cuenta. Igual podés tocar cada cosa y cambiarla.", "alerta");
     pedir.disabled = bPedir.disabled = true; bPedir.textContent = "Pensando…"; marcoLienzo.classList.add("pensando-diseno");
     intentar(async () => { const { datos } = await post("/api/disenos/pedir", { pedido, datos: doc }); recordar(); doc = conIds(datos); sel.clear(); pedir.value = ""; escala = 0; encuadrar(); cambio(); })
       .finally(() => { pedir.disabled = bPedir.disabled = false; bPedir.textContent = "Cambiar"; marcoLienzo.classList.remove("pensando-diseno"); });

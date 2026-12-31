@@ -83,7 +83,7 @@ function inicioPiezas(raiz) {
     e.preventDefault();
     const t = pedido.value.trim();
     if (!t || crear.disabled) return;
-    if (!app.ia.lista) return aviso("Para pedirle piezas a Timai conectá una IA en Ajustes. Mientras, podés usar las de abajo.", "alerta");
+    if (!app.ia.lista) return aviso("Para pedirle piezas hace falta la IA, que viene gratis con tu cuenta. Mientras, podés usar las de abajo.", "alerta");
     crear.disabled = pedido.disabled = true; crear.textContent = "Pensando la pieza…";
     intentar(async () => { const { datos } = await post("/api/piezas/pedir", { pedido: t }); if (raiz.isConnected) await guardarPiezaNueva(datos, "", t); }).finally(() => { crear.disabled = pedido.disabled = false; crear.textContent = "Armar"; });
   };
@@ -232,7 +232,7 @@ function editorPieza(raiz, pid) {
     ev.preventDefault();
     const t = pedir.value.trim();
     if (!t || !doc) return;
-    if (!app.ia.lista) return aviso("Para pedirle cambios a Timai conectá una IA en Ajustes.", "alerta");
+    if (!app.ia.lista) return aviso("Para pedirle cambios hace falta la IA, que viene gratis con tu cuenta. Igual podés cambiar las medidas.", "alerta");
     pensando(true);
     intentar(async () => { const { datos: d } = await post("/api/piezas/pedir", { pedido: t, datos: doc }); if (fuera) return; pedir.value = ""; pensando(false); await poner(d, t); }).finally(() => pensando(false));
   };

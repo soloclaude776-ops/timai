@@ -73,6 +73,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--acento); ou
 #nav { display: flex; flex-direction: column; gap: 1px; }
 .lado-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 36px; padding: 5px 9px; border: 0; border-radius: 9px; background: none; color: var(--texto); text-decoration: none; text-align: left; font-size: 14.5px; }
 .lado-item > .ico { color: var(--tenue); }
+.nav-mas, .nav-resto { display: flex; flex-direction: column; gap: 1px; } .nav-mas:not(.abierto) .lado-item:not([aria-current="true"]) { display: none; } .nav-resto > button { color: var(--tenue); }
 .lado-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lado-item:hover { background: var(--superficie); }
 .lado-item[aria-current="true"] { background: var(--superficie2); font-weight: 600; } .lado-item[aria-current="true"] > .ico { color: var(--acento); }

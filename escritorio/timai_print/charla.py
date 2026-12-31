@@ -399,7 +399,7 @@ class Charlas:
             raise ErrorIA(motivo)
         ia = self.nucleo.proveedor()
         if not ia:
-            raise ErrorIA("Para diseñar con IA hay que conectar una en Ajustes → IA. Igual podés usar las plantillas.")
+            raise ErrorIA("Para eso hace falta la IA, que viene gratis con tu cuenta. Igual podés usar las plantillas.")
         mensajes = diseno.mensajes(pedido[:3000], documento, ia.contexto)
         for intento in range(2):
             crudo = ia.completar(mensajes, max_tokens=5000, tarea="diseno")
@@ -418,7 +418,7 @@ class Charlas:
             raise ErrorIA(motivo)
         ia = self.nucleo.proveedor()
         if not ia:
-            raise ErrorIA("Para que las arme Timai hay que conectar una IA en Ajustes → IA. Igual podés pegar una lista o escribirlas vos.")
+            raise ErrorIA("Para que las arme Timai hace falta la IA, que viene gratis con tu cuenta. Igual podés pegar una lista o escribirlas vos.")
         tema, apuntes = tema.strip(), apuntes.strip()[:max(2000, min(24_000, ia.contexto - 4000))]
         if not tema and not apuntes:
             raise ErrorIA("Decime de qué tema las querés, o pegá tus apuntes.")
@@ -448,7 +448,7 @@ class Charlas:
             raise ErrorIA(motivo)
         ia = self.nucleo.proveedor()
         if not ia:
-            raise ErrorIA("Para pedirle piezas a Timai hay que conectar una IA en Ajustes → IA. Igual podés usar las que ya vienen y cambiarles las medidas.")
+            raise ErrorIA("Para pedirle piezas a Timai hace falta la IA, que viene gratis con tu cuenta. Igual podés usar las que ya vienen y cambiarles las medidas.")
         try:
             pieza.mirar(pedido)
             mensajes = pieza.mensajes(pedido[:2000], documento, problema[:500])

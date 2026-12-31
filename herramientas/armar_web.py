@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "18"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "19"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -124,7 +124,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 
 <script src="ojos.js?v=1"></script>
 <script src="sitio.js?v={V}"></script>
-<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="tarjetas.js?v=' + V + '"></script>' if 'data-tarjetas' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
+<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="enlacetarjetas.js?v=' + V + '"></script><script src="tarjetas.js?v=' + V + '"></script>' if 'data-tarjetas' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
 <script src="ojos-foto.js?v=''' + V + '''"></script>''' if ojos else ""}
 </body>
 </html>
@@ -1802,7 +1802,7 @@ def hoja_cartel(tipo, titulo, bajada):
 
 
 def herramientas_gratis():
-    for n in ("placas.js", "qr.js", "cartel.js"):   # el mismo dibujo que en la app
+    for n in ("placas.js", "qr.js", "cartel.js", "enlacetarjetas.js"):   # el mismo dibujo que en la app
         (WEB / n).write_bytes((WEB.parent / "escritorio" / "timai_print" / "web" / n).read_bytes())
     sin_cuenta = ("¿Tengo que registrarme o pagar?", "No. Se usa en esta página, sin cuenta y sin pagar.")
     gratis("qr-wifi", "QR del wifi gratis: hacé el cartel e imprimilo | Timai", "Escribí el nombre de tu red y la clave, y te queda un cartel A4 con el código QR para conectarse al wifi. Gratis, sin registrarte y sin que la clave salga de tu dispositivo.",

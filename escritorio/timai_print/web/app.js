@@ -48,15 +48,24 @@ function armarMenu() {
   pintarPie();
 }
 // Personal muestra todo; Empresa, solo lo del negocio (ver negocio.js).
+const MENU_MAS = ["navegador", "conectores", "impresora", "dispositivos", "lab"];
 function pintarNav() {
   const empresa = app.modo === "empresa";
   const link = ([id, texto, ico]) => el("a", { className: "lado-item", href: id === "chat" ? "#/" : `#/${id}`, title: texto, data: { id } }, icono(ico), el("span", { textContent: texto }), id === "tareas" ? el("b", { className: "cuenta-n", hidden: true }) : null);
   const buscar = el("button", { type: "button", className: "lado-item", title: "Buscar (Ctrl+K)", onclick: abrirBusqueda }, icono("lupa"), el("span", { textContent: "Buscar" }), el("kbd", { textContent: "Ctrl K" }));
-  $("#nav").replaceChildren(selectorModo(), ...(empresa ? [...MENU_EMPRESA.map(link), buscar] : [link(MENU[0]), buscar, ...MENU.slice(1).map(link)]));
+  $("#nav").replaceChildren(selectorModo(), ...(empresa ? [...MENU_EMPRESA.map(link), buscar] : [link(MENU[0]), buscar, ...MENU.slice(1).filter(([id]) => !MENU_MAS.includes(id)).map(link), masDelMenu(link)]));
   $(".lado .marca").href = empresa ? "#/negocio" : "#/";
   $("#nav a[data-id=chat]").onclick = (e) => { if (app.vista === "chat" && (location.hash === "#/" || !location.hash)) { e.preventDefault(); vistaActual.hilo?.red.foco(); } };
   $("#nav a[data-id=navegador]")?.addEventListener("click", () => { if (navActivo()) abrirNavegador(); });
   marcarNav();
+}
+function masDelMenu(link) {
+  let abierto = false; try { abierto = localStorage.getItem("menu_mas") === "1"; } catch (e) {}
+  const grupo = el("div", { className: "nav-mas", id: "nav-mas" }, MENU.filter(([id]) => MENU_MAS.includes(id)).map(link)), texto = el("span"), b = el("button", { type: "button", className: "lado-item", "aria-controls": "nav-mas" }, icono("puntos"), texto);
+  const pintar = () => { grupo.classList.toggle("abierto", abierto); b.setAttribute("aria-expanded", String(abierto)); texto.textContent = abierto ? "Menos" : "Más"; b.title = abierto ? "Menos secciones" : "Más secciones"; b.setAttribute("aria-label", b.title); };
+  b.onclick = () => { abierto = !abierto; try { localStorage.setItem("menu_mas", abierto ? "1" : "0"); } catch (e) {} pintar(); };
+  pintar();
+  return el("div", { className: "nav-resto" }, grupo, b);
 }
 function ponerModo(modo) {
   if (modo === app.modo) return;
