@@ -18,6 +18,7 @@ from .ia import ErrorIA, desde_config
 from .lectura import ErrorLectura
 from . import mente
 from .mente import ErrorMente
+from . import precios
 from .negocio import ErrorNegocio
 from .relay_cliente import ErrorRelay
 from .taller import ErrorTaller
@@ -247,7 +248,7 @@ def crear_rutas(nucleo):
     async def negocio_hacer(que: str, req: Request):
         d, n = await cuerpo(req), nucleo.negocio
         hoja = {"escribir": lambda: n.escribir(d.get("texto")), "borrar": lambda: n.borrar(d["id"]) and {}, "cambiar": lambda: n.cambiar(**d),
-                "anotar": lambda: {"id": n.anotar_ficha(**d)},
+                "anotar": lambda: {"id": n.anotar_ficha(**d)}, "vender": lambda: precios.vender(n, **d), "precios": lambda: precios.cargar(n, d.get("lista") or ()),
                 "cuotas": lambda: n.poner_cuotas(**d) and {}, "contacto": lambda: n.guardar_contacto(**d), "borrar-contacto": lambda: n.borrar_contacto(d["id"]), "producto": lambda: n.guardar_producto(**d),
                 "copiar": lambda: {"ruta": n.copiar(), "error": n.error_copia}, "recuperar": lambda: {"cuantos": n.recuperar(str(d.get("texto") or ""))},
                 "borrar-producto": lambda: n.borrar_producto(d["id"]), "receta": lambda: n.guardar_receta(**d), "insumo": lambda: n.guardar_insumo(**d), "insumos": lambda: n.guardar_insumos(d["lista"]), "borrar-insumo": lambda: n.borrar_insumo(d["id"]), "nota": lambda: n.anotar_pedido(d["texto"]) if d.pop("pedido", 0) else {"id": n.guardar_nota(**d)}, "completar-pedido": lambda: n.completar_pedido(**d), "mirar-pedido": lambda: n.mirar_pedido(d["id"]), "vender-pedido": lambda: n.vender_pedido(**d), "no-repetir": lambda: n.no_repetir(d["id"]), "borrar-nota": lambda: n.borrar_nota(d["id"]), "meta": lambda: n.poner_meta(d.get("monto")),

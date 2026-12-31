@@ -3261,6 +3261,8 @@ class Negocio:
             raise ErrorNegocio("Escribí qué querés anotar.")
         if not leer_pedido(texto):
             texto = dictado.limpio(texto[:2000]) or texto
+        if (r := precios.contestar(self, texto)):
+            return r
         if t := dictado.cortesia(texto):
             return {"texto": t}
         r = entender(texto, self)
@@ -3269,7 +3271,11 @@ class Negocio:
         if r:
             if preguntas._INICIO.match(llano(preguntas._pelada(texto))) or "?" in texto or texto.startswith("ya "):
                 self.pregunta = (preguntas._pelada(texto), time.time())
-            return self.hacer(r)
+            return precios.preguntar(self, texto, self.hacer(r))
+        if l := precios.leer(texto, self):
+            return precios.anotar(self, l)
+        if x := precios.falta(texto):
+            return x
         if "?" in texto or "¿" in texto or re.match(r"(?:quien|cuant[oa]s?|que|como|cual|donde|por que|ayudame|haceme|escribime|dame|decime|armame) ", llano(texto)):
             return {"chat": texto}
         if re.match(r"(?:.{2,40} )?(?:me |nos )?devolvi(?:o|eron) (?:\d|" + "|".join(CANT) + r")\b", llano(texto)) and len(texto) < 80:
@@ -3281,8 +3287,8 @@ class Negocio:
         mid = self.guardar_nota(texto[:1].upper() + texto[1:])
         n = next(x for x in self.notas() if x["id"] == mid)
         if not n["para"] and not n["hora"] and not sena and (op := suelta(texto, self)):
-            return {"texto": "Lo guardé en Anotaciones. ¿O es una cuenta?", "nota": mid, "opciones": op}
+            return {"texto": "Lo guardé en Anotaciones. ¿O es otra cosa?", "nota": mid, "opciones": op + ([{"texto": "Son mis precios" if len(l) > 1 else "Es el precio", "frase": "mis precios: " + texto}] if (l := precios.leer("mis precios: " + texto, self)) else [])}
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

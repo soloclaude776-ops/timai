@@ -92,7 +92,6 @@ async function cambiarModo(modo) {
   await intentar(async () => {
     tomarFoto(await post("/api/config", { negocio: { modo } }));
     ir(modo === "empresa" ? "#/negocio" : "#/");
-    if (modo === "empresa" && !app.config.negocio.nombre && !app.config.negocio.rubro && await datosNegocio()) vistaActual?.alEvento?.("negocio");
   });
 }
 function selectorModo() {
@@ -267,7 +266,8 @@ function cuadroAnotar(recargar) {
       }
       const r = await post("/api/negocio/escribir", { texto });
       if (r.chat) return alChat(r.chat);
-      if (!r.falta) campo.value = "";
+      if (!r.falta || r.pide) campo.value = "";
+      campo.placeholder = r.pide || (r.falta ? campo.placeholder : DECIR[Math.floor(Math.random() * DECIR.length)]);
       const deshacer = async () => { await intentar(async () => { if (r.nota) { await post("/api/negocio/borrar-nota", { id: r.nota }); if (r.ids) for (const id of r.ids) await post("/api/negocio/borrar", { id }); } else if (r.fijo) { await post("/api/negocio/borrar-fijo", { id: r.fijo }); for (const id of r.ids || []) await post("/api/negocio/borrar", { id }); } else for (const id of r.ids || [r.id]) await post("/api/negocio/borrar", { id }); campo.value = plano(texto); contestar("Listo, lo saqué."); recargar(); }); };
       const quien = async () => { const x = await dialogo({ titulo: "El pedido", aceptar: "Guardar", campos: [{ id: "contacto", etiqueta: "¿De quién es?", valor: r.pedido.contacto }, { id: "para", etiqueta: "¿Para cuándo?", tipo: "fecha", valor: r.pedido.para }] }); if (x) await intentar(async () => { await post("/api/negocio/completar-pedido", { id: r.nota, contacto: x.contacto || "", para: x.para || "" }); r.pedido = { contacto: x.contacto || "", para: x.para || "" }; aviso("Guardado.", "ok"); recargar(); }); };
       contestar(r.texto, r.pedido ? boton("De quién y para cuándo", quien, { ico: "persona", clase: "btn chico" }) : "", r.pedido ? boton("Contestarle", () => contestarPedido(r.nota), { ico: "enviar", clase: "btn chico" }) : "", r.volver ? boton("Escribirles", () => intentar(async () => traerlos(await api("/api/negocio"))), { ico: "enviar", clase: "btn chico" }) : "", r.id && / te pagó /.test(r.texto) ? boton("Hacer el recibo", () => intentar(async () => { const d = await api("/api/negocio"); recibo(d, d.movimientos.find((m) => m.id === r.id)); }), { ico: "archivo", clase: "btn chico" }) : "", r.id || r.ids || r.nota || r.fijo ? boton("Deshacer", deshacer, { ico: "deshacer", clase: "btn chico" }) : r.vuelta ? boton("Deshacer", () => { campo.value = "deshacer"; return mandar(); }, { ico: "deshacer", clase: "btn chico" }) : "");
@@ -386,9 +386,12 @@ const HOJAS_NEG = {
     const [idea, pedido] = IDEAS_NEG[Math.floor(Date.parse(d.hoy) / 864e5) % IDEAS_NEG.length];
     const caja = el("section", { className: "tarjeta neg-idea" }, el("h2", {}, icono("foco", 19), el("span", { textContent: "Una idea para hoy" })), el("p", { textContent: idea }), boton("Hacerla con Timai", () => alChat(pedido), { ico: "chispa" }));
     const crear = el("section", {}, el("h2", { textContent: "Crear" }), el("div", { className: "neg-crear" }, [CREAR[0][1][0], CREAR[0][1][1], CREAR[0][1][2], CREAR[0][1][3], CREAR[2][1][0], CREAR[2][1][5]].map((x) => botonCrear(x, d)), el("a", { className: "btn", href: "#/negocio/crear", textContent: "Ver todo" })));
+    if (pideArranque(d)) return [arranqueNeg(d, recargar)];
+    const vender = mostrador(d, recargar);
+    if (!d.hay_algo && vender) return [vender, caja, crear];
     if (!d.hay_algo) return [el("section", { className: "tarjeta neg-empezar" }, el("h2", { textContent: "Anotá como hablás" }), el("p", { className: "tenue", textContent: "Escribilo arriba o decilo con el micrófono. Timai hace las cuentas." }),
       el("div", { className: "ideas izquierda" }, ["Vendí 3 tortas a 450", "Gasté 800 en harina", "Le vendí a Ana 2 tortas por 900, fiado", "Ana me pagó 500", "Pedido de Ana: 2 tortas para el sábado"].map((x) => el("button", { type: "button", className: "ficha", textContent: x, onclick: () => { const c = $(".neg-anotar input"); c.value = x; c.focus(); } })))), caja, crear];
-    return [el("div", { className: "neg-cifras" }, cifra("Vendiste hoy", plataNeg(h.ventas, M), h.gastos ? `Gastaste ${plataNeg(h.gastos, M)}` : "", "", "#/negocio/caja"), cifra("Vendiste este mes", plataNeg(t.ventas, M), `Gastaste ${plataNeg(t.gastos, M)}`, "", "#/negocio/caja"),
+    return [vender, el("div", { className: "neg-cifras" }, subirNeg(cifra("Vendiste hoy", plataNeg(h.ventas, M), h.gastos ? `Gastaste ${plataNeg(h.gastos, M)}` : "", "", "#/negocio/caja"), h.ventas, M), cifra("Vendiste este mes", plataNeg(t.ventas, M), `Gastaste ${plataNeg(t.gastos, M)}`, "", "#/negocio/caja"),
       cifra(t.queda < 0 ? "Vas abajo este mes" : "Te queda este mes", plataNeg(t.queda, M), "Ventas menos gastos", t.queda < 0 ? "mal" : "bien", "#/negocio/caja"), cifra("Te deben", plataNeg(d.me_deben, M), d.debo ? `Debés ${plataNeg(d.debo, M)}` : d.senas ? `Tenés ${plataNeg(d.senas, M)} en señas` : "", "", "#/negocio/personas")),
       d.analisis.meta ? el("section", { className: "tarjeta" }, barraMeta(d, recargar)) : null,
       ...cumplesInicio(d),
@@ -462,7 +465,7 @@ Vistas.negocio = {
       if (!vivo || n !== turno || !d) return;
       const [t, b] = TITULOS_NEG[hoja] || [d.config.nombre || "Mi negocio", d.config.rubro || "Tus cuentas y tus ideas, en un solo lugar."];
       const borrador = $("textarea", cuerpo)?.value;   // si llega un cambio de otro lado, no se pierde lo que estaba escribiendo
-      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" ? [boton("Copias", () => copiasNeg(recargar), { ico: "archivo", titulo: "Copias de seguridad" }), boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
+      titulo.replaceChildren(cabecera(t, b, ...(hoja === "inicio" && !pideArranque(d) ? [boton("Copias", () => copiasNeg(recargar), { ico: "archivo", titulo: "Copias de seguridad" }), boton("Datos del negocio", async () => { if (await datosNegocio()) recargar(); }, { ico: "ajustes" })] : [])));
       cuerpo.replaceChildren(...HOJAS_NEG[hoja](d, recargar, estado).filter(Boolean));
       if (borrador && $("textarea", cuerpo)) $("textarea", cuerpo).value = borrador;
     };

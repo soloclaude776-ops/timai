@@ -7,7 +7,7 @@ Producto: `9P9FJLK5NHVQ` · https://partner.microsoft.com/es-ES/dashboard/produc
 
 ## Cómo está
 
-- Envío 3 (0.9.60) aprobado el 30/12/2026. Envío 4 (0.9.70) mandado el 31/12/2026, en certificación.
+- Envío 3 (0.9.60) aprobado el 30/12/2026. Envío 4 (0.9.70) aprobado el 31/12/2026 en menos de media hora.
 - Los revisores entran con una cuenta de prueba cargada en *Información adicional sobre pruebas*. No borrarla ni cambiarle
   la contraseña mientras revisan. La clave de Groq tiene que seguir puesta en `timaitec.com/admin`.
 - Un paquete nuevo cada unas 10 versiones, siempre después de las pruebas grandes.

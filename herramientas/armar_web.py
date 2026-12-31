@@ -110,7 +110,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   </div>
   <div class="pie-col">
     <b>Conocé más</b>
-    <a href="/demo">Probalo en tu negocio</a><a href="/herramientas">Herramientas gratis</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
+    <a href="/caja">Tu caja en el celular</a><a href="/demo">Probalo en tu negocio</a><a href="/herramientas">Herramientas gratis</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -803,7 +803,7 @@ def desktop():
         "El agente de IA hecho en Uruguay, en tu PC. Pedí una página o un juego y miralo funcionar al lado mientras se escribe. Elegí entre nueve afiches con tus textos. "
         "Programá viendo cada cambio, y dejá tareas que se hacen solas aunque la PC esté apagada.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
-        f'<div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton" href="/demo">Probarlo en tu negocio</a></div>')
+        f'<div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton" href="/caja">Tu caja en el celular</a></div>')
     cuerpo += galeria([
         ("img/app-pagina.webp", "Un sistema solar que se mueve, abierto al lado de la charla", "Pedís una página y la ves andando"),
         ("img/app-piezas.webp", "Una caja con tapa en 3D, con sus medidas al costado para cambiarlas", "Piezas 3D: la girás, la medís y la imprimís"),
@@ -892,6 +892,7 @@ def desktop():
         ("Presupuestos en una frase", "Escribís «presupuesto para Ana: 2 tortas y 3 budines» y Timai lo arma con tus precios y el total. Lo revisás y lo copiás para WhatsApp o lo guardás en PDF."),
         ("Turnos", "Escribís «María tiene turno el martes a las 15» y Timai lo ordena por hora, te avisa media hora antes y te dice si ya tenías a alguien a esa hora. También te deja escrito el recordatorio para el cliente. Lo mandás vos."),
         ("Quién te paga y cuándo", "Escribís «Ana me debe 890 y me paga el viernes» y ese día Timai te avisa. Si no te pagó, te lo recuerda al otro día."),
+        ("Vendés tocando", "La primera vez elegís a qué te dedicás y ponés tus precios. Después tocás lo que vendiste, te dice el vuelto y queda anotado."),
         ("Cómo te pagaron", "Decile «vendí 2 tortas por transferencia» y después preguntale cuánto entró en efectivo, por transferencia, con tarjeta o por Mercado Pago."),
         ("Clientes que no volvieron", "Te muestra quién te compraba y hace más de un mes que no aparece, con un mensaje ya escrito para saludar. Lo mandás vos."),
         ("Le preguntás y contesta", "«¿Cuánto vendí en noviembre?», «¿cuánto gasté en harina?», «¿qué es lo que más vendo?». Contesta con tus números, sin usar IA."),
@@ -1114,6 +1115,7 @@ def privacidad():
       <li><b>Respuestas que reportás:</b> si marcás que una respuesta de la IA está mal, el motivo que elegís y ese texto.</li>
       <li><b>Ideas que nos mandás</b> desde el buzón de ideas: el tema, el texto, y tu nombre y email solo si los ponés.</li>
     </ul>
+    <p><b>La caja para el celular</b> (<a href="/caja">timaitec.com/caja</a>) guarda tus ventas, tus gastos, los nombres y los teléfonos que anotes solo en el navegador de tu celular. No nos llegan y no podemos verlos ni recuperarlos: si borrás los datos del navegador se pierden, así que guardá una copia desde Opciones. Si mandás un resumen o un recordatorio, va por la aplicación que elijas.</p>
     <p>No vendemos tus datos ni los usamos para publicidad. La analítica de la web es propia: no se comparte con Google, Meta ni otras redes.</p>
 
     <h3>Para qué los usamos</h3>
@@ -1453,7 +1455,7 @@ def demo():
         ("Se aprende en un rato", "No hay planillas ni menús raros. Si sabés mandar un mensaje, ya sabés usarla."),
         ("Gratis en la beta", "Se instala desde Microsoft Store en cualquier PC con Windows 10 u 11."),
     ])}
-    <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/desktop">Ver todo lo que hace</a></div>
+    <div class="acciones"><a class="boton principal" href="/caja">Abrir mi caja en el celular</a><a class="boton" href="{TIENDA}" target="_blank" rel="noopener">Instalar en la PC</a></div>
   </section>"""
     pagina("demo", "Probá Timai en tu negocio: demostración gratis", "Escribí «vendí 3 alfajores» y mirá cómo Timai lleva las cuentas de tu negocio. Demostración para tocar, sin instalar ni registrarte.", cuerpo, activo="desktop", imagen="img/app-empresa.webp")
 
@@ -1746,7 +1748,8 @@ def ia_para_pc():
 
 
 # ---------------------------------------------------------------- herramientas gratis: se usan sin cuenta ni instalar nada
-GRATIS = [  # (dirección, nombre, qué hace)
+GRATIS = [("caja", "Tu caja en el celular", "Tocás lo que vendiste y lleva las ventas, los gastos y el fiado. Anda sin internet."),
+    # (dirección, nombre, qué hace)
     ("tarjetas-para-estudiar", "Tarjetas para estudiar", "Pegás tu lista de preguntas y respuestas, repasás, te ponés a prueba y se las pasás a tus compañeros."),
     ("qr-wifi", "Cartel con el QR del wifi", "Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave."),
     ("carteles", "Carteles para tu negocio", "Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir."),
@@ -1932,16 +1935,16 @@ def herramientas_gratis():
   <section class="seccion">
     <h2 class="titulo">Todas juntas, y muchas más, en la app</h2>
     <p class="bajada">Timai Desktop se instala en Windows y le pedís las cosas escribiendo como hablás. Es gratis durante la beta.</p>
-    <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/demo">Probar la demostración</a></div>
+    <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/desktop">Ver todo lo que hace</a></div>
   </section>"""
-    pagina("herramientas", "Herramientas gratis: IVA, aguinaldo, carteles, QR de wifi y estudiar | Timai", "Calculadoras de IVA, aguinaldo y precio de venta, carteles, QR del wifi, tarjetas para estudiar y llavero 3D. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
+    pagina("herramientas", "Herramientas gratis: IVA, aguinaldo, carteles, QR de wifi y estudiar | Timai", "Tu caja en el celular, calculadoras de IVA, aguinaldo y precio de venta, carteles, QR del wifi y tarjetas para estudiar. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
 
 
 def mapa():
     """robots.txt y sitemap.xml: por acá empieza Google."""
     (WEB / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO}/sitemap.xml\n", encoding="utf-8")
     (WEB / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                     + "".join(f"  <url><loc>{u}</loc></url>\n" for u in PAGINAS if not u.endswith("/cuenta")) + "</urlset>\n", encoding="utf-8")
+                                     + "".join(f"  <url><loc>{u}</loc></url>\n" for u in [*PAGINAS, f"{SITIO}/caja"] if not u.endswith("/cuenta")) + "</urlset>\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
