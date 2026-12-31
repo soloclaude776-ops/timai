@@ -4,7 +4,7 @@
   const raiz = document.getElementById("probar3d");
   if (!raiz || !window.Worker) return;
   const el = (t, p, ...h) => { const e = Object.assign(document.createElement(t), p || {}); e.append(...h.filter((x) => x != null)); return e; };
-  const NOMBRES = ["Llavero con nombre", "Caja con tapa", "Maceta con plato", "Soporte para celular"];
+  const NOMBRES = raiz.dataset.piezas ? raiz.dataset.piezas.split("|") : ["Llavero con nombre", "Caja con tapa", "Maceta con plato", "Soporte para celular"];
   const marco = raiz.querySelector(".p3-marco"), panel = raiz.querySelector(".p3-panel"), estado = raiz.querySelector(".p3-estado"), base = document.querySelector("script[src*='probar3d.js']").src;
   let doc = null, visor = null, w = null, n = 0, ocupado = false, pendiente = null, primera = true, reloj = 0, tocado = false, pide = 0;
   const cargar = (s) => new Promise((ok, mal) => document.body.append(el("script", { src: new URL(s, base).href, onload: ok, onerror: mal })));

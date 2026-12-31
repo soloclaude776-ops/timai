@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "16"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "17"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -110,7 +110,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   </div>
   <div class="pie-col">
     <b>Conocé más</b>
-    <a href="/demo">Probalo en tu negocio</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
+    <a href="/demo">Probalo en tu negocio</a><a href="/herramientas">Herramientas gratis</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
   </div>
   <div class="pie-col">
     <b>Legal</b>
@@ -124,7 +124,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 
 <script src="ojos.js?v=1"></script>
 <script src="sitio.js?v={V}"></script>
-<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
+<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
 <script src="ojos-foto.js?v=''' + V + '''"></script>''' if ojos else ""}
 </body>
 </html>
@@ -194,13 +194,13 @@ def bloque_privacidad(ancla, puntos):
   </section>"""
 
 
-def probar_3d():
+def probar_3d(titulo="Probalo acá: poné tu nombre", piezas="", h="h2"):
     """La pieza que se puede tocar: usa el mismo motor que la app (se copia de ahí)."""
     for n in ("pieza3d.js", "visor3d.js", "piezas-listas.js"):
         (WEB / n).write_bytes((WEB.parent / "escritorio" / "timai_print" / "web" / n).read_bytes())
-    return """
-  <section id="probar3d" class="seccion">
-    <h2 class="titulo">Probalo acá: poné tu nombre</h2>
+    return f"""
+  <section id="probar3d" class="seccion"{f' data-piezas="{piezas}"' if piezas else ""}>
+    <{h} class="titulo">{titulo}</{h}>
     <div class="p3">
       <div class="p3-marco cargando"><canvas></canvas><small class="p3-estado" role="status"></small></div>
       <div class="p3-lado">
@@ -352,6 +352,11 @@ def inicio():
       <div class="flecha">internet</div>
       <div class="nodo"><b>Tu celular</b><span>desde donde estés</span></div>
     </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Gratis, para usar ahora</h2>
+    {lista_gratis()}
   </section>
 
   <section class="seccion">
@@ -1073,7 +1078,7 @@ def print_():
 def privacidad():
     cuerpo = f"""  <article class="legal">
     <h1>Política de privacidad</h1>
-    <p class="nota">Última actualización: 24 de diciembre de 2026 (versión 11)</p>
+    <p class="nota">Última actualización: 31 de diciembre de 2026 (versión 12)</p>
 
     <p>En Timai Tec («nosotros») hacemos Timai Tech, Timai Glasses, Timai Module, Timai Desktop, Timai Print, Timai Cam, Timai Plug, Timai Sense y Timai Button. Esta política explica qué
     datos usamos, para qué, con quién los compartimos y qué derechos tenés. Tiene una parte general, que vale para todo, y
@@ -1121,8 +1126,7 @@ def privacidad():
     <h3>Con quién se comparten</h3>
     <p>Usamos estos proveedores, que tratan datos solo para prestarnos el servicio:</p>
     <ul>
-      <li><b>Render</b> (Estados Unidos): aloja este sitio web.</li>
-      <li><b>Hostinger</b>: aloja el servidor que conecta tu PC con tu celular y corre tus tareas programadas y los recordatorios que elijas recibir en el celular.</li>
+      <li><b>Contabo</b> (Alemania): aloja este sitio web y el servidor que conecta tu PC con tu celular y corre tus tareas programadas y los recordatorios que elijas recibir en el celular.</li>
       <li><b>Neon</b> (Estados Unidos): guarda la base de datos de cuentas.</li>
       <li><b>Google, Apple y Mozilla</b>: entregan las notificaciones a tu celular o navegador.</li>
       <li><b>Groq</b> (Estados Unidos): hace funcionar la IA incluida de Timai Desktop. Recibe, a través de nuestro servidor, lo que le escribís, la parte de la charla que hace falta, lo que guardaste en Memoria y el texto de los archivos que sumás. Si le hablás, el audio de cada frase para pasarlo a texto. Si le pedís que navegue por vos, tu pedido y el texto de las páginas que va abriendo. No le mandamos tu nombre, tu email ni tu cuenta. No le pases datos delicados.</li>
@@ -1734,6 +1738,130 @@ def ia_para_pc():
                                                                              {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": p, "acceptedAnswer": {"@type": "Answer", "text": r}} for p, r in dudas]}))
 
 
+# ---------------------------------------------------------------- herramientas gratis: se usan sin cuenta ni instalar nada
+GRATIS = [  # (dirección, nombre, qué hace)
+    ("qr-wifi", "Cartel con el QR del wifi", "Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave."),
+    ("carteles", "Carteles para tu negocio", "Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir."),
+    ("precio-de-venta", "¿Cuánto cobro?", "Ponés lo que gastaste y tu tiempo, y te dice a qué precio venderlo para que te quede ganancia."),
+    ("llavero-con-nombre", "Llavero 3D con tu nombre", "Escribís el nombre, lo girás en la pantalla y bajás el archivo para imprimir."),
+]
+
+
+def lista_gratis(menos=""):
+    return '<div class="g-lista">' + "".join(f'<a href="/{u}"><b>{n}</b><span>{q}</span></a>' for u, n, q in GRATIS if u != menos) + "</div>"
+
+
+def gratis(nombre, titulo, descripcion, herramienta, pasos, dudas, cierre):
+    """Una página de herramienta: primero se usa, después se explica."""
+    app = {"@type": "WebApplication", "name": next(n for u, n, _ in GRATIS if u == nombre), "url": f"{SITIO}/{nombre}", "description": descripcion, "inLanguage": "es-UY", "applicationCategory": "UtilitiesApplication",
+           "operatingSystem": "Cualquiera con navegador", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "UYU"}, "publisher": {"@id": f"{SITIO}/#timai"}}
+    faq = {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in dudas]}
+    cuerpo = f"""{herramienta}
+  <section class="seccion">
+    <h2 class="titulo">Cómo se usa</h2>
+    {funciones(pasos)}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    {preguntas(dudas)}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">{cierre[0]}</h2>
+    <p class="bajada">{cierre[1]}</p>
+    <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar Timai gratis</a><a class="boton" href="/desktop">Ver qué hace</a></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Más herramientas gratis</h2>
+    {lista_gratis(nombre)}
+  </section>"""
+    pagina(nombre, titulo, descripcion, cuerpo, imagen=f"img/gratis-{nombre}.jpg", extra_head=datos_para_buscadores(ORGANIZACION, app, faq))
+
+
+def hoja_cartel(tipo, titulo, bajada):
+    return f"""  <section class="seccion">
+    <h1 class="titulo">{titulo}</h1>
+    <p class="bajada">{bajada}</p>
+    <div class="g" data-gratis="{tipo}">
+      <div class="g-elegir" role="group" aria-label="Elegí el cartel"></div>
+      <div class="g-caja"><div class="g-datos"></div></div>
+      <div class="g-caja g-fija">
+        <div class="g-vista"><canvas width="1240" height="1754" role="img"></canvas></div>
+        <div class="acciones"><button type="button" class="boton principal g-imprimir">Imprimir</button><button type="button" class="boton g-bajar">Bajar la imagen</button></div>
+        <p class="g-aviso" role="status"></p>
+      </div>
+    </div>
+  </section>
+"""
+
+
+def herramientas_gratis():
+    for n in ("placas.js", "qr.js", "cartel.js"):   # el mismo dibujo que en la app
+        (WEB / n).write_bytes((WEB.parent / "escritorio" / "timai_print" / "web" / n).read_bytes())
+    sin_cuenta = ("¿Tengo que registrarme o pagar?", "No. Se usa en esta página, sin cuenta y sin pagar.")
+    gratis("qr-wifi", "QR del wifi gratis: hacé el cartel e imprimilo | Timai", "Escribí el nombre de tu red y la clave, y te queda un cartel A4 con el código QR para conectarse al wifi. Gratis, sin registrarte y sin que la clave salga de tu dispositivo.",
+           hoja_cartel("wifi", "El QR de tu wifi, en un cartel", "Lo pegás en el local o en tu casa. Apuntan con la cámara y se conectan. La clave no sale de esta página."),
+           [("Escribí tu red", "El nombre tal cual lo muestra el celular, y la clave si tiene."), ("Elegí cómo queda", "Con la clave escrita o solo el código, parado o acostado, en blanco para gastar menos tinta."), ("Imprimilo y probalo", "Antes de pegarlo, conectate vos con el código. Así sabés que la clave está bien escrita.")],
+           [("¿Alguien ve mi clave?", "Nosotros no: el código se dibuja en tu navegador y la clave no se manda a ningún servidor. Quien vea o escanee el cartel sí puede conocerla, así que conviene usar una red para visitas."),
+            ("¿Funciona en cualquier celular?", "En la mayoría de los iPhone y Android actuales alcanza con abrir la cámara. En algunos más viejos hace falta una aplicación para leer códigos."),
+            ("¿El código vence?", "No. Sirve mientras no cambies el nombre de la red ni la clave. Si cambiás algo, hacé otro."), sin_cuenta],
+           ("¿Tenés un negocio?", "Timai Desktop también hace el QR de tu WhatsApp, tus publicaciones con precio y las cuentas del día. Le escribís como hablás."))
+    gratis("carteles", "Carteles para negocios gratis, para imprimir en A4 | Timai", "Hacé un cartel de cerrado por vacaciones, horarios, oferta, formas de pago o se busca ayudante. Escribís, elegís el color y lo imprimís en A4. Gratis y sin registrarte.",
+           hoja_cartel("cartel", "Carteles para tu negocio", "Elegís uno, cambiás el texto y lo imprimís. Las letras se acomodan solas para que entre todo."),
+           [("Elegí el cartel", "Vacaciones, ya vuelvo, horarios, oferta, formas de pago, lo que hay hoy, se busca o uno tuyo."), ("Cambiá el texto", "Lo ves al lado mientras escribís, con el nombre de tu local si querés."), ("Imprimí o bajalo", "Sale en una hoja A4. También podés bajar la imagen y mandarla por WhatsApp.")],
+           [("¿Cómo lo guardo en PDF?", "Tocá Imprimir y, donde se elige la impresora, poné «Guardar como PDF»."), ("¿Sale con marca?", "Abajo dice chiquito «Hecho gratis en timaitec.com». Si no lo querés, sacá el tilde y desaparece."), ("¿Puedo usarlo desde el celular?", "Sí. Bajá la imagen y mandala a la impresora o a donde te impriman."), sin_cuenta],
+           ("Pedíselo a Timai", "En la app escribís «haceme un cartel de cerrado hasta el 10 de enero» y ya está armado. También lleva las cuentas, hace recibos y prepara lo que publicás."))
+    calculo = """  <section class="seccion">
+    <h1 class="titulo">¿Cuánto cobro por lo que hago?</h1>
+    <p class="bajada">Poné lo que gastaste y el tiempo que te lleva. Te dice a qué precio venderlo para que te quede ganancia.</p>
+    <div class="g" data-gratis="precio">
+      <div class="g-caja">
+        <h2>Lo que usaste</h2>
+        <div class="g-filas"></div>
+        <div class="acciones"><button type="button" class="boton g-sumar">Sumar otro</button><button type="button" class="boton g-vaciar">Empezar de cero</button></div>
+        <h2>Lo demás</h2>
+        <div class="g-numeros"></div>
+        <p class="nota">Lo que ves es un ejemplo: cambialo por lo tuyo. «Traía» y «Usaste» van en la misma medida: gramos con gramos, metros con metros.</p>
+      </div>
+      <div class="g-caja g-fija">
+        <h2>Cobralo a</h2>
+        <output class="g-precio">—</output>
+        <dl class="g-detalle"></dl>
+        <div class="acciones"><button type="button" class="boton principal g-copiar">Copiar el resultado</button></div>
+        <p class="g-aviso" role="status"></p>
+        <p class="nota">Está redondeado para arriba. No incluye impuestos.</p>
+      </div>
+    </div>
+  </section>
+"""
+    gratis("precio-de-venta", "Calculadora de precio de venta: cuánto cobrar | Timai", "Calculá a cuánto vender tortas, artesanías o cualquier cosa que hagas: materiales, horas de trabajo, ganancia y comisión. Gratis, sin planillas y sin registrarte.", calculo,
+           [("Cargá los materiales", "Cuánto pagaste el paquete, cuánto traía y cuánto usaste. La parte que corresponde la saca sola."), ("Sumá tu tiempo", "Tus horas también son un gasto. Si no las contás, estás trabajando gratis."), ("Elegí la ganancia", "Es lo que queda después de cubrir todo. Movela hasta que el precio te cierre.")],
+           [("¿Qué cuenta hace?", "Suma materiales, trabajo y otros gastos, y lo divide por las unidades. A eso le agrega la ganancia que elegiste y, si hay comisión, sube el precio para que la comisión no se la coma."),
+            ("¿Qué ganancia conviene poner?", "Depende de lo que vendas y de cuánto cobran cerca tuyo. Probá con dos o tres porcentajes y compará con esos precios."),
+            ("¿Por qué la comisión no se suma y listo?", "Porque se cobra sobre el precio final. Con 10 % de comisión, sumarle 10 % al costo no alcanza para cubrirla."),
+            ("¿Incluye los impuestos?", "No. Si facturás, preguntale a tu contador cuánto tenés que sumar."), sin_cuenta],
+           ("Que la cuenta se haga sola", "En Timai Desktop escribís «vendí 3 tortas a 900» y queda anotado. Después le preguntás cuánto ganaste en el mes. Las cuentas quedan en tu PC."))
+    gratis("llavero-con-nombre", "Llavero 3D con tu nombre: diseñalo y bajalo gratis | Timai", "Escribí un nombre, mirá el llavero en 3D y bajá el archivo 3MF para imprimirlo en Bambu Studio, Orca o Cura. Gratis, en español y sin registrarte.",
+           probar_3d("Un llavero con tu nombre", "Llavero con nombre|Cartel de escritorio", "h1"),
+           [("Escribí el nombre", "Aparece en relieve sobre el llavero mientras lo escribís."), ("Movés las medidas", "Largo, ancho y grosor. Giralo con el mouse o con el dedo para verlo de todos lados."), ("Bajalo e imprimí", "Es un archivo 3MF, en milímetros. Lo abrís con el programa de tu impresora.")],
+           [("¿Necesito una impresora 3D?", "Para tenerlo en la mano, sí. Si no tenés, podés bajar el archivo y llevarlo a un lugar que imprima."), ("¿Con qué programa se abre?", "Con Bambu Studio, OrcaSlicer, PrusaSlicer o Cura, que son gratis."), ("¿Puedo vender los que imprima?", "Sí, los llaveros que hagas con tu texto son tuyos. Tené cuidado con marcas y nombres registrados."), sin_cuenta],
+           ("Pedile la pieza que necesites", "En Timai Desktop escribís «un soporte para el celular de 8 cm» y te arma la pieza. Después la estirás hasta que quede como querés."))
+    cuerpo = f"""  <section class="seccion">
+    <h1 class="titulo">Herramientas gratis</h1>
+    <p class="bajada">Se usan acá mismo, sin cuenta y sin instalar nada. Lo que escribís no sale de tu navegador.</p>
+    {lista_gratis()}
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Todas juntas, y muchas más, en la app</h2>
+    <p class="bajada">Timai Desktop se instala en Windows y le pedís las cosas escribiendo como hablás. Es gratis durante la beta.</p>
+    <div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar gratis</a><a class="boton" href="/demo">Probar la demostración</a></div>
+  </section>"""
+    pagina("herramientas", "Herramientas gratis en español: QR de wifi, carteles y precios | Timai", "QR del wifi, carteles para tu negocio, calculadora de precio de venta y llavero 3D con tu nombre. Gratis, sin cuenta y sin instalar nada.", cuerpo, imagen="img/gratis-carteles.jpg")
+
+
 def mapa():
     """robots.txt y sitemap.xml: por acá empieza Google."""
     (WEB / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO}/sitemap.xml\n", encoding="utf-8")
@@ -1745,4 +1873,4 @@ if __name__ == "__main__":
     admin()
     conector()
     inicio(); tech(); glasses(); module(); desktop(); print_(); cam(); ecosistema(); demo(); ideas(); cuenta(); privacidad(); cookies()
-    agente(); programar(); aprender(); ia_para_pc(); mapa()
+    agente(); programar(); aprender(); ia_para_pc(); herramientas_gratis(); mapa()

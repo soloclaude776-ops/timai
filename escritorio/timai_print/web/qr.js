@@ -59,6 +59,7 @@ function feoQR(m) {
 }
 /** Lo dibuja con su margen blanco, en un cuadrado de `lado`. Cada cuadradito mide un número entero: así no queda borroso. */
 function dibujarQR(x, m, izq, arriba, lado) {
+  izq = Math.round(izq); arriba = Math.round(arriba);   // con medio punto quedaban rayitas entre los cuadrados
   const u = Math.floor(lado / (m.length + 8)), corre = Math.floor((lado - u * m.length) / 2);
   x.fillStyle = "#fff"; x.fillRect(izq, arriba, lado, lado); x.fillStyle = "#000";
   m.forEach((f, i) => f.forEach((n, j) => { if (n) x.fillRect(izq + corre + j * u, arriba + corre + i * u, u, u); }));

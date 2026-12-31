@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calculadora de precio de venta: cuánto cobrar | Timai</title>
+  <meta name="description" content="Calculá a cuánto vender tortas, artesanías o cualquier cosa que hagas: materiales, horas de trabajo, ganancia y comisión. Gratis, sin planillas y sin registrarte.">
+  <link rel="canonical" href="https://timaitec.com/precio-de-venta">
+  <meta name="theme-color" content="#141619">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <link rel="icon" href="icono-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Timai">
+  <meta property="og:locale" content="es_UY">
+  <meta property="og:url" content="https://timaitec.com/precio-de-venta">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta property="og:title" content="Calculadora de precio de venta: cuánto cobrar | Timai">
+  <meta property="og:description" content="Calculá a cuánto vender tortas, artesanías o cualquier cosa que hagas: materiales, horas de trabajo, ganancia y comisión. Gratis, sin planillas y sin registrarte.">
+  <meta property="og:image" content="https://timaitec.com/img/gratis-precio-de-venta.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=17">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://timaitec.com/#timai", "name": "Timai Tec", "alternateName": ["Timai", "TimAI", "TimAI Tec", "TimAI Tech"], "sameAs": ["https://www.instagram.com/timai_tec/"], "url": "https://timaitec.com/", "logo": "https://timaitec.com/img/conector.png", "description": "Timai es un agente de inteligencia artificial hecho en Uruguay por uruguayos, en español rioplatense.", "foundingLocation": {"@type": "Country", "name": "Uruguay"}, "areaServed": ["UY", "AR"], "knowsLanguage": "es-UY"}, {"@type": "WebApplication", "name": "¿Cuánto cobro?", "url": "https://timaitec.com/precio-de-venta", "description": "Calculá a cuánto vender tortas, artesanías o cualquier cosa que hagas: materiales, horas de trabajo, ganancia y comisión. Gratis, sin planillas y sin registrarte.", "inLanguage": "es-UY", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Cualquiera con navegador", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "UYU"}, "publisher": {"@id": "https://timaitec.com/#timai"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "¿Qué cuenta hace?", "acceptedAnswer": {"@type": "Answer", "text": "Suma materiales, trabajo y otros gastos, y lo divide por las unidades. A eso le agrega la ganancia que elegiste y, si hay comisión, sube el precio para que la comisión no se la coma."}}, {"@type": "Question", "name": "¿Qué ganancia conviene poner?", "acceptedAnswer": {"@type": "Answer", "text": "Depende de lo que vendas y de cuánto cobran cerca tuyo. Probá con dos o tres porcentajes y compará con esos precios."}}, {"@type": "Question", "name": "¿Por qué la comisión no se suma y listo?", "acceptedAnswer": {"@type": "Answer", "text": "Porque se cobra sobre el precio final. Con 10 % de comisión, sumarle 10 % al costo no alcanza para cubrirla."}}, {"@type": "Question", "name": "¿Incluye los impuestos?", "acceptedAnswer": {"@type": "Answer", "text": "No. Si facturás, preguntale a tu contador cuánto tenés que sumar."}}, {"@type": "Question", "name": "¿Tengo que registrarme o pagar?", "acceptedAnswer": {"@type": "Answer", "text": "No. Se usa en esta página, sin cuenta y sin pagar."}}]}]}</script>
+</head>
+<body>
+
+<header class="nav">
+  <a class="marca" href="/" aria-label="Timai Tec, inicio">
+    <img data-vivo src="icono.svg?v=5" alt="Timai" width="34" height="34">
+    <span>timai tec</span>
+  </a>
+  <nav class="links" aria-label="Productos">
+    <a href="/tech">Tech</a>
+    <a href="/glasses">Glasses</a>
+    <a href="/module">Module</a>
+    <a href="/desktop">Desktop</a>
+    <a href="/print">Print</a>
+    <a href="/cam">Cam</a>
+    <a href="/ecosistema">Ecosistema</a>
+    <a href="/ideas">Ideas</a>
+  </nav>
+  <a class="pastilla entrar" href="/cuenta">Entrar</a>
+</header>
+
+<main>
+  <section class="seccion">
+    <h1 class="titulo">¿Cuánto cobro por lo que hago?</h1>
+    <p class="bajada">Poné lo que gastaste y el tiempo que te lleva. Te dice a qué precio venderlo para que te quede ganancia.</p>
+    <div class="g" data-gratis="precio">
+      <div class="g-caja">
+        <h2>Lo que usaste</h2>
+        <div class="g-filas"></div>
+        <div class="acciones"><button type="button" class="boton g-sumar">Sumar otro</button><button type="button" class="boton g-vaciar">Empezar de cero</button></div>
+        <h2>Lo demás</h2>
+        <div class="g-numeros"></div>
+        <p class="nota">Lo que ves es un ejemplo: cambialo por lo tuyo. «Traía» y «Usaste» van en la misma medida: gramos con gramos, metros con metros.</p>
+      </div>
+      <div class="g-caja g-fija">
+        <h2>Cobralo a</h2>
+        <output class="g-precio">—</output>
+        <dl class="g-detalle"></dl>
+        <div class="acciones"><button type="button" class="boton principal g-copiar">Copiar el resultado</button></div>
+        <p class="g-aviso" role="status"></p>
+        <p class="nota">Está redondeado para arriba. No incluye impuestos.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Cómo se usa</h2>
+    <div class="funciones"><div class="funcion"><h3>Cargá los materiales</h3><p>Cuánto pagaste el paquete, cuánto traía y cuánto usaste. La parte que corresponde la saca sola.</p></div><div class="funcion"><h3>Sumá tu tiempo</h3><p>Tus horas también son un gasto. Si no las contás, estás trabajando gratis.</p></div><div class="funcion"><h3>Elegí la ganancia</h3><p>Es lo que queda después de cubrir todo. Movela hasta que el precio te cierre.</p></div></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Preguntas</h2>
+    <div class="preguntas"><details><summary>¿Qué cuenta hace?</summary><p>Suma materiales, trabajo y otros gastos, y lo divide por las unidades. A eso le agrega la ganancia que elegiste y, si hay comisión, sube el precio para que la comisión no se la coma.</p></details><details><summary>¿Qué ganancia conviene poner?</summary><p>Depende de lo que vendas y de cuánto cobran cerca tuyo. Probá con dos o tres porcentajes y compará con esos precios.</p></details><details><summary>¿Por qué la comisión no se suma y listo?</summary><p>Porque se cobra sobre el precio final. Con 10 % de comisión, sumarle 10 % al costo no alcanza para cubrirla.</p></details><details><summary>¿Incluye los impuestos?</summary><p>No. Si facturás, preguntale a tu contador cuánto tenés que sumar.</p></details><details><summary>¿Tengo que registrarme o pagar?</summary><p>No. Se usa en esta página, sin cuenta y sin pagar.</p></details></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Que la cuenta se haga sola</h2>
+    <p class="bajada">En Timai Desktop escribís «vendí 3 tortas a 900» y queda anotado. Después le preguntás cuánto ganaste en el mes. Las cuentas quedan en tu PC.</p>
+    <div class="acciones"><a class="boton principal" href="https://apps.microsoft.com/detail/9P9FJLK5NHVQ" target="_blank" rel="noopener">Instalar Timai gratis</a><a class="boton" href="/desktop">Ver qué hace</a></div>
+  </section>
+
+  <section class="seccion">
+    <h2 class="titulo">Más herramientas gratis</h2>
+    <div class="g-lista"><a href="/qr-wifi"><b>Cartel con el QR del wifi</b><span>Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave.</span></a><a href="/carteles"><b>Carteles para tu negocio</b><span>Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir.</span></a><a href="/llavero-con-nombre"><b>Llavero 3D con tu nombre</b><span>Escribís el nombre, lo girás en la pantalla y bajás el archivo para imprimir.</span></a></div>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="pie-col">
+    <div class="marca"><img data-vivo src="icono.svg?v=5" alt="Timai" width="24" height="24"><span>timai tec</span></div>
+    <p>El agente de IA hecho en Uruguay, por uruguayos. 100% rioplatense.</p>
+  </div>
+  <div class="pie-col">
+    <b>Productos</b>
+    <a href="/tech">Timai Tech</a><a href="/glasses">Timai Glasses</a><a href="/module">Timai Module</a>
+    <a href="/desktop">Timai Desktop</a><a href="/print">Timai Print</a>
+    <a href="/cam">Timai Cam</a><a href="/ecosistema">Plug · Sense · Button</a>
+    <a href="/ideas">Proponé una idea</a>
+  </div>
+  <div class="pie-col">
+    <b>Conocé más</b>
+    <a href="/demo">Probalo en tu negocio</a><a href="/herramientas">Herramientas gratis</a><a href="/agente">Qué es Timai</a><a href="/programar">Programar con Timai</a><a href="/aprender">Aprender a programar</a><a href="/ia-para-pc">IA para tu PC: guía</a>
+  </div>
+  <div class="pie-col">
+    <b>Legal</b>
+    <a href="/privacidad">Política de privacidad</a><a href="/cookies">Política de cookies</a>
+    <a href="/cookies" data-cookies>Configurar cookies</a>
+    <a href="https://www.instagram.com/timai_tec/" target="_blank" rel="noopener">Instagram</a>
+    <a href="mailto:privacidad@timaitec.com">privacidad@timaitec.com</a>
+  </div>
+  <span class="pie-copy">© 2026 Timai Tec</span>
+</footer>
+
+<script src="ojos.js?v=1"></script>
+<script src="sitio.js?v=17"></script>
+<script src="movimiento.js?v=17"></script><script src="gratis.js?v=17"></script>
+</body>
+</html>
