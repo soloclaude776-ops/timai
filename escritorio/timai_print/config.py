@@ -20,8 +20,8 @@ ARCHIVO = CARPETA / "config.json"
 
 # Servidor que comunica la PC con el celular. La dirección vigente se lee de timaitec.com/servidor.json;
 # esta es la que se usa si esa página no responde.
-RELAY_OFICIAL = "https://timai.187-4-210-106.sslip.io"
-RELAY_VIEJOS = {"https://timai-print.onrender.com"}
+RELAY_OFICIAL = "https://timai.5-189-168-144.sslip.io"
+RELAY_VIEJOS = {"https://timai-print.onrender.com", "https://timai.187-4-210-106.sslip.io"}
 
 # Datos secretos: se guardan cifrados con DPAPI y nunca se mandan a la interfaz.
 SECRETOS = [("impresora", "codigo_acceso"), ("groq", "clave"), ("relay", "token"), ("ia", "gemini_clave"), ("ia", "otra_clave")]

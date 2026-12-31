@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var LOCAL = location.hostname === "127.0.0.1";  // prueba local con el relay en el puerto 8791
-  var API = LOCAL ? "http://127.0.0.1:8791" : "https://timai.187-4-210-106.sslip.io";
+  var API = LOCAL ? "http://127.0.0.1:8791" : "https://timai.5-189-168-144.sslip.io";
   var APP = API + "/", AQUI = location.origin + "/cuenta";
   var NOMBRES = { tech: "Timai Tech", glasses: "Timai Glasses", module: "Timai Module", cam: "Timai Cam",
                   plug: "Timai Plug", sense: "Timai Sense", button: "Timai Button" };

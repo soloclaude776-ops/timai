@@ -8,7 +8,7 @@ Cada página se escribe completa en web/<nombre>.html. Editar acá, no en los .h
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-APP = "https://timai.187-4-210-106.sslip.io"
+APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
 V = "16"  # versión de estilo.css / sitio.js (subir al cambiarlos)
