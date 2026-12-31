@@ -1,7 +1,7 @@
 "use strict";
 // Armazón de la ventana: menú, secciones, conexión en vivo, cuenta, voz y búsqueda rápida.
 
-const MENU = [["chat", "Chat nuevo", "mas"], ["proyectos", "Proyectos", "proyectos"], ["codigo", "Código", "codigo"], ["diseno", "Diseño", "diseno"], ["fotos", "Fotos", "imagen"], ["repaso", "Repaso", "libro"], ["piezas", "Piezas 3D", "cubo"], ["navegador", "Navegador", "globo"], ["tareas", "Tareas", "reloj"], ["conectores", "Conectores", "enchufe"], ["impresora", "Impresora 3D", "impresora"], ["dispositivos", "Dispositivos", "dispositivos"], ["lab", "Laboratorio", "lab"]];
+const MENU = [["chat", "Chat nuevo", "mas"], ["proyectos", "Proyectos", "proyectos"], ["codigo", "Código", "codigo"], ["diseno", "Diseño", "diseno"], ["fotos", "Fotos", "imagen"], ["curriculum", "Currículum", "archivo"], ["repaso", "Repaso", "libro"], ["piezas", "Piezas 3D", "cubo"], ["navegador", "Navegador", "globo"], ["tareas", "Tareas", "reloj"], ["conectores", "Conectores", "enchufe"], ["impresora", "Impresora 3D", "impresora"], ["dispositivos", "Dispositivos", "dispositivos"], ["lab", "Laboratorio", "lab"]];
 
 function cabecera(titulo, bajada, ...acciones) {
   return el("header", { className: "vista-titulo" }, el("div", {}, el("h1", { textContent: titulo }), bajada ? el("p", { className: "tenue", textContent: bajada }) : null), acciones.length ? el("div", { className: "fila" }, acciones) : null);
@@ -48,7 +48,7 @@ function armarMenu() {
   pintarPie();
 }
 // Personal muestra todo; Empresa, solo lo del negocio (ver negocio.js).
-const MENU_MAS = ["fotos", "navegador", "conectores", "impresora", "dispositivos", "lab"];
+const MENU_MAS = ["fotos", "curriculum", "navegador", "conectores", "impresora", "dispositivos", "lab"];
 function pintarNav() {
   const empresa = app.modo === "empresa";
   const link = ([id, texto, ico]) => el("a", { className: "lado-item", href: id === "chat" ? "#/" : `#/${id}`, title: texto, data: { id } }, icono(ico), el("span", { textContent: texto }), id === "tareas" ? el("b", { className: "cuenta-n", hidden: true }) : null);

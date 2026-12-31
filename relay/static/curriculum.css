@@ -1,0 +1,20 @@
+/* Currículum: lo usan la app, el celular y timaitec.com/curriculum. Solo toma los colores que tienen los tres. */
+.cv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.cv-datos { display: grid; gap: 14px; min-width: 0; }
+.cv-datos section { background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.cv h2 { font-size: 18px; line-height: 1.25; margin: 0; letter-spacing: 0; }
+.cv-campo { display: grid; gap: 5px; min-width: 0; font-size: 14px; color: var(--tenue); } .cv-campo small { font-size: 13px; }
+.cv input:not([type=checkbox]):not([type=file]), .cv textarea { width: 100%; min-width: 0; font: inherit; font-size: 16px; line-height: 1.4; color: var(--crema, var(--texto)); background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; }
+.cv textarea { resize: vertical; } .cv ::placeholder { color: var(--tenue); opacity: .75; font-style: italic; }
+.cv input:focus-visible, .cv textarea:focus-visible, .cv button:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.cv-fila, .cv-fichas { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .cv-fila > input { flex: 1 1 160px; width: auto !important; }
+.cv-btn { font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; min-height: 42px; padding: 9px 15px; border-radius: 10px; border: 1px solid var(--borde); background: none; color: inherit; cursor: pointer; }
+.cv-btn:hover { border-color: var(--acento); } .cv-btn.chico { font-size: 14px; min-height: 38px; padding: 7px 12px; } .cv-btn.ficha { border-radius: 999px; font-size: 14px; }
+.cv-btn[aria-pressed=true] { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); } .cv-btn.primario { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento, #06201c); font-weight: 600; }
+.cv-color { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--superficie); outline: 1px solid var(--borde); cursor: pointer; padding: 0; } .cv-color[aria-pressed=true] { outline: 3px solid var(--acento); }
+.cv-lista { display: grid; gap: 12px; } .cv-lista > .cv-btn { justify-self: start; } .cv-uno { display: grid; gap: 10px; border-left: 2px solid var(--borde); padding-left: 14px; }
+.cv-tilde { display: flex; gap: 10px; align-items: center; cursor: pointer; min-height: 32px; } .cv-tilde input { width: 19px; height: 19px; accent-color: var(--acento); }
+.cv-nota, .cv-aviso { margin: 0; font-size: 14px; color: var(--tenue); } .cv-aviso { color: inherit; } .cv-aviso:empty { display: none; }
+.cv-vista { position: sticky; top: var(--cv-arriba, 16px); display: grid; gap: 12px; min-width: 0; } .cv-hojas { display: grid; gap: 14px; max-height: calc(100vh - 210px); overflow: auto; justify-items: center; }
+.cv-hojas canvas { display: block; width: 100%; max-width: 560px; height: auto; border-radius: 6px; border: 1px solid var(--borde); }
+@media (max-width: 820px) { .cv { grid-template-columns: minmax(0, 1fr); } .cv-vista { position: static; } .cv-hojas { max-height: none; } }

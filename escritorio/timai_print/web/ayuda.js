@@ -35,7 +35,7 @@ const AYUDA = [
   { ico: "imagen", titulo: "Tus fotos", nota: "Se hace todo en tu aparato: no se mandan a ningún lado y no gastan mensajes.", lista: [
     ["Achicar fotos para que pesen menos", { ir: "#/fotos" }], ["Juntar fotos en un PDF", { ir: "#/fotos" }], ["Pasá estas fotos a PDF", { ir: "#/" }], ["Sacarle el fondo liso a una foto", { ir: "#/fotos" }], ["Darles medida de historia o de perfil", { ir: "#/fotos" }]] },
   { ico: "texto", titulo: "Escribir", nota: "Pedile el tono: más corto, más serio, más simpático. Si corrige, te muestra palabra por palabra qué cambió.", lista: [
-    ["Escribime un mensaje para avisar que llego tarde, corto y amable"], ["Corregime este texto sin cambiarle el estilo: "], ["Resumime esto en cinco renglones: "]] },
+    ["Haceme un currículum"], ["Escribime un mensaje para avisar que llego tarde, corto y amable"], ["Corregime este texto sin cambiarle el estilo: "], ["Resumime esto en cinco renglones: "]] },
   { ico: "impresora", titulo: "Impresora 3D", nota: "Es opcional: funciona si conectás tu Bambu Lab.", impresora: true, lista: [
     ["¿Cómo va la impresión?"], ["¿Cuánto falta?"], ["Pausá la impresión"]] },
 ];

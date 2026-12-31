@@ -77,7 +77,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v={V}">{extra_head}
+  <link rel="stylesheet" href="estilo.css?v={V}">{chr(10) + '  <link rel="stylesheet" href="curriculum.css?v=' + V + '">' if nombre == "curriculum" else ""}{extra_head}
 </head>
 <body>
 
@@ -124,7 +124,7 @@ def pagina(nombre, titulo, descripcion, cuerpo, activo="", imagen="img/hero.webp
 
 <script src="ojos.js?v=1"></script>
 <script src="sitio.js?v={V}"></script>
-<script src="movimiento.js?v={V}"></script>{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="enlacetarjetas.js?v=' + V + '"></script><script src="tarjetas.js?v=' + V + '"></script>' if 'data-tarjetas' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
+<script src="movimiento.js?v={V}"></script>{'<script src="curriculum.js?v=' + V + '"></script>' if nombre == "curriculum" else ""}{'<script src="probar3d.js?v=' + V + '"></script>' if 'id="probar3d"' in cuerpo else ''}{'<script src="demo.js?v=' + V + '"></script>' if nombre == 'demo' else ''}{'<script src="gratis.js?v=' + V + '"></script>' if 'data-gratis=' in cuerpo else ''}{'<script src="enlacetarjetas.js?v=' + V + '"></script><script src="tarjetas.js?v=' + V + '"></script>' if 'data-tarjetas' in cuerpo else ''}{'<script src="cuenta.js?v=' + V + '"></script>' if nombre == 'cuenta' else ''}{'''
 <script src="ojos-foto.js?v=''' + V + '''"></script>''' if ojos else ""}
 </body>
 </html>
@@ -1754,6 +1754,7 @@ GRATIS = [("caja", "Tu caja en el celular", "Tocás lo que vendiste y lleva las 
     ("tarjetas-para-estudiar", "Tarjetas para estudiar", "Pegás tu lista de preguntas y respuestas, repasás, te ponés a prueba y se las pasás a tus compañeros."),
     ("qr-wifi", "Cartel con el QR del wifi", "Tus clientes o tus visitas apuntan con la cámara y se conectan, sin dictar la clave."),
     ("carteles", "Carteles para tu negocio", "Cerrado por vacaciones, horarios, ofertas y formas de pago. En A4, listos para imprimir."),
+    ("curriculum", "Currículum en PDF", "Lo completás, ves cómo queda y lo bajás. También si nunca trabajaste."),
     ("precio-de-venta", "¿Cuánto cobro?", "Ponés lo que gastaste y tu tiempo, y te dice a qué precio venderlo para que te quede ganancia."),
     ("dividir-gastos", "Dividir los gastos", "El asado, el viaje o el regalo: quién le paga cuánto a quién, con pocos pagos."),
     ("calculadora-iva", "Calculadora de IVA", "Le sacás o le sumás el IVA a un precio, al 22 % o al 10 %."),
@@ -1813,7 +1814,7 @@ def hoja_cartel(tipo, titulo, bajada):
 
 
 def herramientas_gratis():
-    for n in ("placas.js", "qr.js", "cartel.js", "enlacetarjetas.js"):   # el mismo dibujo que en la app
+    for n in ("placas.js", "qr.js", "cartel.js", "enlacetarjetas.js", "curriculum.js", "curriculum.css"):   # el mismo dibujo que en la app
         (WEB / n).write_bytes((WEB.parent / "escritorio" / "timai_print" / "web" / n).read_bytes())
     sin_cuenta = ("¿Tengo que registrarme o pagar?", "No. Se usa en esta página, sin cuenta y sin pagar.")
     gratis("qr-wifi", "QR del wifi gratis: hacé el cartel e imprimilo | Timai", "Escribí el nombre de tu red y la clave, y te queda un cartel A4 con el código QR para conectarse al wifi. Gratis, sin registrarte y sin que la clave salga de tu dispositivo.",
@@ -1904,6 +1905,17 @@ def herramientas_gratis():
             ("¿Y si alguien no comió o no tomó?", "Sacá esa parte del gasto y repartila aparte entre los que sí. Por ejemplo, primero la comida entre todos y después la bebida entre los que tomaron."),
             ("¿Por qué a veces hay un centésimo de diferencia?", "Porque hay totales que no se pueden dividir justo. Ese centésimo queda del lado del que más puso."), sin_cuenta],
            ("Preguntáselo escribiendo", "En Timai Desktop escribís «Ana puso 1.200, Juan 800 y Pedro nada, ¿cómo quedamos?» y te contesta al instante."))
+    gratis("curriculum", "Hacer un currículum gratis en PDF, sin registrarte | Timai", "Hacé tu currículum en español, mirá cómo queda y bajalo en PDF. Con ayuda si es tu primer trabajo. Gratis, sin cuenta, sin marca y sin mandar tus datos.", """  <section class="seccion">
+    <h1 class="titulo">Hacé tu currículum</h1>
+    <p class="bajada">Completás tus datos, ves cómo queda y lo bajás en PDF. Sin registrarte, sin marca y sin que tus datos salgan de esta página.</p>
+    <div id="cv" style="--cv-arriba:92px"></div>
+  </section>""",
+           [("Completá lo tuyo", "Con el nombre, un teléfono y lo que sabés hacer ya podés empezar. Lo demás es opcional."), ("Elegí cómo se ve", "Con una franja de color o más simple, en cinco colores."), ("Bajalo en PDF", "Sirve para mandar por correo o WhatsApp, o para imprimir en A4.")],
+           [("Nunca trabajé, ¿qué pongo?", "Marcá «Nunca trabajé» y contá otras cosas que hiciste: ayudar en un negocio de la familia, cuidar niños, un proyecto del liceo o un voluntariado. También suman los cursos y lo que sabés hacer."),
+            ("¿Quién ve mis datos?", "Nosotros no. El currículum se arma en tu navegador y no se manda a ningún servidor. Queda guardado en este aparato para que lo sigas después; si la computadora no es tuya, tocá «Empezar de cero» al terminar."),
+            ("¿Tengo que poner foto?", "No hace falta, salvo que te la pidan. Tampoco pongas la cédula ni tu dirección completa: con el barrio alcanza."),
+            ("¿Cuántas hojas conviene?", "Una. Quien elige suele leer muchos, así que dejá lo que tenga que ver con ese trabajo."), sin_cuenta],
+           ("Preparate para la entrevista", "En Timai Desktop escribís «haceme preguntas de una entrevista para cajero» y practicás respondiendo."))
     gratis("calculadora-iva", "Calculadora de IVA Uruguay: sacar o sumar 22 % y 10 % | Timai", "Sacale el IVA a un precio o sumáselo, con la tasa básica del 22 % o la mínima del 10 %. Ves el precio sin IVA, el impuesto y el total. Gratis y sin registrarte.", """  <section class="seccion">
     <h1 class="titulo">Calculadora de IVA</h1>
     <p class="bajada">Poné un precio y te separa el IVA, o se lo suma. Con las tasas de Uruguay.</p>
