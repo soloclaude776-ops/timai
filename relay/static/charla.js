@@ -288,6 +288,7 @@ class Hilo {
     if (modo === "navegar") { navegarPorVos(texto); return null; }
     if (typeof tarjetasDeEnlace !== "undefined" && !modo && !adjuntos.length && !desde) try { const m = await tarjetasDeEnlace(texto); if (m) { app.mazoLlego = m; ir("#/repaso/llego"); return null; } } catch (e) { aviso(e.message, "alerta"); return null; }
     if (typeof pideRepasar !== "undefined" && !modo && !adjuntos.length && !desde && pideRepasar(texto) !== null && await abrirRepaso(pideRepasar(texto)).catch(() => false)) return null;
+    if (typeof avisaEscrito !== "undefined" && !modo && !adjuntos.length && !desde && await avisaEscrito(texto).catch(() => false)) return null;
     if (this.o.antes) await this.o.antes();
     $$(".seguir-corte", this.lista).forEach((n) => n.remove());
     const propio = { rol: "yo", texto, extra: { ...(adjuntos.length ? { adjuntos } : {}), ...(modo ? { modo } : {}) } };

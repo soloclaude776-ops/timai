@@ -6,6 +6,7 @@ Todo queda en esta PC. La IA solo entra si le pedís que arme las tarjetas.
 
 import json
 import re
+import zlib
 from datetime import date, timedelta
 
 from .almacen import limpio, nuevo_id
@@ -14,6 +15,8 @@ ESPERA = (0, 1, 3, 7, 16, 35, 90)   # días hasta que vuelve, según el escalón
 SABIDA = 4                          # desde este escalón la contamos como aprendida
 TOPE = 500
 NO, CASI, SI = 0, 1, 2
+POR_DIA = 8      # con un escrito marcado, menos de estas nuevas por día no vale la pena
+VUELTA = 40      # las que se pueden volver a ver en un día
 
 IA = """Armás tarjetas para estudiar. Respondé SOLO con un JSON válido, sin explicación:
 {"nombre":"tema, en 2 a 5 palabras","tarjetas":[["pregunta","respuesta"]]}
@@ -156,14 +159,84 @@ def leer_ia(crudo):
     return {"nombre": _texto(d.get("nombre"), 60), "tarjetas": salen}
 
 
+def sin_ver(t):
+    return not (t["escalon"] or t["bien"] or t["mal"])
+
+
+# ---------------------------------------------------------------- el día del escrito
+def ultima_vuelta(tid, total, escrito, hoy, recien=True):
+    """El último día en que conviene volver a verla: el de antes del escrito, o uno de los de antes si son muchas para un solo día.
+    None si no hay escrito por delante, o si la acabás de ver en su última vuelta (`recien`)."""
+    quedan = (date.fromisoformat(escrito) - hoy).days if escrito else 0
+    if quedan < 1:
+        return None
+    dias = max(1, -(-total // VUELTA))
+    if not recien:
+        dias = min(dias, max(1, quedan - 1))   # marcó la fecha tarde: entran en los días que quedan
+    dia = hoy + timedelta(days=quedan - 1 - zlib.crc32(tid.encode()) % dias)
+    return None if recien and dia <= hoy else dia.isoformat()
+
+
+def repartir(tarjetas, escrito, hoy):
+    """Con fecha de escrito: las que nunca viste se reparten entre los días que quedan y ninguna vuelve después del escrito. Sin fecha, como siempre."""
+    salen, nuevas = [dict(t) for t in tarjetas], [i for i, t in enumerate(tarjetas) if sin_ver(t)]
+    quedan = (date.fromisoformat(escrito) - hoy).days if escrito else 0
+    por_dia = max(POR_DIA, -(-len(nuevas) // max(1, quedan - 1)))
+    for k, i in enumerate(nuevas):
+        salen[i]["toca"] = (hoy + timedelta(days=k // por_dia)).isoformat() if quedan > 0 else ""
+    for t in salen:
+        tope = not sin_ver(t) and ultima_vuelta(t["id"], len(salen), escrito, hoy, recien=False)
+        if tope and t["toca"] > tope:
+            t["toca"] = tope
+    return salen
+
+
+_SEMANA = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "se(?:p)?tiembre", "octubre", "noviembre", "diciembre")
+_CUANDO = (r"(?:para )?(?:(?P<rel>hoy|pasado manana|manana)|(?:el |este |el proximo |el otro )?(?P<sem>" + "|".join(_SEMANA) + r")(?: que viene| proximo)?(?: (?P<sd>\d{1,2})(?: de (?P<sm>" + "|".join(_MESES) + r"))?)?"
+           r"|(?:el )?(?:dia )?(?P<d>\d{1,2})(?: de (?P<m>" + "|".join(_MESES) + r")|/(?P<mn>\d{1,2}))|el (?:dia )?(?P<solo>\d{1,2})|en (?P<n>\d{1,2}|una?|dos|tres) (?P<u>dias?|semanas?))")
+_ESCRITO = r"(?:tengo|tenemos|hay|voy a tener|me toca)(?: (?:el|la|un|una))? (?:escrito|examen|prueba|parcial|oral)"
+_TEMA = r"(?: (?:de |del |sobre )(?P<tema>.{2,60}?))?"
+_NO_ES = r"\b(?:sangre|orina|medic[oa]|embarazo|manejo|manejar|conducir|vista|libreta|cancer|adn|sonido)\b"
+
+
+def entender_escrito(texto, hoy):
+    """«Tengo escrito de historia el viernes» → {"tema": "historia", "dia": "2027-01-08"}. None si no dice eso."""
+    p = re.sub(r"^(?:(?:che|hola|timai|ayuda)[, ]+)+", "", limpio(_texto(texto, 200)).strip(" .!¡¿?"))
+    m = re.fullmatch(rf"{_ESCRITO}{_TEMA},? {_CUANDO}", p) or re.fullmatch(rf"{_ESCRITO},? {_CUANDO}{_TEMA}", p) or re.fullmatch(rf"{_CUANDO},? {_ESCRITO}{_TEMA}", p)
+    if not m or re.search(_NO_ES, p):
+        return None
+    try:
+        if m["rel"]:
+            dia = hoy + timedelta(days={"hoy": 0, "manana": 1, "pasado manana": 2}[m["rel"]])
+        elif m["n"]:
+            dia = hoy + timedelta(days=({"un": 1, "una": 1, "dos": 2, "tres": 3}.get(m["n"]) or int(m["n"])) * (7 if m["u"][0] == "s" else 1))
+        elif m["sem"] and not m["sd"]:
+            dia = hoy + timedelta(days=(_SEMANA.index(m["sem"]) - hoy.weekday() - 1) % 7 + 1)
+        else:
+            n, mes = int(m["d"] or m["solo"] or m["sd"]), m["m"] or m["sm"]
+            mes = next(i for i, x in enumerate(_MESES, 1) if re.fullmatch(x, mes)) if mes else int(m["mn"]) if m["mn"] else 0
+            if mes:
+                dia = date(hoy.year, mes, n)
+                dia = dia if dia >= hoy else date(hoy.year + 1, mes, n)
+            else:
+                a, b = hoy.year, hoy.month + (n < hoy.day)
+                dia = date(a + (b > 12), (b - 1) % 12 + 1, n)
+    except ValueError:
+        return None   # el 31 de febrero
+    tema = re.sub(r"^(?:el|la|los|las) (?=\S)", "", (m["tema"] or "").strip(" ,"))
+    return {"tema": tema, "dia": dia.isoformat()}
+
+
 def contestar(t, nota, hoy):
     """La misma tarjeta, con el próximo día que toca. Adelantarse con una que sabías no la aleja más."""
-    t, adelantada = dict(t), bool(t["toca"]) and t["toca"] > hoy.isoformat()
+    t, nueva = dict(t), sin_ver(t)
+    adelantada = not nueva and bool(t["toca"]) and t["toca"] > hoy.isoformat()
     if nota == SI:
         t["bien"] += 1
         if adelantada:
             return t
-        t["escalon"] = min(len(ESPERA) - 1, t["escalon"] + (1 if t["toca"] else 2))   # si ya la sabías de antes, no hace falta verla mañana
+        t["escalon"] = min(len(ESPERA) - 1, t["escalon"] + (2 if nueva else 1))   # si ya la sabías de antes, no hace falta verla mañana
     elif nota == CASI:
         t["bien"] += 1
         if adelantada:
@@ -181,7 +254,7 @@ def contestar(t, nota, hoy):
 def resumen(tarjetas, hoy):
     h = hoy.isoformat()
     futuras = [t["toca"] for t in tarjetas if t["toca"] > h]
-    return {"total": len(tarjetas), "hoy": sum(t["toca"] <= h for t in tarjetas), "nuevas": sum(not t["toca"] for t in tarjetas),
+    return {"total": len(tarjetas), "hoy": sum(t["toca"] <= h for t in tarjetas), "nuevas": sum(sin_ver(t) for t in tarjetas),
             "sabidas": sum(t["escalon"] >= SABIDA for t in tarjetas), "proxima": min(futuras, default="")}
 
 
@@ -190,11 +263,27 @@ class Repaso:
         self.a, self.hoy = almacen, hoy
 
     def lista(self):
-        return [{"id": m["id"], "nombre": m["nombre"], "tocado": m["tocado"], **resumen(m["tarjetas"], self.hoy())} for m in self.a.mazos()]
+        return [{"id": m["id"], "nombre": m["nombre"], "tocado": m["tocado"], "escrito": self._vale(m["escrito"]), **resumen(m["tarjetas"], self.hoy())} for m in self.a.mazos()]
+
+    def _vale(self, dia):
+        """El escrito que ya pasó no cuenta más."""
+        return dia if _dia(dia) and dia >= self.hoy().isoformat() else ""
+
+    def escrito(self, mid, dia):
+        """Marca (o saca, con "") el día del escrito y reparte las tarjetas hasta ahí."""
+        hoy = self.hoy()
+        if dia and (not _dia(dia) or not hoy < date.fromisoformat(dia) <= hoy + timedelta(days=366)):
+            raise ValueError("Poné un día de mañana en adelante.")
+        with self.a.junto():
+            m = self.a.mazo(mid)
+            if not m:
+                raise ValueError("Ese mazo ya no está.")
+            self.a.poner_escrito(mid, dia or "")
+            self.a.guardar_mazo(mid, m["nombre"], repartir(m["tarjetas"], dia or "", hoy))
 
     def uno(self, mid):
         m = self.a.mazo(mid)
-        return m and {**m, **resumen(m["tarjetas"], self.hoy())}
+        return m and {**m, "escrito": self._vale(m["escrito"]), **resumen(m["tarjetas"], self.hoy())}
 
     def guardar(self, mid, nombre, tarjetas):
         with self.a.junto():
@@ -202,6 +291,8 @@ class Repaso:
             limpias = limpiar(tarjetas, antes["tarjetas"] if antes else ())
             if not limpias:
                 raise ValueError("Hace falta al menos una tarjeta con pregunta y respuesta.")
+            if antes and self._vale(antes["escrito"]):
+                limpias = repartir(limpias, antes["escrito"], self.hoy())   # las que sumaste también entran en el plan
             return self.a.guardar_mazo(antes["id"] if antes else "", _texto(nombre, 60) or (antes or {}).get("nombre") or "Mis tarjetas", limpias)
 
     def responder(self, mid, tid, nota):
@@ -211,5 +302,8 @@ class Repaso:
             if i < 0:
                 raise ValueError("Esa tarjeta ya no está.")
             m["tarjetas"][i] = contestar(m["tarjetas"][i], nota if nota in (NO, CASI, SI) else NO, self.hoy())
+            tope = ultima_vuelta(tid, len(m["tarjetas"]), self._vale(m["escrito"]), self.hoy())
+            if tope and m["tarjetas"][i]["toca"] > tope:
+                m["tarjetas"][i]["toca"] = tope
             self.a.guardar_mazo(mid, m["nombre"], m["tarjetas"])
             return m["tarjetas"][i]

@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS disenos(id TEXT PRIMARY KEY, nombre TEXT, proyecto_id
   creado REAL, tocado REAL);
 CREATE TABLE IF NOT EXISTS piezas(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, miniatura TEXT, creado REAL, tocado REAL);
 CREATE TABLE IF NOT EXISTS mazos(id TEXT PRIMARY KEY, nombre TEXT, datos TEXT, creado REAL, tocado REAL);
+CREATE TABLE IF NOT EXISTS escritos(mazo TEXT PRIMARY KEY, dia TEXT);
 CREATE TABLE IF NOT EXISTS inspiracion(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, datos TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS memoria(id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT, creado REAL);
 CREATE TABLE IF NOT EXISTS versiones(id INTEGER PRIMARY KEY AUTOINCREMENT, proyecto_id TEXT, ruta TEXT, contenido TEXT,
@@ -327,13 +328,13 @@ class Almacen:
 
     @staticmethod
     def _mazo(m):
-        return {**{k: m[k] for k in ("id", "nombre", "tocado")}, "tarjetas": json.loads(m["datos"] or "[]")}
+        return {**{k: m[k] for k in ("id", "nombre", "tocado")}, "escrito": m["escrito"] or "", "tarjetas": json.loads(m["datos"] or "[]")}
 
     def mazos(self):
-        return [self._mazo(m) for m in self._leer("SELECT * FROM mazos ORDER BY tocado DESC LIMIT 300")]
+        return [self._mazo(m) for m in self._leer("SELECT m.*, (SELECT dia FROM escritos WHERE mazo=m.id) AS escrito FROM mazos m ORDER BY tocado DESC LIMIT 300")]
 
     def mazo(self, mid):
-        m = self._uno("SELECT * FROM mazos WHERE id=?", mid)
+        m = self._uno("SELECT m.*, (SELECT dia FROM escritos WHERE mazo=m.id) AS escrito FROM mazos m WHERE id=?", mid)
         return m and self._mazo(m)
 
     def guardar_mazo(self, mid, nombre, tarjetas):
@@ -347,6 +348,13 @@ class Almacen:
 
     def borrar_mazo(self, mid):
         self._hacer("DELETE FROM mazos WHERE id=?", mid)
+        self._hacer("DELETE FROM escritos WHERE mazo=?", mid)
+
+    def poner_escrito(self, mid, dia):
+        if dia:
+            self._hacer("INSERT OR REPLACE INTO escritos VALUES(?,?)", mid, dia)
+        else:
+            self._hacer("DELETE FROM escritos WHERE mazo=?", mid)
 
     # ---------------------------------------------------------------- memoria
     def memoria(self, limite=200):

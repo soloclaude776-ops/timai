@@ -496,6 +496,15 @@ def crear_rutas(nucleo):
         d = await cuerpo(req)
         return await run_in_threadpool(con_error, lambda: {"id": estudio.guardar(str(d.get("id") or ""), d.get("nombre"), d.get("tarjetas"))})
 
+    @r.post("/api/mazos/escrito")
+    async def entender_escrito(req: Request):
+        return {"escrito": repaso.entender_escrito((await cuerpo(req)).get("texto"), estudio.hoy())}
+
+    @r.post("/api/mazos/{mid}/escrito")
+    async def poner_escrito(mid: str, req: Request):
+        dia = (await cuerpo(req)).get("dia")
+        return await run_in_threadpool(con_error, lambda: (estudio.escrito(mid, dia if isinstance(dia, str) else ""), {"ok": True})[1])
+
     @r.post("/api/mazos/leer")
     async def leer_mazo(req: Request):
         tarjetas, sueltos = repaso.leer_lista((await cuerpo(req)).get("texto"))

@@ -6,6 +6,8 @@ const diaRepaso = (iso) => { const [a, m, d] = iso.split("-").map(Number), f = n
 const mezclarRepaso = (l) => { const r = [...l]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 /** Para comparar lo que escribiste: sin tildes, mayúsculas, signos ni artículo adelante. */
 const llanoRepaso = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim().replace(/^(?:el|la|los|las|un|una|the|to|a|an) (?=.)/, "");
+/** Tres respuestas de otras tarjetas, para dar a elegir. */
+const otrasRepaso = (m, t) => mezclarRepaso([...new Map(m.tarjetas.filter((x) => llanoRepaso(x.r) !== llanoRepaso(t.r)).map((x) => [llanoRepaso(x.r), x.r])).values()]).slice(0, 3);
 /** Letras de diferencia entre dos palabras, para perdonar un error de tipeo. */
 function letrasMal(a, b) {
   let v = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -24,8 +26,19 @@ function pideRepasar(texto) {
   const m = /^(?:(?:quiero|quisiera|vamos a|voy a|necesito|dale,?|a) )?(?:repasar|repasemos|repaso)(?: (?:hoy|ya|ahora))?(?: (?:con )?(?:mis|las) tarjetas)?(?: (?:de|del|sobre) )?(.*?)[.!?]*$/i.exec(texto.trim().replace(/\s+/g, " "));
   return m && texto.length < 70 ? m[1].trim() : null;
 }
+const mazoDeRepaso = (mazos, t) => t && mazos.find((x) => llanoRepaso(x.nombre) === t) || t && mazos.find((x) => ` ${llanoRepaso(x.nombre)} `.includes(` ${t} `));
+const fechaDeEscrito = (iso) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d).toLocaleDateString("es-UY", { weekday: "long", day: "numeric", month: "long" }).replace(",", ""); };
+const faltanRepaso = (iso) => { const [a, m, d] = iso.split("-").map(Number), h = new Date(); return Math.round((new Date(a, m - 1, d) - new Date(h.getFullYear(), h.getMonth(), h.getDate())) / 864e5); };
+/** «Tengo escrito de historia el viernes»: marca el día en esas tarjetas, o abre Repaso para hacerlas. */
+async function avisaEscrito(texto) {
+  if (texto.length > 140 || !/\b(?:escrito|examen|prueba|parcial|oral)\b/i.test(texto) || !/\b(?:tengo|tenemos|hay|voy a tener|me toca)\b/i.test(texto)) return false;
+  const { escrito: e } = await post("/api/mazos/escrito", { texto }); if (!e || faltanRepaso(e.dia) < 1) return false;
+  const { mazos } = await api("/api/mazos"), m = mazoDeRepaso(mazos, llanoRepaso(e.tema));
+  if (m) { await post(`/api/mazos/${m.id}/escrito`, { dia: e.dia }); aviso(`Anotado: ${fechaDeEscrito(e.dia)}. Te repartí las tarjetas hasta ese día.`, "ok"); ir(`#/repaso/${m.id}`); return true; }
+  app.escritoPara = e; ir("#/repaso/nuevo"); return true;
+}
 async function abrirRepaso(tema) {
-  const { mazos } = await api("/api/mazos"), t = llanoRepaso(tema), m = t && mazos.find((x) => llanoRepaso(x.nombre) === t) || t && mazos.find((x) => ` ${llanoRepaso(x.nombre)} `.includes(` ${t} `));
+  const { mazos } = await api("/api/mazos"), t = llanoRepaso(tema), m = mazoDeRepaso(mazos, t);
   if (t ? !m : !mazos.length) return false;
   ir(m ? `#/repaso/${m.id}/estudiar` : mazos.some((x) => x.hoy) ? "#/repaso/hoy" : "#/repaso");
   return true;
@@ -47,7 +60,7 @@ async function guardarParaRepasar(nombre, tarjetas, b) {
 
 Vistas.repaso = {
   montar(raiz, [cual = "", que = ""]) {
-    let alTeclado = null, vivo = true;
+    let alTeclado = null, vivo = true, para = null;   // para: el escrito que acaba de contar en el chat
     const tecla = (e) => { if (!e.ctrlKey && !e.altKey && !e.metaKey && !$("dialog[open]")) alTeclado?.(e); };
     addEventListener("keydown", tecla);
     const poner = (...h) => { alTeclado = null; raiz.replaceChildren(...h.filter(Boolean)); raiz.parentElement.scrollTop = 0; };
@@ -64,7 +77,7 @@ Vistas.repaso = {
         el("section", { className: "rep-hoy" }, el("div", {}, el("b", { textContent: hoy ? `Hoy te tocan ${HACE_FALTA(hoy)}` : "Por hoy estás al día" }), el("p", { textContent: hoy ? `${hoy < 8 ? "Es un minuto" : `Son unos ${Math.round(hoy / 5)} minutos`}.${sabidas ? ` Ya aprendiste ${sabidas}.` : ""}` : proxima ? `Las próximas vuelven ${diaRepaso(proxima)}.` : "" })),
           hoy ? boton("Empezar", () => ir("#/repaso/hoy"), { clase: "btn primario" }) : boton("Que me avise cada día", () => { app.paraChat = { texto: "Avisame todos los días a las 19 que repase las tarjetas", modo: "" }; ir("#/"); }, { ico: "reloj" })),
         el("div", { className: "rep-mazos" }, mazos.map((m) => el("a", { className: "tarjeta enlace", href: `#/repaso/${m.id}` }, el("b", { textContent: m.nombre }), el("small", { className: "tenue", textContent: `${HACE_FALTA(m.total)}${m.sabidas ? ` · ${m.sabidas} aprendidas` : ""}` }),
-          el("div", { className: "rep-barra", role: "img", "aria-label": `${Math.round(100 * m.sabidas / m.total)} % aprendido` }, el("i", { style: { width: `${100 * m.sabidas / m.total}%` } })), el("small", { className: m.hoy ? "rep-toca" : "tenue", textContent: m.hoy ? `${m.hoy} para hoy` : `Vuelve ${diaRepaso(m.proxima)}` })))));
+          el("div", { className: "rep-barra", role: "img", "aria-label": `${Math.round(100 * m.sabidas / m.total)} % aprendido` }, el("i", { style: { width: `${100 * m.sabidas / m.total}%` } })), m.escrito ? el("small", { textContent: faltanRepaso(m.escrito) < 1 ? "El escrito es hoy" : faltanRepaso(m.escrito) === 1 ? "El escrito es mañana" : `El escrito es en ${faltanRepaso(m.escrito)} días` }) : null, el("small", { className: m.hoy ? "rep-toca" : "tenue", textContent: m.hoy ? `${m.hoy} para hoy` : `Vuelve ${diaRepaso(m.proxima)}` })))));
     }
 
     // ---- hacer tarjetas
@@ -79,7 +92,7 @@ Vistas.repaso = {
             boton("Armar las tarjetas", () => intentar(async () => { const e = await tarjetasDeEnlace(t.value); if (e) return editor(e); const d = await post("/api/mazos/leer", { texto: t.value }); if (!d.tarjetas.length) return aviso("No encontré preguntas con respuesta. Probá así: perro = dog", "alerta"); if (d.sueltos.length) aviso(`Dejé afuera ${d.sueltos.length === 1 ? "un renglón" : `${d.sueltos.length} renglones`} sin respuesta: «${d.sueltos[0].slice(0, 60)}»`, "alerta"); editor({ id: "", nombre: "", tarjetas: d.tarjetas }); }), { clase: "btn primario" }));
           t.focus();
         } else {
-          const tema = el("input", { placeholder: "La Revolución Oriental, para un escrito de tercero", maxLength: 300 }), apuntes = el("textarea", { rows: 6, placeholder: "Pegalos y las tarjetas salen de ahí: es lo más seguro. Si no, busca los datos en internet." }), n = el("select", {}, [8, 12, 20, 30].map((x) => el("option", { value: x, textContent: HACE_FALTA(x), selected: x === 12 })));
+          const tema = el("input", { placeholder: "La Revolución Oriental, para un escrito de tercero", maxLength: 300, value: para?.tema ? `${para.tema[0].toUpperCase()}${para.tema.slice(1)}, para un escrito` : "" }), apuntes = el("textarea", { rows: 6, placeholder: "Pegalos y las tarjetas salen de ahí: es lo más seguro. Si no, busca los datos en internet." }), n = el("select", {}, [8, 12, 20, 30].map((x) => el("option", { value: x, textContent: HACE_FALTA(x), selected: x === 12 })));
           const b = boton("Hacer las tarjetas", hacer, { ico: "chispa", clase: "btn primario" }), estado = el("div", { className: "tenue", role: "status" });
           async function hacer() {
             if (!tema.value.trim() && !apuntes.value.trim()) { tema.focus(); return aviso("Decime de qué tema las querés, o pegá tus apuntes.", "alerta"); }
@@ -94,7 +107,7 @@ Vistas.repaso = {
           n.setAttribute("aria-label", "Cuántas"); tema.focus();
         }
       };
-      poner(volver("#/repaso", "Repaso"), cabecera("Tarjetas nuevas"), fichas, zona);
+      poner(volver("#/repaso", "Repaso"), cabecera("Tarjetas nuevas", para ? `Para el escrito del ${fechaDeEscrito(para.dia)}. Hacé las tarjetas y te las reparto hasta ese día.` : ""), fichas, zona);
       elegir("ia");
     }
 
@@ -115,6 +128,7 @@ Vistas.repaso = {
         const T = [...filas.children].map((f) => f.dato()), medias = T.filter((t) => !t.p !== !t.r).length;
         if (medias) return aviso(medias === 1 ? "Hay una tarjeta a la que le falta un lado." : `Hay ${medias} tarjetas a las que les falta un lado.`, "alerta");
         const { id } = await post("/api/mazos", { id: m.id, nombre: nombre.value.trim() || m.nombre, tarjetas: T.filter((t) => t.p) });
+        if (!m.id && para) { await post(`/api/mazos/${id}/escrito`, { dia: para.dia }); para = null; }
         cambio = false; aviso("Guardado.", "ok"); if (m.id) enrutar(); else ir(`#/repaso/${id}`);
       });
       const bGuardar = boton("Guardar", guardar, { clase: "btn primario" }); bGuardar.hidden = !cambio;
@@ -123,13 +137,35 @@ Vistas.repaso = {
       filas.append(...m.tarjetas.map(fila)); if (!m.tarjetas.length) filas.append(fila(), fila());
       poner(volver("#/repaso", "Repaso"), m.id ? cabecera(m.nombre, `${HACE_FALTA(m.total)}, ${m.sabidas} aprendidas. ${m.hoy ? `${m.hoy === 1 ? "Una toca" : `${m.hoy} tocan`} hoy.` : `Vuelven ${diaRepaso(m.proxima)}.`}`,
         boton(m.hoy ? "Repasar" : "Repasar igual", () => primero(() => ir(`#/repaso/${m.id}/estudiar`)), { clase: "btn primario" }), boton("Ponerme a prueba", () => primero(() => ir(`#/repaso/${m.id}/prueba`))),
-        botonIcono("puntos", "Más", (e) => menu(e.currentTarget, [{ ico: "archivo", texto: "Imprimir para recortar", hacer: () => imprimirTarjetas(m) }, { ico: "enlace", texto: "Compartir con un enlace", hacer: () => compartir(m) }, { ico: "copiar", texto: "Copiar la lista", hacer: () => copiar(m.tarjetas.map((t) => `${t.p}\t${t.r}`).join("\n")) },
+        botonIcono("puntos", "Más", (e) => menu(e.currentTarget, [{ ico: "archivo", texto: "Imprimir para recortar", hacer: () => imprimirTarjetas(m) }, { ico: "archivo", texto: "Imprimir como escrito", hacer: () => imprimirEscrito(m) }, { ico: "enlace", texto: "Compartir con un enlace", hacer: () => compartir(m) }, { ico: "copiar", texto: "Copiar la lista", hacer: () => copiar(m.tarjetas.map((t) => `${t.p}\t${t.r}`).join("\n")) },
           { ico: "tacho", texto: "Borrar", peligro: true, hacer: async () => { if (await confirmar(`¿Borrar «${m.nombre}»?`, "Se borran las tarjetas y lo que llevabas aprendido.", "Borrar", true)) intentar(async () => { await post(`/api/mazos/${m.id}/borrar`); ir("#/repaso"); }); } }]))) : cabecera("Tarjetas nuevas"), arriba,
         m.llego ? el("p", { className: "tenue", textContent: "Te las compartieron. Miralas y guardalas para empezar a repasar." }) : m.fuentes?.length ? el("p", { className: "tenue" }, "Los datos salieron de ", m.fuentes.flatMap((f, i) => [i ? (i === m.fuentes.length - 1 ? " y " : ", ") : "", el("a", { href: f.url, target: "_blank", rel: "noreferrer", textContent: f.titulo })]), ". Comparalas con lo que dieron en clase antes de guardar.")
           : m.deIA ? el("p", { className: "tenue", textContent: m.deMemoria ? "Las hizo de memoria y puede errarle a una fecha o un nombre. Comparalas con tu material antes de guardar." : "Salieron de tus apuntes. Miralas antes de guardar: podés cambiarlas o sacar las que no van." }) : null,
+        m.id ? escrito(m, primero) : null,
         el("label", { className: "campo" }, el("span", { textContent: "Nombre" }), nombre), filas, el("div", { className: "fila rep-pie" }, boton("Sumar una", sumar, { ico: "mas" }), bGuardar));
       requestAnimationFrame(() => $$("textarea", filas).forEach((t) => crecer(t, 160)));
       if (!m.id && !m.nombre) nombre.focus();
+    }
+    /** El día del escrito: con eso se reparten las tarjetas nuevas y ninguna vuelve cuando ya pasó. */
+    function escrito(m, primero) {
+      const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+      const poner = (v) => primero(() => intentar(async () => { await post(`/api/mazos/${m.id}/escrito`, { dia: v }); aviso(v ? "Listo: te repartí las tarjetas hasta ese día." : "Saqué la fecha.", "ok"); enrutar(); }));
+      const caja = el("section", { className: "rep-escrito" }), elegir = () => {
+        const c = el("input", { type: "date", min: dia(1), max: dia(365), value: m.escrito || "", onchange: () => { if (c.value && c.value !== m.escrito && c.validity.valid) poner(c.value); } });
+        caja.replaceChildren(icono("reloj", 19), el("label", {}, el("span", { textContent: "¿Cuándo es el escrito?" }), c), el("small", { className: "tenue", textContent: "Te reparto las tarjetas para llegar bien." })); return c;
+      };
+      if (!m.escrito) { elegir(); return caja; }
+      const n = faltanRepaso(m.escrito);
+      caja.append(icono("reloj", 19), el("div", {}, el("b", { textContent: n < 1 ? "El escrito es hoy. ¡Suerte!" : `Escrito el ${fechaDeEscrito(m.escrito)}` }), el("small", { className: "tenue", textContent: n < 1 ? "Dales una última mirada." : `${n === 1 ? "Falta un día" : `Faltan ${n} días`}. ${m.nuevas ? `${m.nuevas === 1 ? "Te queda una" : `Te quedan ${m.nuevas}`} sin ver, repartidas hasta entonces.` : "Ya las viste todas: vuelven antes del escrito."}` })),
+        boton("Cambiar", () => elegir().focus(), { clase: "btn chico" }), boton("Sacar", () => poner(""), { clase: "btn chico" }));
+      return caja;
+    }
+    /** Un escrito en papel, con las respuestas en otra hoja. */
+    function imprimirEscrito(m) {
+      const e = (t) => el("i", { textContent: t }).innerHTML, T = mezclarRepaso(m.tarjetas).slice(0, 20);
+      const P = T.map((t, i) => { const ops = otrasRepaso(m, t), elige = ops.length === 3 && !(i % 3 === 2 && t.r.length <= 30) && t.r.length <= 120, l = elige ? mezclarRepaso([t.r, ...ops]) : null; return { t, l, bien: l ? `${"abcd"[l.indexOf(t.r)]}) ` : "" }; });
+      imprimirHoja(`Escrito de ${m.nombre}`, "@page{size:A4;margin:16mm}body{margin:0;font-size:14.5px}h1{font-size:21px;margin:0 0 10px}header{display:flex;gap:24px;margin-bottom:18px}header span{flex:1;border-bottom:1px solid #888;padding-bottom:3px}header span+span{flex:0 0 130px}ol{padding-left:24px;margin:0}li{margin-bottom:15px;break-inside:avoid;overflow-wrap:anywhere}li b{font-weight:600}.o{display:grid;grid-template-columns:1fr 1fr;gap:3px 22px;margin-top:5px}.r{border-bottom:1px solid #999;height:25px}.hoja{break-before:page}.hoja li{margin-bottom:6px}",
+        `<h1>${e(m.nombre)}</h1><header><span>Nombre:</span><span>Fecha:</span></header><ol>${P.map(({ t, l }) => `<li><b>${e(t.p)}</b>${l ? `<div class="o">${l.map((o, k) => `<div>${"abcd"[k]}) ${e(o)}</div>`).join("")}</div>` : `<div class="r"></div>${t.r.length > 45 ? '<div class="r"></div><div class="r"></div>' : ""}`}</li>`).join("")}</ol><section class="hoja"><h1>Respuestas</h1><ol>${P.map(({ t, bien }) => `<li>${bien}${e(t.r)}</li>`).join("")}</ol></section>`);
     }
     const compartir = (m) => intentar(async () => {
       if (m.total > EnlaceTarjetas.TOPE) return aviso(`En un enlace entran hasta ${EnlaceTarjetas.TOPE} tarjetas. Separalas en dos mazos.`, "alerta");
@@ -179,7 +215,7 @@ Vistas.repaso = {
 
     // ---- ponerse a prueba: elegir o escribir, sin tocar cuándo vuelven
     function prueba(m) {
-      const T = mezclarRepaso(m.tarjetas).slice(0, 15), otras = (t) => mezclarRepaso([...new Map(m.tarjetas.filter((x) => llanoRepaso(x.r) !== llanoRepaso(t.r)).map((x) => [llanoRepaso(x.r), x.r])).values()]).slice(0, 3), R = [];
+      const T = mezclarRepaso(m.tarjetas).slice(0, 15), otras = (t) => otrasRepaso(m, t), R = [];
       const barra = el("div", { className: "quiz-avance" }, T.map(() => el("i"))), zona = el("div", { className: "quiz rep-prueba" });
       poner(el("div", { className: "rep-arriba" }, volver(`#/repaso/${m.id}`, m.nombre)), barra, zona);
       const sigue = (t, bien, puse) => { R.push({ t, bien, puse }); barra.children[R.length - 1].className = bien ? "ok" : "no"; };
@@ -212,7 +248,7 @@ Vistas.repaso = {
 
     if (cual === "llego" && app.mazoLlego) { const m = app.mazoLlego; app.mazoLlego = null; editor(m); }
     else if (!cual || cual === "llego") traer("/api/mazos", portada);
-    else if (cual === "nuevo") nuevo();
+    else if (cual === "nuevo") { para = app.escritoPara || null; app.escritoPara = null; nuevo(); }
     else if (cual === "hoy") traer("/api/mazos", async ({ mazos }) => {
       const con = mazos.filter((m) => m.hoy); if (!con.length) return ir("#/repaso");
       const todos = await Promise.all(con.map((m) => api(`/api/mazos/${m.id}`).catch(() => null))), hoy = fechaLocalRepaso();
