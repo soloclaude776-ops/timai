@@ -6,8 +6,8 @@ const AYUDA = [
   { ico: "chispa", titulo: "Crear", nota: "Aparece andando al lado del chat. Después tocás una parte y le pedís el cambio.", lista: [
     ["Haceme una página para un taller de bicicletas, con precios y un botón de WhatsApp"], ["Haceme un juego de memoria con animales del Uruguay"],
     ["Haceme una invitación de cumpleaños con cuenta regresiva"], ["Haceme un gráfico con estos datos: enero 120, febrero 95, marzo 160"]] },
-  { ico: "libro", titulo: "Estudiar", nota: "Con cuestionarios y tarjetas que se contestan ahí mismo.", lista: [
-    ["Tomame un cuestionario de 5 preguntas sobre la Revolución Industrial", { modo: "estudiar" }], ["Explicame las fracciones con ejemplos de la vida real", { modo: "estudiar" }],
+  { ico: "libro", titulo: "Estudiar", nota: "Con cuestionarios y tarjetas que se contestan ahí mismo. En historia mira la enciclopedia y te dice de dónde lo sacó.", lista: [
+    ["Tengo escrito de historia, tomame la lección sobre Artigas"], ["Tomame un cuestionario de 5 preguntas sobre la Revolución Industrial", { modo: "estudiar" }], ["Explicame las fracciones con ejemplos de la vida real", { modo: "estudiar" }],
     ["Haceme tarjetas para repasar verbos irregulares en inglés", { modo: "estudiar" }]] },
   { ico: "libro", titulo: "Repasar para un escrito", nota: "Tarjetas que vuelven justo antes de que te las olvides. Quedan en tu PC.", pc: true, lista: [
     ["Hacer tarjetas para estudiar", { ir: "#/repaso/nuevo" }], ["Hacer tarjetas de un PDF o un Word", { ir: "#/repaso/nuevo" }], ["Quiero repasar"], ["Tengo escrito de historia el viernes"], ["Pasarle mis tarjetas a alguien", { ir: "#/repaso" }]] },
@@ -15,7 +15,7 @@ const AYUDA = [
     ["Avisame en 20 minutos que saque la torta del horno"], ["Agendame para mañana a las 3 mirar el mail"], ["Todos los días a las 10, tomar agua"],
     ["Avisame el 1 de cada mes que pague la luz"], ["¿Qué tengo que hacer hoy?"], ["Tengo dentista el jueves a las 15, avisame una hora antes"], ["Borrá el recordatorio del agua"]] },
   { ico: "chispa", titulo: "Cuentas al instante", nota: "Te contesta enseguida, exacto y sin gastar mensajes.", lista: [
-    ["¿Cuánto es 1.500 más IVA?"], ["Sacale el IVA a 1.220"], ["¿Cuánto me toca de aguinaldo si gano 40.000 por mes?"], ["12.000 en 6 cuotas"], ["¿Cuánto pone cada uno si somos 5 y gastamos 4.200?"], ["Si 3 kilos cuestan 450, ¿cuánto cuestan 5?"], ["Promedio de 7, 8 y 10"], ["De 9 a 17:30, ¿cuántas horas son?"], ["¿Cuánto aumentó de 1.000 a 1.250?"]] },
+    ["¿Cuánto es 1.500 más IVA?"], ["Sacale el IVA a 1.220"], ["¿Cuánto me toca de aguinaldo si gano 40.000 por mes?"], ["12.000 en 6 cuotas"], ["¿Cuánto pone cada uno si somos 5 y gastamos 4.200?"], ["Si 3 kilos cuestan 450, ¿cuánto cuestan 5?"], ["Promedio de 7, 8 y 10"], ["De 9 a 17:30, ¿cuántas horas son?"], ["¿Cuánto aumentó de 1.000 a 1.250?"], ["¿Cuándo es el próximo feriado?"], ["Feriados de 2027"], ["¿Cuándo es Semana de Turismo?"]] },
   { ico: "reloj", titulo: "Que trabaje solo", nota: "Las tareas corren en el servidor de Timai, aunque tengas todo apagado, y te avisan.", lista: [
     ["Todos los días a las 7 decime el clima"], ["De lunes a viernes a las 8 mandame las noticias"], ["Avisame si se cae timaitec.com"], ["Todos los domingos a las 18 armame un plan de estudio"], ["¿Qué tareas programadas tengo?"], ["Dejá de mandarme las noticias"], ["Ver mis tareas", { ir: "#/tareas" }]] },
   { ico: "monitor", titulo: "Tu PC", nota: "Abre y busca. Nunca borra ni mueve archivos tuyos.", pc: true, lista: [
@@ -34,7 +34,7 @@ const AYUDA = [
     ["Abrir Diseño", { ir: "#/diseno" }], ["Abrir Piezas 3D", { ir: "#/piezas" }], ["Ver las imágenes con IA", { ir: "#/imagenes" }]] },
   { ico: "imagen", titulo: "Tus fotos", nota: "Se hace todo en tu aparato: no se mandan a ningún lado y no gastan mensajes.", lista: [
     ["Achicar fotos para que pesen menos", { ir: "#/fotos" }], ["Juntar fotos en un PDF", { ir: "#/fotos" }], ["Pasá estas fotos a PDF", { ir: "#/" }], ["Sacarle el fondo liso a una foto", { ir: "#/fotos" }], ["Darles medida de historia o de perfil", { ir: "#/fotos" }]] },
-  { ico: "texto", titulo: "Escribir", nota: "Pedile el tono: más corto, más serio, más simpático.", lista: [
+  { ico: "texto", titulo: "Escribir", nota: "Pedile el tono: más corto, más serio, más simpático. Si corrige, te muestra palabra por palabra qué cambió.", lista: [
     ["Escribime un mensaje para avisar que llego tarde, corto y amable"], ["Corregime este texto sin cambiarle el estilo: "], ["Resumime esto en cinco renglones: "]] },
   { ico: "impresora", titulo: "Impresora 3D", nota: "Es opcional: funciona si conectás tu Bambu Lab.", impresora: true, lista: [
     ["¿Cómo va la impresión?"], ["¿Cuánto falta?"], ["Pausá la impresión"]] },

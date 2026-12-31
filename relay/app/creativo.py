@@ -142,11 +142,19 @@ TEXTO = (
     "- Una idea por párrafo. Frases cortas mezcladas con alguna larga. Verbos antes que adjetivos, ejemplos antes que conceptos.\n"
     "- Que suene a una persona de acá, de vos, salvo que pidan otra cosa. Suena a máquina: «en el mundo actual», «no solo… sino "
     "también», «sumergite», «un sinfín de», los adjetivos de a tres y cerrar repitiendo lo dicho.\n"
+    "- A un jefe, un profe, un cliente o alguien que no conoce: amable y correcto, sin «che» ni chistes, y sin prometer nada que no te dijeron.\n"
     "- Lo que no te dijeron (nombres, motivos, fechas, cuántos días) va entre [corchetes] para completar: no inventes excusas ni plazos.\n"
     "- Largo según el lugar: WhatsApp, 40 a 80 palabras; posteo, 60 a 120; mail, asunto y hasta 150. Si piden un largo, ese.\n"
     "- Un cuento: alguien quiere algo, algo se lo complica y el final cambia cómo se ve el principio.\n"
     "- Si te dan un texto para corregir, cuidá su voz y contá en una lista solo los cambios importantes.\n"
     "- Si sirve comparar, dá dos versiones con caminos distintos, no dos parecidas."
+)
+CORREGIR = (
+    "CORREGIR. Te pasan un texto. Devolvé SOLO ese texto, entero y bien escrito, sin comillas, título, notas ni comentarios: la lista de cambios la arma el programa.\n"
+    "- Repasá palabra por palabra: h que falta o sobra («ola» es «hola» si saluda, «ase» es «hace», «haber si» es «a ver si»), b y v, ll e y («yebo» es «llevo», «aya» es «allá»), s, c y z, tildes, mayúsculas, puntos y comas, "
+    "y abreviaturas de chat («q» es «que»).\n"
+    "- No cambies ninguna palabra que ya está bien, ni el trato: si dice «le» o «tiene», queda de usted. No agregues ni saques palabras: cada una tiene que seguir ahí, bien escrita («aller» es «ayer», «reto» de retar queda «retó»).\n"
+    "- Si no tiene errores, devolvelo igual."
 )
 ESTUDIAR = (
     "ESTUDIAR. Querés que la persona entienda, no que te crea.\n"
@@ -217,8 +225,8 @@ PARAMETROS = {
     "pagina": (5600, 0.9, "medium", "high", False), "juego": (6000, 0.7, "medium", "high", False),
     "herramienta": (5200, 0.7, "medium", "high", False), "dibujo": (3400, 0.8, "medium", "high", False),
     "lamina": (1900, 0.4, "medium", "high", False),
-    "cambiar": (3600, 0.4, "low", "medium", False), "reparar": (3600, 0.2, "medium", "high", False), "texto": (1700, 1.0, "low", "medium", False),
-    "estudiar": (2400, 0.5, "medium", "high", False), "datos": (1800, 0.4, "low", "medium", False),
+    "cambiar": (3600, 0.4, "low", "medium", False), "reparar": (3600, 0.2, "medium", "high", False), "texto": (2200, 0.8, "medium", "high", False),
+    "corregir": (2600, 0.2, "medium", "high", False), "estudiar": (2400, 0.5, "medium", "high", False), "datos": (1800, 0.4, "low", "medium", False),
     "codigo": (2600, 0.3, "medium", "high", False), "charla": (1800, 0.7, "low", "high", False),
     "saludo": (500, 0.8, "low", "low", True), "proyecto": (5000, 0.3, "medium", "high", False),
     "diseno": (900, 1.0, "low", "medium", False), "programada": (900, 0.6, "low", "low", True),
@@ -226,7 +234,7 @@ PARAMETROS = {
     "acomodar": (2000, 0.2, "low", "low", True), "navegar": (700, 0.1, "low", "low", True),
 }
 VISTOSAS = {"pagina", "juego", "herramienta"}   # las que llevan dirección de arte
-RECETAS = {"pagina": PAGINA, "juego": JUEGO, "herramienta": HERRAMIENTA, "dibujo": DIBUJO, "lamina": LAMINA, "cambiar": CAMBIAR, "texto": TEXTO,
+RECETAS = {"pagina": PAGINA, "juego": JUEGO, "herramienta": HERRAMIENTA, "dibujo": DIBUJO, "lamina": LAMINA, "cambiar": CAMBIAR, "texto": TEXTO, "corregir": CORREGIR,
            "estudiar": ESTUDIAR + "\n" + visuales("quiz", "tarjetas", "pasos", "mapa"), "datos": visuales(), "codigo": CODIGO + "\n" + VER,
            "charla": VER + "\n" + visuales(), "saludo": "", **({"pieza": pieza.PARA_EL_CHAT} if pieza else {})}
 
@@ -253,6 +261,7 @@ _ESTUDIAR = re.compile(r"\bestudi|\bcuestionario|\bexamen|\bparcial\b|\bsimulacr
 _TEXTO = re.compile(r"\bescrib|\bredact|\bcarta\b|\bmail\b|\bcorreo\b|\bcuentos?\b|\bpoemas?\b|\bpoesia\b|\bdiscurso|\bposteo|\bpost\b|\bguion\b|"
                     r"\bletra de\b|\bcancion\b|\beslogan|\bslogan|\bmensaje (?:para|de)\b|\btraduc|\bcorregi|\bbrindis\b|\bdescripcion (?:para|de)\b|"
                     r"\bcopy\b|\btexto\b")
+_CORREGIR = re.compile(r"^\W*(?:me |podes |podrias |por favor |che |timai |,)*(?:corregi(?:me|r|rme|lo|melo)?|arregla(?:me)? (?:la ortografia|las faltas)|fijate (?:si tiene|las) (?:faltas|errores)|revisa(?:me)? (?:la ortografia|las faltas))\b(?!.{0,20}\b(?:codigo|programa|script|pagina|ejercicio|cuenta|deberes)\b)")
 _DATOS = re.compile(r"\bgrafic|\bcompara|\bpros y contras|\bmapa (?:conceptual|mental)|\blinea (?:de|del) tiempo|\bcuadro comparativo|\btabla\b")
 _LAMINA = re.compile(r"\b(?:explica|mostra|ensena|entend|aprend|como (?:funciona|es|son|se)|por que|partes de)\w*\b.{0,80}\b(?:dibujos?|dibujand?o?|dibujito|lamina|esquema|diagrama|ilustracion)\b|"
                      r"\b(?:con|en|mediante|usando) (?:una?|algun) (?:dibujo|dibujito|lamina|esquema|diagrama|ilustracion)\b.{0,60}\b(?:como|por que|que es|partes)\b|"
@@ -355,6 +364,8 @@ def tarea_de(pedido, modo="", con_pagina=False):
     for tarea, patron in (("estudiar", _ESTUDIAR), ("codigo", _CODIGO), ("datos", _DATOS)):
         if patron.search(p):
             return tarea
+    if _CORREGIR.search(p):
+        return "corregir"
     if _TEXTO.search(p) and not pregunta:
         return "texto"
     return "saludo" if len(p) < 45 and _SALUDO.search(p) else "charla"
@@ -368,19 +379,45 @@ AVISOS = (
      "y las 3 o 4 señales concretas de ESTE problema para ir a emergencia ya. Un bebé de menos de 3 meses con fiebre va a emergencia. Sin diagnóstico."),
     (re.compile(r"\bcostar|\bcosto|\bcuesta|\bpresupuest|\bprecios?\b|\bcuanto (?:cobr|gast|sal[ed]|gan)|\bnegocio|\bvender|\bgastos?\b"),
      "PLATA. Pesos uruguayos ($), nunca ARS ni centavos: acá un café pasa los $ 100. Costo (lo que gasta) y precio (lo que cobra) son cosas distintas: no las mezcles. "
-     "Si faltan sus números, usá unos redondos de ejemplo, decí que son de ejemplo y mostrá la cuenta para que ponga los suyos. Repasá las sumas."),
+     "Si faltan sus números, usá unos redondos de ejemplo, decí que son de ejemplo y mostrá la cuenta para que ponga los suyos. Repasá las sumas. "
+     "Si ya te dio sus números, usá SOLO esos y dá un precio: no sumes gastos que no nombró; al final preguntale en una frase si tiene otros."),
+    (re.compile(r"\b(?:tengo|tenemos|hay|tuve|me toca|para el|estudiar para (?:el|un)) (?:un )?escrito\b|\bescrito de (?:historia|biologia|matematica|fisica|quimica|geografia|lengua|literatura|ingles|filosofia)"),
+     "ESCRITO. En Uruguay un «escrito» es una prueba en clase, no una redacción: ayudá a estudiar el tema. Nunca des una estructura con introducción y conclusión."),
+    (re.compile(r"\b(?:con|tengo|hasta|menos de|maximo) (?:solo )?\$? ?\d[\d.]* ?(?:pesos|mangos)\b|\b(?:con|hasta|menos de) \$ ?\d"),
+     "PRESUPUESTO. Son pesos uruguayos: $ 500 son unos 12 dólares, y un café solo ya pasa los $ 100. Proponé de 3 a 5 opciones separadas que de verdad entren en esa plata, una línea cada una; si algo no entra, no lo pongas. No digas precios exactos."),
+    (re.compile(r"\bque (?:significa|quiere decir)\b"),
+     "SIGNIFICADO. Decí en una o dos frases cómo se usa y dá un ejemplo corto. Si es una expresión de la calle, la de acá («clavar el visto»: leyó tu mensaje y no te contestó). No cuentes sentimientos tuyos. Si no la conocés, decilo."),
+    (re.compile(r"\b(?:peli|pelis|peliculas?|series?|libros?|documental(?:es)?)\b.{0,60}\b(?:ver|mirar|leer|recomend\w*)\b|\b(?:recomend\w*|que (?:puedo )?(?:ver|mirar|leer))\b"),
+     "RECOMENDAR. Tres opciones distintas, una línea cada una con por qué. No digas en qué plataforma está, ni idiomas ni doblajes: eso no lo sabés."),
 )
 
 
 _REMEDIO = re.compile(r"\bque (?:puedo )?(?:tom[oa]r?|le doy)\b|\bpastillas?\b|\bremedios?\b|\bmedicament|\bdosis\b|\bibuprofeno|\bparacetamol|\baspirina|\bantibiotic|\bamoxicilina|\bdipirona|\bomeprazol|\bjarabe")
 AL_FINAL = ("\n\n(Nota de Timai, no la menciones: puede estar leyendo un chico. No recomiendes ni nombres remedios y no des dosis, tampoco las comunes. "
-            "Empezá con que eso se lo dice un médico o farmacéutico; seguí con lo que alivia sin remedios y con las señales de urgencia. Corto y de vos: podés, tomá, poné.)")
+            "Empezá con que eso se lo dice un médico o farmacéutico; seguí con lo que alivia sin remedios y con las señales de urgencia; un bebé de menos de 3 meses con 38 o más va a emergencia ya. Corto y de vos: podés, tomá, poné.)")
 
 
 def nota_final(pedido):
     """Va pegada a la pregunta, que es lo último que lee la IA: lejos, a esta regla no le hace caso."""
-    p = _llano(pedido)
-    return AL_FINAL if len(p) < 600 and _REMEDIO.search(p) and any(a.startswith("SALUD") for a in avisos(pedido)) else ""
+    p, hay = _llano(pedido), avisos(pedido)
+    if len(p) >= 600:
+        return ""
+    if any(a.startswith("SALUD") for a in hay):
+        return AL_FINAL
+    if any(a.startswith("ESCRITO") for a in hay):
+        return ("\n\n(Nota de Timai, no la menciones: el «escrito» es una PRUEBA en clase. No armes una redacción, ni introducción, desarrollo y conclusión. Dale lo que tiene que saber: de 4 a 6 puntos cortos y ciertos, "
+                "y después tomale un cuestionario de 5 preguntas en un bloque ```visual.)")
+    if any(a.startswith("PRESUPUESTO") for a in hay):
+        return "\n\n(Nota de Timai, no la menciones: es poca plata, son pesos uruguayos y un café ya pasa los $ 100. Cosas sueltas, chicas y reales, o hechas a mano. Nada de combos ni suscripciones.)"
+    if tarea_de(pedido) == "texto" and re.search(r"\bvend(?:er|o|emos)\b", p):
+        return "\n\n(Nota de Timai, no la menciones: marca, medida, estado, precio y zona que no te dijeron van entre [corchetes] para que los complete. No inventes ninguno, tampoco como ejemplo.)"
+    if any(a.startswith("PLATA") for a in hay) and not re.search(r"\d", p) and re.search(r"\b(?:vend(?:er|o|emos)|cobr(?:o|ar|arles?)|les pongo|que precio)\b", p) and tarea_de(pedido) == "charla":
+        return ("\n\n(Nota de Timai, no la menciones: no inventes costos ni precios, no tenés los números de la persona. Contestá lo que pidió en pocas líneas y, para el precio, explicá la cuenta en una: "
+                "lo que gastás, dividido cuántos te salen, más lo que querés ganar. Terminá pidiéndole esos dos datos para hacérsela.)")
+    if any(a.startswith("PLATA") for a in hay) and len(re.findall(r"\d+", p)) > 1:
+        return ("\n\n(Nota de Timai, no la menciones: la cuenta se hace SOLO con los números que escribió la persona. No sumes gas, bolsas, puesto ni nada que no nombró, tampoco como ejemplo. "
+                "Decí cuánto le cuesta cada uno, un precio y cuánto le queda vendiendo todo. Al final, una pregunta: si tiene otro gasto.)")
+    return ""
 
 
 def avisos(pedido):

@@ -35,6 +35,7 @@ _VIVO = re.compile(
     r"\bquien(?:es)? (?:es|son) (?:hoy |ahora )?(?:el|la|los) (?:actual(?:es)? )?(?:president\w+|intendent\w+|ministr\w+|vicepresident\w+|gobernador\w*|alcalde\w*|papa|(?:director )?tecnico|dt)\b(?! y )|"
     r"\bcuanto (?:sale|salen|cuesta|cuestan|vale|valen|esta|estan) (?:hoy |ahora )?(?:una?|el|la|los|las|viajar|sacar|ir)\b|\bprecios? (?:actual(?:es)? )?(?:de|del)\b|"
     r"\b(?:a que hora|hasta que hora|que dias?) (?:abren?|cierran?|atienden?|sale|pasa)\b|\bferiados? (?:de |del |en |este |que viene)|"
+    r"\bcuant[oa]s? (?:km|kilometros|horas|demora|tarda|se (?:demora|tarda)|hay)\b.{0,40}\b(?:de|desde|entre|a|hasta) .{2,40}\b(?:a|hasta|y) \w{4,}|\ba cuant[oa]s? (?:km|kilometros|horas)? ?(?:queda|esta)\b|\bdistancia (?:entre|de|desde)\b|"
     r"\bproxim[oa]s? (?:eclipse|luna llena|eleccion\w*|feriado|partido|mundial|paro|estreno)\b")
 _NO_VIVO = re.compile(
     r"\b(?:hac(?:e|eme|er)|crea\w*|arma\w*|disena\w*|dibuja\w*|escrib\w*|inventa\w*|traduc\w*|correg\w*|corregi\w*|recorda\w*|avisa(?:me)?|agenda\w*|anota\w*|calcula\w*|"
@@ -71,6 +72,59 @@ def enlace(pedido):
         if "." in casa and not casa.endswith((".local", ".localhost", ".lan", ".internal", ".test")):
             return u[:600]
     return ""
+
+
+# Quién fue, cuándo pasó: de memoria la IA mezcla fechas y nombres. Esto se mira en la enciclopedia, que es gratis y no tiene tope.
+_HISTORIA = re.compile(r"\b(?:quien(?:es)? (?:fue|fueron|era|eran)|en que (?:a[nñ]o|siglo|fecha)|cuando (?:fue|fueron|empezo|termino|nacio|murio|se (?:fundo|firmo|creo|independizo))|biografia de|historia de)\b|"
+                       r"\b(?:batalla|revolucion|guerra|independencia|imperio|dictadura|presidencia|civilizacion|conquista|jura|tratado) (?:de|del|en|grande|industrial|francesa|rusa|mundial|fria|civil|roman[oa]|oriental|inca|azteca|maya|egipci[oa])\b|"
+                       r"\b(?:explica(?:me)?|conta(?:me)?|que (?:fue|paso (?:en|con|durante)))\b.{0,20}\b(?:dictadura|independencia|revolucion|conquista|colonia|cruzada libertadora|guerra grande)\b|"
+                       r"\b(?:escrito|prueba|examen|parcial|oral|leccion|cuestionario|tarjetas|resumen|repas\w*|estudi\w*)\b.{0,60}\b(?:historia|artigas|rivera|lavalleja|oribe|varela|batlle|colonia|virreinato|cisplatina)\b")
+_NO_TEMA = re.compile(r"\b(?:hac(?:e|eme|er) una? (?:pagina|juego|web|app|logo|afiche)|pagina|juego|cuento|poema|cancion|logo|codigo|mi (?:historia|vida|novi[oa]|abuel[oa])|historia de (?:amor|terror|instagram|mi)|quien fue (?:el que|la que|al)|(?:anoche|ayer|hoy))\b")
+_RELLENO = re.compile(r"\b(?:hola|che|timai|por favor|me|podes|puedes|tengo|hay|tomame|tomar|haceme|hace|hacer|dame|armame|ayudame|ayuda|explica(?:me)?|contame|decime|quiero|necesito|estudiar|estudio|repasar|repaso|saber|entender|"
+                      r"un|una|unas|unos|el|la|los|las|de|del|al|en|con|para|por|sobre|acerca|y|que|quien|quienes|fue|fueron|era|eran|cuando|a[nñ]o|siglo|fecha|se|nacio|murio|empezo|termino|fundo|firmo|creo|"
+                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|semana|viene|cortas?|cortito|facil|liceo|escuela|clase|\d{1,2})\b")
+
+
+def tema_de_estudio(pedido):
+    """«tengo prueba de historia, tomame la lección sobre Artigas» → «artigas». Nada si no es de historia o no queda claro el tema."""
+    t = _llano(pedido or "")
+    if len(t) > 200 or not _HISTORIA.search(t) or _NO_TEMA.search(t):
+        return ""
+    parte = re.split(r"\b(?:sobre|acerca de)\b", t)[-1]
+    tema = " ".join(_RELLENO.sub(" ", re.sub(r"[^\wñ ]", " ", parte)).split())
+    return tema if 4 <= len(tema) and len(tema.split()) <= 6 else ""
+
+
+_CORTESIA = re.compile(r"^\W*(?:gracias|muchas gracias|ok|okey|dale|genial|buenisimo|perfecto|listo|hola|chau|joya|ta)\b.{0,20}$")
+
+
+def _venia_estudiando(pedido, antes):
+    """Contesta una pregunta del cuestionario («1811») o sigue con el mismo tema («¿y dónde murió?»): se corrige con la misma fuente."""
+    t = _llano(pedido or "")
+    if not t.strip() or len(t) > 90 or _NO_TEMA.search(t) or _NO_VIVO.search(re.sub(r"\d{4}", "", t)) or _CORTESIA.search(t) or _CLIMA.search(t):
+        return ""
+    return next((x for x in map(tema_de_estudio, reversed([str(a or "") for a in antes][-3:])) if x), "")
+
+
+def _estudiado(tema):
+    """La enciclopedia sobre ese tema; solo lo que de verdad es de eso. Si falla, nada: se contesta igual."""
+    for espera in (1, 0):
+        try:
+            r = _recordado("tema " + tema, lambda: _wikipedia(tema))
+            break
+        except (OSError, ValueError, KeyError) as e:
+            log.info("Wikipedia: %s", e)
+            if not espera:
+                return []
+            time.sleep(espera)
+    claves = [x[:6] for x in tema.split() if len(x) > 3]
+    r = [dict(x) for x in r if any(c in _llano(x["titulo"]) for c in claves)][:2]
+    if r:   # el comienzo solo no alcanza para tomar una lección
+        try:
+            r[0]["texto"] = _recordado("entera " + r[0]["titulo"], lambda: _pagina_entera(r[0]["titulo"].removesuffix(" — Wikipedia")))[:9000] or r[0]["texto"]
+        except (OSError, ValueError, KeyError, StopIteration) as e:
+            log.info("Wikipedia: %s", e)
+    return r
 
 
 def hace_falta(pedido):
@@ -229,13 +283,22 @@ def _exa(herramienta, args):
 
 
 def _wikipedia(consulta):
-    q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", "gsrsearch": consulta, "gsrlimit": 3, "prop": "extracts|info",
-                                "exintro": 1, "explaintext": 1, "exlimit": 3, "inprop": "url", "redirects": 1})
+    """Las tres páginas que mejor van, con su comienzo."""
+    q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", "gsrsearch": consulta, "gsrlimit": 4, "prop": "extracts|info|pageprops", "ppprop": "disambiguation",
+                                "exintro": 1, "explaintext": 1, "exlimit": 4, "inprop": "url", "redirects": 1})
     req = urllib.request.Request("https://es.wikipedia.org/w/api.php?" + q, headers={"User-Agent": mcp.AGENTE})
     with urllib.request.urlopen(req, timeout=15) as r:
         paginas = (json.loads(r.read(2_000_000)).get("query") or {}).get("pages") or {}
     return [{"titulo": f"{p['title']} — Wikipedia", "url": p["fullurl"], "texto": html.unescape(p.get("extract") or "")[:2500]}
-            for p in sorted(paginas.values(), key=lambda x: x.get("index", 9)) if p.get("extract")]
+            for p in sorted(paginas.values(), key=lambda x: x.get("index", 9)) if p.get("extract") and "disambiguation" not in (p.get("pageprops") or {})][:3]   # sin las páginas que solo listan cosas con el mismo nombre
+
+
+def _pagina_entera(titulo):
+    q = urllib.parse.urlencode({"action": "query", "format": "json", "titles": titulo, "prop": "extracts", "explaintext": 1, "exlimit": 1, "redirects": 1})
+    req = urllib.request.Request("https://es.wikipedia.org/w/api.php?" + q, headers={"User-Agent": mcp.AGENTE})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        p = next(iter(json.loads(r.read(3_000_000))["query"]["pages"].values()))
+    return re.sub(r"\n{2,}", "\n", re.split(r"\n== (?:Referencias|Véase también|Bibliografía|Notas|Enlaces externos) ==", p.get("extract") or "")[0])
 
 
 def _recordado(clave, hacer):
@@ -302,6 +365,13 @@ def para(pedido, modo="", antes=(), zona="", ahora=None):
     """Lo que hace falta traer para contestar. Es un generador para poder ir contando qué hace; devuelve (fuentes, aviso para la IA)."""
     pedido = completo(pedido, antes, modo)
     if modo != "internet" and not hace_falta(pedido):
+        tema = (tema_de_estudio(pedido) or _venia_estudiando(pedido, antes)) if modo in ("", "estudiar", "hablada") else ""
+        if tema:
+            yield {"t": "estado", "texto": "Mirando la enciclopedia…"}
+            if tema in ("independencia", "dictadura", "revolucion", "constitucion", "jura constitucion", "conquista", "colonia"):   # la de acá
+                tema += " " + _llano(pais(zona))
+            r = _estudiado(tema.strip())
+            return r, "Es para estudiar: las fechas, los nombres y los hechos salen SOLO de lo que traje de la enciclopedia, y las preguntas también. Lo que no esté ahí, no lo pongas." if r else ""
         return [], ""
     u = enlace(pedido)
     yield {"t": "estado", "texto": f"Leyendo {urllib.parse.urlsplit(u).hostname.removeprefix('www.')}…" if u else "Buscando en internet…"}

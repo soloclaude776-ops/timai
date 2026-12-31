@@ -439,6 +439,15 @@ def charlar(u, mensajes, max_tokens=None, pensar=False, tarea=""):
                     if v:
                         letras += len(v)
                         yield {"v": v}
+            if not letras and otra_vez:   # pensó y no escribió nada: una vez más, pensando poco
+                log.warning("%s no escribió nada: pruebo otra vez", modelo)
+                try:
+                    nuevo = _abrir(mensajes, max_tokens, False, True, "cambiar")
+                except ErrorIA as e:
+                    yield {"error": str(e)}
+                    return
+                yield from trozos(*nuevo, otra_vez=False)
+                return
             yield {"fin": fin, "restan": restan(u)} | ({"modelo": modelo.split("/")[-1]} if u["es_admin"] else {})   # qué IA es, solo lo ve el administrador
         except OSError:
             yield {"error": "Se cortó la conexión con la IA. Probá de nuevo."}

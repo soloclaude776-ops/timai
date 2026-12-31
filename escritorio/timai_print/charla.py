@@ -178,7 +178,7 @@ class Charlas:
         antes = next((m for m in reversed(self.casa(cid).mensajes(cid, 4)) if m["rol"] == "timai"), None)
         if antes and (antes["texto"] or "").rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", texto):
             return None
-        return alinstante.contestar(texto)
+        return alinstante.contestar(texto, pais=buscador.pais())
 
     def _chat(self, d, charla, texto, adjuntos, parar):
         cid, ia = charla["id"], self.nucleo.proveedor()

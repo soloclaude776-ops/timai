@@ -96,7 +96,7 @@ def responder(u, d, impresora=None, al_agendar=lambda: None):
                 yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
                 return
             pregunto = len(mensajes) > 1 and mensajes[-2]["texto"].rstrip(" *_").endswith("?") and not re.search(r"\?|cu[aá]nt|=\s*$", mensajes[-1]["texto"])
-            if not mensajes[-1]["extra"].get("adjuntos") and not pregunto and (texto := alinstante.contestar(mensajes[-1]["texto"], datetime.now(tareas.zona(_texto(d.get("zona"), 60))))):
+            if not mensajes[-1]["extra"].get("adjuntos") and not pregunto and (texto := alinstante.contestar(mensajes[-1]["texto"], datetime.now(tareas.zona(_texto(d.get("zona"), 60))), pais=buscador.pais(_texto(d.get("zona"), 60) or "UTC"))):
                 yield {"t": "texto", "v": texto}   # una cuenta o una fecha: exacta y sin gastar un mensaje
                 yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
                 return
@@ -136,7 +136,7 @@ def _fuentes(u, d, mensajes):
     antes = [m["texto"] for m in mensajes[:-1] if m["rol"] == "yo"]
     pedido = buscador.completo(mensajes[-1]["texto"], antes, modo)
     if modo != "internet" and (not buscador.hace_falta(pedido) or mente.del_archivo(mensajes)):
-        return [], ""
+        return ([], "") if modo == "internet" or mente.del_archivo(mensajes) else ((yield from buscador.para(pedido, modo, antes, zona or "UTC")))   # un tema de estudio: enciclopedia, no cuenta como búsqueda
     for k in [k for k in _buscaron if k[1] != clave[1]]:
         _buscaron.pop(k, None)
     if _buscaron.get(clave, 0) >= BUSQUEDAS and not u["es_admin"]:

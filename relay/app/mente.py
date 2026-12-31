@@ -8,6 +8,8 @@ herramientas/compartir.py lo copia al servidor.
 Los mensajes son {"rol": "yo" | "timai", "texto": "…", "extra": {"adjuntos": […]}}.
 """
 
+import difflib
+import json
 import queue
 import re
 import threading
@@ -89,6 +91,64 @@ def dias_bien(texto, ahora=None):
             return m[0]
         return (dia.capitalize() if m[1][0].isupper() else dia) + m[0][len(m[1]):]
     return _FECHA.sub(arreglar, texto)
+
+
+def _pares(a, b):
+    """Qué palabra pasó a ser cuál: «beo haber» y «veo a ver» son beo → veo y haber → a ver."""
+    if len(a) * len(b) > 400:
+        return [(" ".join(a), " ".join(b))]
+    mejor = {(0, 0): (0, [])}
+    for i in range(len(a) + 1):
+        for k in range(len(b) + 1):
+            if (i, k) not in mejor:
+                continue
+            costo, l = mejor[i, k]
+            for x, y in ((1, 1), (1, 2), (2, 1), (1, 0), (0, 1)):
+                if i + x > len(a) or k + y > len(b):
+                    continue
+                u, v = " ".join(a[i:i + x]), " ".join(b[k:k + y])
+                c = costo + (1.2 if not u or not v else (1 - difflib.SequenceMatcher(None, u.replace(" ", ""), v.replace(" ", "")).ratio()) * max(x, y) + .05)
+                if (i + x, k + y) not in mejor or c < mejor[i + x, k + y][0]:
+                    mejor[i + x, k + y] = (c, [*l, (u, v)])
+    return mejor[len(a), len(b)][1]
+
+
+def _que_cambio(pedido, corregido):
+    """Lo que cambió, palabra por palabra, comparando los dos textos: contado por la IA salían cambios que no hizo."""
+    m = re.match(r"^.{0,60}?correg\w*[^:\n]{0,60}:\s*(.+)$|^[^\n]{0,120}\n+(.+)$", pedido.strip(), re.S | re.I)
+    antes = (m[1] or m[2]) if m else re.sub(r"^\W*(?:\w+ ){0,3}?correg\w*(?: (?:esto|este (?:texto|mensaje)))?\W*", "", pedido.strip(), flags=re.I)
+    a, b = antes.split(), corregido.split()
+    if not a or not b or len(b) > 2 * len(a) + 12:
+        return ""
+    pelar = lambda x: x.strip(".,;:!?¡¿\"'«»()…").lower()
+    pa, pb, l, signos = [pelar(x) for x in a], [pelar(x) for x in b], [], False
+    for que, i, j, k, n in difflib.SequenceMatcher(None, pa, pb, autojunk=False).get_opcodes():
+        if que == "equal":
+            signos = signos or a[i:j] != b[k:n]
+            continue
+        l += [f"«{x}» → «{y}»" if x and y else f"agregué «{y}»" if y else f"saqué «{x}»" for x, y in _pares(pa[i:j], pb[k:n]) if x or y]
+    l = list(dict.fromkeys(l))
+    if not l:
+        return "Solo toqué mayúsculas o puntuación." if signos else "No le encontré errores."
+    return "**Qué cambié**\n" + "\n".join("- " + x for x in l[:25]) + (f"\n- y {len(l) - 25} más" if len(l) > 25 else "") + ("\n- mayúsculas o puntuación" if signos else "")
+
+
+def buscador_dice_estudio(extra):
+    return "Es para estudiar:" in (extra or "")
+
+
+_CASI_VISUAL = re.compile(r"^```(?:json|js|visual)?[ \t]*\n(\s*\{.*?\}\s*)\n```|^(\{\"tipo\".*\})[ \t]*$", re.S | re.M)
+
+
+def tarjetas_bien(texto):
+    """A veces la IA marca un cuestionario como ```json y se vería el código: acá pasa a ser lo que se toca."""
+    def arreglar(m):
+        try:
+            d = json.loads(re.sub(r"\s*\[\d{1,2}\](?=[^\[\]\"]*\")(?!\s*[,\]}])", "", m[1] or m[2]))   # las citas [1] adentro de una tarjeta estorban
+        except ValueError:
+            return m[0]
+        return "```visual\n" + json.dumps(d, ensure_ascii=False) + "\n```" if isinstance(d, dict) and d.get("tipo") in (*creativo.VISUALES, "linea", "lamina") else m[0]
+    return _CASI_VISUAL.sub(arreglar, texto) if '"tipo"' in texto else texto
 
 
 def limpiar(texto):
@@ -355,6 +415,10 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
     leido = {}
     viaja = [{"role": "system", "content": sistema}, *historial(mensajes, ia, tope, max(0, libre - 1500) if con_pagina else 0, mirando, senalado, leido)]
     nota = "" if con_pagina else creativo.nota_final(pedido)
+    if fuentes and buscador_dice_estudio(extra):   # lejos de la pregunta no le hace caso y rellena de memoria
+        nota += ("\n\n(Nota de Timai, no la menciones: usá SOLO los hechos, fechas y nombres que están en lo que traje de la enciclopedia. Si algo no está ahí, no lo digas."
+                 + (" Es su respuesta a lo que le preguntaste: decí primero si está bien o mal y por qué, y hacé la pregunta siguiente." if anterior and "?" in (anterior.get("texto") or "")
+                    and "?" not in pedido and not re.match(r"\W*(?:y |qu|c[oó]mo|cu[aá]|d[oó]nde|por qu|explic|cont|dec|hac|tom|dame)", pedido, re.I) else "") + ")")
     if nota and isinstance(viaja[-1]["content"], str):
         viaja[-1]["content"] += nota
     emojis = creativo.quiere_emojis(mensajes) or "emoji" in sobre_vos.lower()
@@ -370,6 +434,10 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
             "principio": f"esta vez leí el primer {parte}%. Para el resto, mandame esa parte.",
             "partes": "busqué en todo y leí las partes que tienen que ver con lo que preguntaste.",
             "muestra": f"leí pedazos de principio a fin, un {parte}% en total. Si buscás algo puntual, preguntámelo y lo busco en todo."}[leido["como"]] + "*"
+    completo = tarjetas_bien(completo)
+    if tarea == "corregir" and not cortado and "```" not in completo and (cambios := _que_cambio(pedido, completo)):
+        yield {"t": "texto", "v": "\n\n" + cambios}
+        completo = completo.strip() + "\n\n" + cambios
     if tarea == "charla" and "```" not in completo:
         completo = dias_bien(completo, ahora)
     r = leer(completo if emojis else limpiar(completo), cortado, frenado(parar))

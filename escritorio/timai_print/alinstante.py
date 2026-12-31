@@ -12,9 +12,13 @@ from datetime import date, datetime, timedelta
 from fractions import Fraction
 from math import factorial, gcd, isqrt, lcm
 
+from . import feriados
+
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
-FIESTAS = {"navidad": (25, 12), "nochebuena": (24, 12), "nochevieja": (31, 12), "ano nuevo": (1, 1), "fin de ano": (31, 12), "reyes": (6, 1), "san valentin": (14, 2), "halloween": (31, 10), "noche de la nostalgia": (24, 8), "dia del trabajador": (1, 5)}
+FIESTAS = {"navidad": (25, 12), "nochebuena": (24, 12), "nochevieja": (31, 12), "ano nuevo": (1, 1), "fin de ano": (31, 12), "reyes": (6, 1), "san valentin": (14, 2), "halloween": (31, 10), "noche de la nostalgia": (24, 8), "dia del trabajador": (1, 5),
+          # estas cambian de fecha cada año
+          "carnaval": feriados.carnaval, "semana de turismo": feriados.turismo, "semana santa": feriados.turismo, "pascuas": feriados.pascua, "pascua": feriados.pascua, "dia de la madre": feriados.madre}
 PALABRAS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
             "trece": 13, "catorce": 14, "quince": 15, "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90,
             "cien": 100, "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500, "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900, "mil": 1000, "medio": Fraction(1, 2), "media": Fraction(1, 2)}
@@ -302,6 +306,9 @@ _FECHA = rf"(?:(?P<d>\d{{1,2}}|1ro|primero) de (?P<m>{_MES})(?: (?:de |del )?(?P
 
 
 def _la_fecha(m, hoy, adelante=True):
+    if m["f"] and callable(FIESTAS[m["f"]]):
+        l = [FIESTAS[m["f"]](a) for a in range(hoy.year - 1, hoy.year + 2)]
+        return next(f for f in l if f >= hoy) if adelante else [f for f in l if f <= hoy][-1]
     if m["f"]:
         d, mes, y = *FIESTAS[m["f"]], None
     else:
@@ -332,6 +339,10 @@ def _fechas(p, hoy):
             return f"Es hoy, {_larga(f)}."
         sem = f" ({escrito(abs(n) // 7)} semana{'s' if abs(n) // 7 != 1 else ''}" + (f" y {dias(abs(n) % 7)}" if abs(n) % 7 else "") + ")" if abs(n) >= 14 else ""
         return f"{'Falta' if n == 1 else 'Faltan'} {dias(n)}{sem}: cae {_larga(f)}." if n > 0 else f"{'Pasó' if n == -1 else 'Pasaron'} {dias(-n)}{sem}: fue {_larga(f)}."
+    if (m := re.fullmatch(rf"{_PIDE}cuando (?:es|cae|empieza|sera|va a ser) (?:el |la |las |los )?(?:dia (?:de |del )?)?{_FECHA}(?: este ano)?", p)) and m["f"]:
+        f = _la_fecha(m, hoy)
+        n = (f - hoy).days
+        return f"{'Es hoy, ' if not n else 'Empieza el ' if m['f'] in ('carnaval', 'semana de turismo', 'semana santa') else 'Es el '}{_larga(f)}." + (f" {'Falta' if n == 1 else 'Faltan'} {dias(n)}." if n else "")
     if m := re.fullmatch(rf"{_PIDE}(?:en |a )?que dia (?:de la semana )?(?P<v>cae|caera|cayo|es|fue|sera|va a ser|era) (?:el |la )?(?:dia (?:de |del )?)?{_FECHA}", p):
         f = _la_fecha(m, hoy, m["v"] not in ("cayo", "fue", "era"))
         return f"{'Es hoy' if f == hoy else 'Fue' if f < hoy else 'Cae'}{',' if f == hoy else ''} {_larga(f)}." if f else None
@@ -562,8 +573,8 @@ def _sorteos(p, texto, azar):
     return None
 
 
-def contestar(texto, ahora=None, azar=None):
-    """La respuesta, o None si es para la IA."""
+def contestar(texto, ahora=None, azar=None, pais=""):
+    """La respuesta, o None si es para la IA. `pais`: los feriados son los de Uruguay."""
     texto = str(texto or "").strip()
     if not texto or len(texto) > 1600:
         return None
@@ -572,8 +583,10 @@ def contestar(texto, ahora=None, azar=None):
         return r
     if len(p) > 140 or "\n" in texto:
         return None
+    if "dia de la madre" in p and pais != "Uruguay":   # en cada país es otro día
+        return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return _fechas(p, hoy) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None
