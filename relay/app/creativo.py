@@ -430,7 +430,7 @@ def nota_final(pedido):
         return "\n\n(Nota de Timai, no la menciones: si es para alguien con quien hay que quedar bien (jefe, dirección, empresa), el texto va todo de usted, corto y sin adornos, y empieza por el motivo. No agregues comentarios tuyos abajo.)"
     if _RECETA.search(p):
         return ("\n\n(Nota de Timai, no la menciones: la receta va como se hace siempre en Uruguay, sin rellenos ni variantes que no pidió, y sin contar ninguna idea. Ingredientes con cantidades que cierren y pasos cortos. "
-                "Si trajiste una receta de internet, seguí esas cantidades. Se dice manteca, harina 0000, polvo de hornear, azúcar impalpable; nunca mantequilla ni glass.)")
+                "Si trajiste una receta de internet, seguí esas cantidades. Solo los ingredientes que de verdad lleva ese plato.)")
     return ""
 
 

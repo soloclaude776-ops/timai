@@ -361,6 +361,9 @@ def leer(url):
 
 _RECETA = re.compile(r"\breceta (?:tradicional |facil |casera |rapida |clasica )*(?:de|del|para (?:hacer|preparar)) (?:la |el |las |los |unas? |unos? )?([a-zñ ]{3,40}?)(?: por favor)?\W*$")
 
+_COCINAR = re.compile(r"\bcomo (?:se )?(?:hago|hace|hacen|preparo|prepara|cocino|cocina) (?:un[ao]?s? |el |la |los |las )?((?:tortas? fritas?|arroz|milanesas?|flan|budin|pan|pizza|faina|empanadas?|guiso|puchero|chivito|pasta|pascualina|canelones|tuco|bizcochuelo|bizcochos|alfajor(?:es)?|panqueques?|pure|sopa|"
+                      r"mermelada|dulce de leche|galletitas?|bunuelos?|tallarines|ñoquis|carbonada|lentejas|locro|torta|pollo)\b[a-zñ ]{0,30}?)(?: por favor)?\W*$")
+
 
 def buscar(pedido, zona="", ahora=None):
     """Las fuentes para contestar este pedido. Si pegaron un enlace, lee esa página."""
@@ -403,7 +406,7 @@ def para(pedido, modo="", antes=(), zona="", ahora=None):
                 tema += " " + _llano(pais(zona))
             r = _estudiado(tema.strip())
             return r, "Es para estudiar: las fechas, los nombres y los hechos salen SOLO de lo que traje de la enciclopedia, y las preguntas también. Lo que no esté ahí, no lo pongas." if r else ""
-        if (m := _RECETA.search(_llano(pedido))) and len(pedido) < 90 and modo in ("", "hablada"):   # de memoria le ponía queso crema a la torta frita
+        if (m := _RECETA.search(_llano(pedido)) or _COCINAR.search(_llano(pedido))) and len(pedido) < 90 and modo in ("", "hablada"):   # de memoria le ponía queso crema a la torta frita
             yield {"t": "estado", "texto": "Buscando la receta…"}
             try:
                 return buscar(f"receta tradicional de {m[1].strip()}" + (f" {pais(zona)}" if pais(zona) else ""), zona, ahora)[:3], ""

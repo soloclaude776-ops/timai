@@ -630,7 +630,8 @@ def _turno(p, o):
     resto = _limpiar(re.sub(r"^\s*(?:a|al) ", " de ", resto) if not g.get("cita") else resto)
     if resto[:1].isupper() and not quien:
         resto = "de " + resto
-    return {"que": "turno", "texto": _limpiar(f"{cita}{f' de {quien}' if quien else ''} {resto}")[:200], "dia": dia, "hora": hora}
+    dos = ":" if quien and re.match(r"\s*(?!(?:para|de|con|por|en|a|al|y|que|porque)\b)[a-zñáéíóú]{3}", resto) else ""   # «Turno de Ana: corte»
+    return {"que": "turno", "texto": _limpiar(f"{cita}{f' de {quien}' if quien else ''}{dos} {resto}")[:200], "dia": dia, "hora": hora}
 
 
 _CADA_MES = r"(?:por mes|al mes|mensual(?:es)?|cada mes|todos los meses|(?:el |los )?(?:dia )?(?P<dia>\d{1,2}) de cada mes|(?:cada mes|todos los meses|por mes),? (?:el |los )(?:dia )?(?P<dia2>\d{1,2}))"

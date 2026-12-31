@@ -65,6 +65,23 @@ const valeNeg = (p, n) => { const k = p.promo_n && p.promo_precio && !p.unidad &
 /** Con qué billetes se paga: los que alcanzan, sin repetir. */
 const billetesPara = (total) => [...new Set([...BILLETES.slice().reverse().map((b) => b * 100), ...[100000, 200000].map((b) => Math.ceil(total / b) * b)])].filter((b) => b > total).sort((a, b) => a - b).slice(0, 4);
 
+// «Turno de Ana: corte», y Ana ya vino: queda armado para cobrar, a su nombre.
+let turnoNeg = null;   // { id, quien }: el turno que se está cobrando
+const quienTurno = (n) => n.texto.match(/^\S+ (?:de|con|para) (\p{Lu}[\p{L}'’]*(?: \p{Lu}[\p{L}'’]*)*)/u)?.[1] || "";
+const seCobra = (n, d) => !n.hecha && n.para && n.para <= d.hoy && /^(turno|cita|visita|sesi[oó]n|clase)\b/i.test(n.texto) && d.productos.some((p) => p.precio);
+/** Lo que dice el turno que se hace: «corte y barba» son dos. Del nombre más largo al más corto, sin contar dos veces lo mismo. */
+function delTurno(texto, productos) {
+  let t = ` ${sinTildes(texto).replace(/[^a-z0-9ñ]+/g, " ")} `;
+  return productos.filter((p) => p.precio).sort((a, b) => b.nombre.length - a.nombre.length).filter((p) => { const k = ` ${sinTildes(p.nombre).replace(/[^a-z0-9ñ]+/g, " ").trim()} `; if (k.length < 5 || !t.includes(k)) return false; t = t.replace(k, "  "); return true; });
+}
+function cobrarTurno(n, d, recargar) {
+  const quien = quienTurno(n);
+  cuentaNeg.clear(); hechoNeg = null; buscaNeg = ""; turnoNeg = { id: n.id, quien };
+  for (const p of delTurno(n.texto.replace(/^\S+/, " ").replace(quien, " "), d.productos)) cuentaNeg.set(p.id, 1);
+  if (location.hash === "#/negocio") recargar(); else location.hash = "#/negocio";
+  setTimeout(() => $(".mostrador")?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
+}
+
 function mostrador(d, recargar) {
   const M = d.config.moneda, S = (n) => plataNeg(n, M), con = d.productos.filter((p) => p.precio), veces = {};
   if (!con.length) return null;
@@ -72,18 +89,22 @@ function mostrador(d, recargar) {
   for (const m of d.movimientos) if (m.tipo === "venta" && m.producto_id) veces[m.producto_id] = (veces[m.producto_id] || 0) + 1;
   con.sort((a, b) => (veces[b.id] || 0) - (veces[a.id] || 0) || a.id - b.id);
   const fichas = el("div", { className: "mos-fichas" }), cuenta = el("div", { className: "mos-cuenta", "aria-live": "polite" });
+  if (turnoNeg && !d.notas.some((n) => n.id === turnoNeg.id && !n.hecha)) turnoNeg = null;
   let paga = 0;
   const poner = (id, n) => { n > 0 ? cuentaNeg.set(id, Math.min(9999, Math.round(n * 1000) / 1000)) : cuentaNeg.delete(id); paga = 0; pintar(); };
   const cobrar = (como) => intentar(async () => {
     const lista = [...cuentaNeg].map(([id, n]) => ({ id, n }));
-    let quien = "";
+    let quien = turnoNeg?.quien || "";
     if (como === "fiado") {
-      const r = await dialogo({ titulo: "¿A quién se lo fiás?", aceptar: "Anotar", campos: [{ id: "quien", etiqueta: "Nombre", valor: "", ejemplo: "Ana", lista: d.contactos.map((c) => c.nombre) }] });
+      const r = await dialogo({ titulo: "¿A quién se lo fiás?", aceptar: "Anotar", campos: [{ id: "quien", etiqueta: "Nombre", valor: quien, ejemplo: "Ana", lista: d.contactos.map((c) => c.nombre) }] });
       if (!r) return;
       if (!(quien = r.quien.trim())) return aviso("Poné el nombre, así Timai te lo recuerda.", "alerta");
     }
     const r = await post("/api/negocio/vender", { lista, medio: como === "fiado" ? "" : como, contacto: quien, fiado: como === "fiado" });
-    cuentaNeg.clear(); buscaNeg = ""; paga = 0; recienNeg = false; hechoNeg = { texto: r.texto, ids: r.ids, recibo: { l: lista.map(({ id, n }) => { const p = con.find((x) => x.id === id); return `${cuantoNeg(n)} ${p.nombre}`; }), monto: r.total, contacto: quien, medio: como === "fiado" ? "" : como, fiado: como === "fiado" }, hasta: Date.now() + 12000 };
+    const turno = turnoNeg?.id;
+    turnoNeg = null;
+    if (turno) await post("/api/negocio/nota", { id: turno, hecha: true });
+    cuentaNeg.clear(); buscaNeg = ""; paga = 0; recienNeg = false; hechoNeg = { texto: r.texto, ids: r.ids, turno, recibo: { l: lista.map(({ id, n }) => { const p = con.find((x) => x.id === id); return `${cuantoNeg(n)} ${p.nombre}`; }), monto: r.total, contacto: quien, medio: como === "fiado" ? "" : como, fiado: como === "fiado" }, hasta: Date.now() + 12000 };
     recargar();
   });
   const pintar = () => {
@@ -97,14 +118,15 @@ function mostrador(d, recargar) {
     if (!l.length) {
       if (hechoNeg && Date.now() < hechoNeg.hasta) {
         const h = hechoNeg;
-        return cuenta.replaceChildren(el("p", { className: "mos-hecho" }, icono("tilde", 18), el("span", { textContent: h.texto })), h.recibo && !h.recibo.fiado ? boton("Mandar recibo", () => recibo(d, { tipo: "venta", id: h.ids[0], que: h.recibo.l.join(", "), monto: h.recibo.monto, contacto: h.recibo.contacto, medio: h.recibo.medio, fecha: d.hoy }), { ico: "enviar", clase: "btn chico" }) : "", boton("Deshacer", () => intentar(async () => { for (const id of h.ids) await post("/api/negocio/borrar", { id }); hechoNeg = null; aviso("Listo, la saqué.", "ok"); recargar(); }), { ico: "deshacer", clase: "btn chico" }));
+        return cuenta.replaceChildren(el("p", { className: "mos-hecho" }, icono("tilde", 18), el("span", { textContent: h.texto })), h.recibo && !h.recibo.fiado ? boton("Mandar recibo", () => recibo(d, { tipo: "venta", id: h.ids[0], que: h.recibo.l.join(", "), monto: h.recibo.monto, contacto: h.recibo.contacto, medio: h.recibo.medio, fecha: d.hoy }), { ico: "enviar", clase: "btn chico" }) : "", boton("Deshacer", () => intentar(async () => { for (const id of h.ids) await post("/api/negocio/borrar", { id }); if (h.turno) await post("/api/negocio/nota", { id: h.turno, hecha: false }); hechoNeg = null; aviso("Listo, la saqué.", "ok"); recargar(); }), { ico: "deshacer", clase: "btn chico" }));
       }
+      if (turnoNeg) return cuenta.replaceChildren(el("p", { className: "mos-turno" }, el("span", { textContent: turnoNeg.quien ? `¿Qué se hizo ${turnoNeg.quien}? Tocalo y cobrá.` : "¿Qué se hizo? Tocalo y cobrá." }), boton("Dejarlo", () => { turnoNeg = null; pintar(); }, { clase: "btn chico" })));
       return cuenta.replaceChildren(el("p", { className: "tenue", textContent: recienNeg ? "¡Ya está tu caja! Probá: tocá algo que hayas vendido hoy." : "Tocá lo que vendiste y cobrá." }));
     }
     const billetes = M === "$" ? billetesPara(total) : [];
-    cuenta.replaceChildren(el("ul", {}, l.map(([p, n]) => el("li", {}, el("span", { textContent: p.nombre }), botonIcono("menos", `Sacar un ${p.nombre}`, () => poner(p.id, n - 1)),
+    cuenta.replaceChildren(turnoNeg?.quien ? el("p", { className: "tenue", textContent: `Para ${turnoNeg.quien}` }) : "", el("ul", {}, l.map(([p, n]) => el("li", {}, el("span", { textContent: p.nombre }), botonIcono("menos", `Sacar un ${p.nombre}`, () => poner(p.id, n - 1)),
       el("input", { value: cuantoNeg(n), inputMode: "decimal", "aria-label": `Cuántos ${p.nombre}`, onchange: (e) => { const v = +e.target.value.replace(",", "."); v >= 0 ? poner(p.id, v) : pintar(); } }), botonIcono("mas", `Sumar un ${p.nombre}`, () => poner(p.id, n + 1)), el("b", { textContent: S(valeNeg(p, n)) })))),
-    el("div", { className: "mos-total" }, el("span", { textContent: "Total" }), el("strong", { textContent: S(total) }), boton("Vaciar", () => { cuentaNeg.clear(); pintar(); }, { clase: "btn chico" })),
+    el("div", { className: "mos-total" }, el("span", { textContent: "Total" }), el("strong", { textContent: S(total) }), boton("Vaciar", () => { cuentaNeg.clear(); turnoNeg = null; pintar(); }, { clase: "btn chico" })),
     billetes.length ? el("div", { className: "mos-vuelto" }, el("span", { className: "tenue", textContent: paga ? "Paga con" : "¿Con cuánto paga?" }), ...billetes.map((b) => el("button", { type: "button", className: "ficha", textContent: S(b), "aria-pressed": String(paga === b), onclick: () => { paga = paga === b ? 0 : b; pintar(); } })), paga ? el("b", { textContent: `Vuelto: ${S(paga - total)}` }) : null) : "",
     el("div", { className: "mos-cobrar" }, boton("Efectivo", () => cobrar("efectivo"), { clase: "btn primario" }), boton("Transferencia", () => cobrar("transferencia")), boton("Tarjeta", () => cobrar("tarjeta")), boton("Mercado Pago", () => cobrar("mercado pago")), boton("Fiado", () => cobrar("fiado"))));
   };

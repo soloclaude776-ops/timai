@@ -6,7 +6,7 @@ _PALABRAS = dict(x.split(":") for x in """puedes:podés quieres:querés tienes:t
 buscas:buscás usas:usás trabajas:trabajás mantienes:mantenés manejas:manejás describes:describís conoces:conocés vienes:venís dices:decís pones:ponés vives:vivís duermes:dormís sigues:seguís pides:pedís
 encuentras:encontrás empiezas:empezás entiendes:entendés recuerdas:recordás juegas:jugás comes:comés lees:leés escribes:escribís vuelves:volvés pierdes:perdés llegas:llegás deseas:deseás garantizas:garantizás
 verificas:verificás evitas:evitás indicas:indicás logras:lográs quedas:quedás hablas:hablás eliges:elegís agregas:agregás obtienes:obtenés sueles:solés cierras:cerrás abres:abrís terminas:terminás
-tú:vos contigo:con_vos ti:vos
+mantequilla:manteca tú:vos contigo:con_vos ti:vos
 ponlo:ponelo ponla:ponela ponle:ponele ponte:ponete hazlo:hacelo hazla:hacela hazte:hacete dile:decile dime:decime tenlo:tenelo cuéntame:contame cuéntale:contale déjame:dejame déjalo:dejalo déjala:dejala fíjate:fijate asegúrate:asegurate
 siéntate:sentate vístete:vestite acércate:acercate tómate:tomate concéntrate:concentrate prepárate:preparate recuérdale:recordale envíale:mandale envíalo:mandalo pídele:pedile pregúntale:preguntale agrégale:agregale úsalo:usalo úsala:usala muéstrame:mostrame
 avísame:avisame avísale:avisale escríbeme:escribime escríbele:escribile búscalo:buscalo llámalo:llamalo sírvelo:servilo cúbrelo:cubrilo equípate:equipate apriétalo:apretalo apriétala:apretala sustitúyelo:cambialo sustitúyela:cambiala ajústalo:ajustalo ajústala:ajustala límpialo:limpialo límpiala:limpiala gíralo:giralo quítalo:sacalo quítala:sacala
@@ -17,7 +17,7 @@ _ORDENES = dict(x.split(":") for x in """revisa:revisá prepara:prepará practic
 respira:respirá escucha:escuchá agradece:agradecé elabora:elaborá precalienta:precalentá calienta:calentá hierve:herví mezcla:mezclá corta:cortá lava:lavá pela:pelá pica:picá deja:dejá sirve:serví retoma:retomá organiza:organizá
 define:definí establece:establecé identifica:identificá investiga:investigá llega:llegá llama:llamá habla:hablá pide:pedí pregunta:preguntá explica:explicá evita:evitá usa:usá busca:buscá haz:hacé comienza:empezá empieza:empezá reinicia:reiniciá cierra:cerrá gira:girá desenrosca:desenroscá enrosca:enroscá desmonta:desmontá reemplaza:reemplazá compra:comprá vuelve:volvé cambia:cambiá ajusta:ajustá
 aprieta:apretá afloja:aflojá ofrece:ofrecé camina:caminá verifica:verificá observa:observá anota:anotá confirma:confirmá limpia:limpiá quita:sacá saca:sacá prueba:probá mide:medí enciende:prendé apaga:apagá selecciona:elegí toca:tocá
-entra:entrá descarga:descargá instala:instalá guarda:guardá mantén:mantené agita:agitá amasa:amasá estira:estirá fríe:freí hornea:horneá cocina:cociná escurre:escurrí espolvorea:espolvoreá tapa:tapá pone:poné empuja:empujá pedalea:pedaleá frena:frená inclina:incliná controla:controlá repite:repetí acomoda:acomodá sigue:seguí intenta:intentá planifica:planificá""".split())
+entra:entrá descarga:descargá instala:instalá guarda:guardá mantén:mantené agita:agitá amasa:amasá estira:estirá fríe:freí hornea:horneá cocina:cociná escurre:escurrí espolvorea:espolvoreá tapa:tapá pone:poné empuja:empujá pedalea:pedaleá frena:frená inclina:incliná controla:controlá repite:repetí acomoda:acomodá sigue:seguí crea:creá escoge:elegí trabaja:trabajá juega:jugá introduce:presentá lee:leé señala:señalá fomenta:fomentá anima:animá celebra:festejá enseña:enseñá muestra:mostrá empieza:empezá remueve:revolvé revuelve:revolvé incorpora:incorporá sustituye:cambiá desconecta:desconectá conecta:conectá espera:esperá consulta:consultá elimina:eliminá recorta:recortá decora:decorá acompaña:acompañá cubre:cubrí salpica:salá añade:agregá intenta:intentá planifica:planificá""".split())
 _ORDEN = re.compile(rf"(?m)^([ \t]*(?:\d+[.)]|[-*•])[ \t]+(?:\*\*)?)({'|'.join(_ORDENES)})(?=[ \t,*])", re.I)
 _PASOS = re.compile(r"(?m)^[ \t]*(?:#+ |\*\*)?1[.)][ \t]")
 _NO = re.compile(r"\bt[uú] (?!casa)|\bde tu\b|\bconjug|\bverbos?\b|\btradu[cz]|\bneutro\b|\bespañ(?:a|ol de)\b|\bcastellano\b|\btute|\bletra de\b|\bpoema de\b|\bcita\b|\bfrases? (?:de|c[eé]lebre)|\bm[eé]xic|\bcolombia|\bingl[eé]s", re.I)
@@ -26,6 +26,13 @@ _NO = re.compile(r"\bt[uú] (?!casa)|\bde tu\b|\bconjug|\bverbos?\b|\btradu[cz]|
 _COSA = r"(?:el|la|los|las|un|una|unos|unas|tu|tus|al|bien|que|con|en|hasta|todo|todos|todas|\d+)"
 # En una lista de pasos, también al empezar cada frase, si después viene la cosa («Gira la manija»).
 _FRASE = re.compile(rf"(?m)(^[ \t]*(?:\*\*)?|[.:;] )({'|'.join(_ORDENES)})(?= {_COSA}\b)", re.I)
+
+# «Sumá el arroz y remueve bien»: el renglón ya venía dando órdenes de vos.
+_YA = re.compile(r"^[ \t]*(?:\d+[.)]|[-*•])?[ \t]*\**[A-ZÁÉÍÓÚÑ][a-zñ]*[áéí](?:l[aeo]s?|me|te)?\b")
+_SIGUE = re.compile(rf"( y |, |; )({'|'.join(_ORDENES)})(?= {_COSA}\b)", re.I)
+
+# «Ponélas», «escribíla»: van sin tilde.
+_TILDE = re.compile(r"\b([A-ZÑa-zñ]{2,})([áéí])(l[aeo]s?|me|te)\b(?![\w/@.]\w)")
 
 
 def _igual(de, a):
@@ -43,8 +50,11 @@ def _orden(m):
 
 def _suelto(texto, pasos=False):
     texto = _PALABRA.sub(lambda m: m[0] if m[0] == "TI" else _igual(m[0], _PALABRAS[m[0].lower()].replace("_", " ")), texto)
+    texto = _TILDE.sub(lambda m: m[1] + {"á": "a", "é": "e", "í": "i"}[m[2]] + m[3], texto)
     texto = _ORDEN.sub(_orden, texto)
-    return _FRASE.sub(_orden, texto) if pasos else texto
+    if not pasos:
+        return texto
+    return "".join(_SIGUE.sub(_orden, r) if _YA.match(r) else r for r in _FRASE.sub(_orden, texto).splitlines(True))
 
 
 def de_vos(texto, pasos=None):
@@ -71,7 +81,7 @@ class AlVuelo:
                 self.codigo = not self.codigo
             elif not self.codigo:
                 self.pasos = self.pasos or bool(_PASOS.search(entero))
-                sigue = "" if r.endswith("\n") else (re.match(rf"{_COSA}(?=\s)", self.cola, re.I) or [""])[0]   # lo que viene, solo para mirar
+                sigue = "" if r.endswith("\n") else (re.match(rf"{_COSA}(?=[\s,.;:])", self.cola, re.I) or [""])[0]   # lo que viene, solo para mirar
                 entero = de_vos(entero + sigue, self.pasos)
                 entero = entero[:len(entero) - len(sigue)]
             salida.append(entero[len(self.renglon):])
