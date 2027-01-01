@@ -34,7 +34,7 @@ def leer(x):
     if re.search(r"\d", re.sub(r"\b(?:para|de|en|x|talle|numero|n°) \d{1,3}(?: ?(?:personas|porciones|pisos|cm|metros|x \d+))?", "", c["q"])):
         return None
     n = int(c["n"]) if c["n"].isdigit() else N.CANT[c["n"]]
-    suelto = n > 1 and (m["cu"] or (m["u"] or "").strip(" ,") == "a")
+    suelto = n > 1 and (m["cu"] or (m["u"] or "").strip(" ,") == "a" and not (n >= 20 and valor >= 50000))   # «100 sándwiches a 2500» es por todos
     total = valor * n if suelto else valor
     return (n, crudo[c.start("q"):], total, sena) if 0 < n < 1000 and total <= N.TOPE and sena <= total else None
 

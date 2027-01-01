@@ -135,6 +135,9 @@ def _que_cambio(pedido, corregido):
 
 def finde(pedido, hoy):
     """«Este finde»: qué días son. Sin esto, la IA le erraba por un día."""
+    if (hoy.month, hoy.day) in ((1, 1), (5, 1), (7, 18), (8, 25), (12, 25)) and re.search(r"\bhoy\b", pedido, re.I) and re.search(r"\b(?:hacer|ir|salir|abiert\w+|abren?|visitar|pasear|paseo|comprar|planes?)\b", pedido, re.I):
+        return ("\n\n(Nota de Timai, no la menciones: hoy es feriado no laborable en Uruguay y casi todo está cerrado: museos, oficinas, comercios y muchos restaurantes. No mandes a ningún lugar que tenga que abrir ni nombres funciones o ferias. "
+                "Cuatro ideas cortas que sirvan hoy de verdad: al aire libre, en casa o con gente. Si un lugar hace falta, que averigüe antes si abre.)")
     if not re.search(r"\b(?:finde|fin de semana|s[aá]bado|domingo)\b", pedido, re.I):
         return ""
     sabado = hoy + timedelta(days=-1 if hoy.weekday() == 6 else 5 - hoy.weekday())

@@ -737,6 +737,19 @@ def _asado(p):
             f"Los chorizos van aparte, uno por persona: {escrito(n + chicos)}. Si comen mucho o no hay picada, sumale un kilo.")
 
 
+def _aguinaldo(p):
+    """La IA lo explicaba mal (dividía entre 2): es plata de la persona, va con la cuenta de la ley."""
+    if re.fullmatch(r"(?:me (?:explicas|decis) )?(?:como|de que manera) (?:se )?(?:calcul[oa]|calculan|sac[oa]|hace|hago|saco) (?:la cuenta (?:de|del) )?(?:el |mi |un )?(?:medio )?aguinaldo(?: en uruguay)?|que es (?:el |un )?(?:medio )?aguinaldo(?: en uruguay)?", p.strip(" ¿?.!")):
+        return ("En Uruguay es la doceava parte de lo que cobraste: sumás todo lo del semestre, antes de los descuentos, y lo dividís entre 12.\n\nEl de junio cuenta de diciembre a mayo. El de diciembre, de junio a noviembre.\n\n"
+                "Ejemplo: con $ 40.000 por mes son $ 240.000 en seis meses. Dividido 12, te tocan $ 20.000. En la mano es un poco menos, por los descuentos.\n\nSi me decís cuánto cobrás por mes, te hago la cuenta.")
+    if re.fullmatch(r"(?:me (?:explicas|decis) )?(?:como|de que manera) (?:se )?(?:calcul[oa]|calculan|sac[oa]|hace|hago|paga) (?:el |mi |un )?salario vacacional(?: en uruguay)?|que es (?:el )?salario vacacional(?: en uruguay)?|cuanto (?:es|me (?:toca|corresponde) de) (?:el )?salario vacacional(?: en uruguay)?", p.strip(" ¿?.!")):
+        return ("En Uruguay es plata aparte, para disfrutar la licencia: lo que te queda en la mano por un día de trabajo, por los días de licencia que te tomás. Se paga antes de salir.\n\n"
+                "Si cobrás por mes, un día es tu sueldo líquido dividido 30. Ejemplo: con $ 36.000 en la mano, un día son $ 1.200. Por 20 días de licencia, $ 24.000.\n\nEs lo mínimo de la ley 16.101. Tu convenio puede mejorarlo.")
+    if re.fullmatch(r"(?:cuant[oa]s? )(?:dias )?(?:de )?(?:licencia|vacaciones)?(?: ?(?:me )?(?:corresponden?|tocan?|tengo|hay|dan|son))(?: (?:de|por|en) (?:licencia|vacaciones|ley))*(?: (?:al|por|en el) ano| anual(?:es)?)?(?: en uruguay)?", x := p.strip(" ¿?.!")) and re.search(r"\blicencia\b", x):
+        return ("En Uruguay, si trabajás para una empresa privada, son 20 días por año como mínimo, pagos. Los feriados no se cuentan.\n\nCon más de 5 años en la misma empresa se suma un día por cada 4 años de antigüedad. Si trabajaste menos de un año, te toca la parte de ese tiempo.\n\n"
+                "Es lo de la ley 12.590. Tu convenio puede darte más.")
+
+
 def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
     """La respuesta, o None si es para la IA. `pais`: los feriados son los de Uruguay. `dichos`: lo que Timai ya contestó en la charla."""
     texto = str(texto or "").strip()
@@ -755,6 +768,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or _asado(p) or _ahorro(p) or _me_dura(p) or _palabra_de_aca(p, pais) or (_TRUCO if _PIDE_TRUCO.fullmatch(p.strip(" ?¿!.")) and (pais == "Uruguay" or "urugua" in p or "muestra" in p) else None) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or (_aguinaldo(p) if pais == "Uruguay" else None) or _asado(p) or _ahorro(p) or _me_dura(p) or _palabra_de_aca(p, pais) or (_TRUCO if _PIDE_TRUCO.fullmatch(p.strip(" ?¿!.")) and (pais == "Uruguay" or "urugua" in p or "muestra" in p) else None) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None

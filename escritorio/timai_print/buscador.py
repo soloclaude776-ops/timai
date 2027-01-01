@@ -141,6 +141,20 @@ def _estudiado(tema):
     return r
 
 
+def para_tarjetas(tema):
+    """Para armar tarjetas: la enciclopedia, que cuenta el tema. Una búsqueda común trae fichas de libros, y las tarjetas preguntaban por el autor."""
+    t = re.sub(r"[¿?¡!.\"«»]", " ", _llano(tema))
+    t = re.sub(r"\b(?:para|de) (?:el |la |mi )?(?:\w+ (?:ano|grado)? ?(?:de |del )?)?(?:liceo|escuela|bachillerato|utu|ciclo basico|facultad|clase)\b.*$|,? para (?:el|la|mi) (?:escrito|prueba|examen|parcial)\b.*$", "", t)
+    t = re.sub(r"^\W*(?:(?:tarjetas|preguntas|repaso|resumen)\s+(?:de|del|sobre|para)\s+)?(?:(?:un |el |mi )?(?:escrito|examen|prueba|parcial|oral)\s+(?:(?:de|del|sobre)\s+)?(?:(?:historia|biologia|geografia|ciencias|fisica|quimica|literatura|filosofia)\s+(?:de|del|sobre)\s+)?)?(?:sobre\s+)?(?:el|la|los|las)?\s*", "", " ".join(t.split()))
+    t = t.strip(" ,")
+    r = _estudiado(t) if len(t) > 3 else []
+    if r and len(r[0]["texto"]) > 1500:
+        principio = _llano(r[0]["titulo"] + " " + r[0]["texto"][:400])
+        if all(x[:5] in principio for x in re.findall(r"[a-zñ]{4,}", t)):   # todo el tema, no una sola palabra parecida
+            return r
+    return buscar(tema)
+
+
 def de_memoria_no(pedido):
     """«tramite», «robo» o «paseo» si preguntan algo de eso: sin buscarlo, la IA inventa."""
     t = _llano(pedido)

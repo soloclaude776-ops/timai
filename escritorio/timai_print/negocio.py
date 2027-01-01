@@ -124,11 +124,16 @@ _PARA = re.compile(rf"\b(?P<antes>(?:para|entregar|entrega|entregarle|entregarlo
 _ESPERA = re.compile(r"^(?:recordame |recordarme |acordate |avisame |no (?:me )?olvidar(?:me)? )?(?:de |que |para )?(?:hay que |tengo que |acordarme de )?\w+(?:ar|er|ir)(?:l[aeo]s?|se|me)?\b|\b(?:pedidos?|encargos?|encargo|encargaron|entregas?|entregar|turno|reunion|viene|vienen|retira|pasa a buscar)\b")
 
 
+
+
 def para_cuando(texto, hoy=None):
     """El día de entrega que se nombra en una anotación («2 tortas para el sábado»), como AAAA-MM-DD, o "". Siempre hoy o después."""
     hoy, p = hoy or date.today(), llano(str(texto or ""))
     todos = list(_PARA.finditer(p))
     m = next((x for x in todos if x["antes"]), None) or next((x for x in todos if x["ma"] or x["pm"] or x["m1"] or x["m2"] or _ESPERA.search(p)), None)
+    if not m and (f := _EN_UNOS.search(p)) and (f[0].startswith("dentro") or _ESPERA.search(p) or _FALTA_PARA.search(p)):   # «control en 15 días», «en un año»
+        n = CANT.get(f["n"]) or int(f["n"])
+        return (hoy + timedelta(days=n * (7 if f["u"][0] == "s" else 1)) if f["u"][0] in "ds" else _pasos(hoy, "mes", n * (12 if f["u"][0] == "a" else 1))).isoformat() if 0 < n < 400 else ""
     if not m:
         return ""
     if m["hoy"] or m["ma"] or m["pm"]:
@@ -179,12 +184,14 @@ def dia_dicho(f, hoy=None):
     hoy, d = hoy or date.today(), date.fromisoformat(f)
     if 0 <= (d - hoy).days <= 1:
         return ("hoy", "mañana")[(d - hoy).days]
-    return f"el {['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][d.weekday()]} {d.day}/{d.month}"
+    return f"el {['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][d.weekday()]} {d.day}/{d.month}" + (f"/{d.year}" if (d - hoy).days > 300 else "")
 
 
 # ---------------------------------------------------------------- entender
 _N = r"(?:\$u?\s*)?(?P<{0}>\d{{1,3}}(?:[.,]\d{{3}})+(?:,\d{{1,2}})?|\d+(?:[.,]\d{{1,2}})?)(?![\d]|[.,]\d)(?:\s*(?P<{0}m>mil|lucas?|k)\b)?(?:\s*(?:pesos?|mangos)\b)?"
 CANT = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
+_EN_UNOS = re.compile(rf"\b(?:en|dentro de) (?P<n>\d{{1,3}}|{'|'.join(CANT)}) (?P<u>dias?|semanas?|mes(?:es)?|anos?)\b")
+_FALTA_PARA = re.compile(r"^(?:recordame|acordate|avisame|vacuna|control|revision|refuerzo|service|consulta|llamar|volver|vence|cita|visita)\b|\b(?:vuelve|toca|vence)\b")
 _CANT = re.compile(rf"(?P<n>\d+(?:[.,]\d{{1,3}})?|{'|'.join(CANT)})\s+(?P<que>\S.*)")
 _FIADO = re.compile(r"[,;]?\s*\b(?:(?:de |al )?fiad[oa]s?|a cuenta corriente|a cuenta|sin pagar|y (?:me |lo |la |los |las |me lo |me la |me los |me las )?(?:queda |quedo )?deb(?:e|iendo)|(?:y )?(?:todavia )?no me pago|(?:y )?(?:me )?lo[s]? paga(?: despues| luego)?)\b")
 _CUANDO = re.compile(r"(?:^|[,\s]+)(hoy|ayer|anteayer|antes de ayer)(?=$|[\s,])")
@@ -1377,7 +1384,7 @@ def suelta(texto, neg):
     """«2 tortas 900», «nafta 300», «Ana 500»: parece una cuenta pero no dice cuál. Devuelve los botones para elegir, o []."""
     o = _a_cifras(re.sub(r"\s+", " ", texto).strip(" .!¡"))
     p = llano(o)
-    if "\n" in texto.strip() or len(o) > 60 or len(o.split()) > 8 or re.search(r"[?¿:;]", o) or _ESPERA.search(p) or _NO_CUENTA.search(p) or _DOLAR.search(p) or re.match(r"(?:no|me|se|hoy|tengo|ya|si|ver|que|el)\b", p) or re.search(r"\b(?:cumplen?|tiene|son|es)\b", p) or re.match(r"\w+[éí]\b", o):
+    if "\n" in texto.strip() or len(o) > 60 or len(o.split()) > 8 or re.search(r"[?¿:;]", o) or _ESPERA.search(p) or _NO_CUENTA.search(p) or _DOLAR.search(p) or re.match(r"(?:no|me|se|hoy|tengo|ya|si|ver|que|el)\b", p) or re.search(r"\b(?:cumplen?|tiene|son|es|cerramos|abrimos|cierro|abro|del \d+ al \d+|me sale|subio|bajo)\b", p) or re.match(r"\w+[éí]\b", o):
         return []
     contacto, resto = None, o
     w = o.split()
@@ -2684,7 +2691,7 @@ class Negocio:
             hoy, per = date.today(), re.sub(r"^(?:en |este )", "", pedido["per"])
             if pedido.get("de"):
                 l = self._turnos_de(pedido["de"], todo=True)
-                return {"texto": "\n".join(f"{x['texto']}: {dia_dicho(x['para'])}{' a las ' + x['hora'] if x['hora'] else ''}." for x in l[:5])} if l else {"texto": f"No encontré un turno de {pedido['de']}.", "falta": True}
+                return {"texto": "\n".join(f"{x['texto']}: {dia_dicho(x['para']) if x['para'] else 'sin día puesto'}{' a las ' + x['hora'] if x['hora'] else ''}." for x in l[:5])} if l else {"texto": f"No encontré un turno de {pedido['de']}.", "falta": True}
             d, h = (hoy, hoy + timedelta(days=6 - hoy.weekday())) if "semana" in per else (hoy, date.max) if not per else (date.fromisoformat(para_cuando("para " + ("el " if per in _DIAS else "") + per) or hoy.isoformat()),) * 2
             l = [x for x in self.notas() if not x["hecha"] and x["para"] and d.isoformat() <= x["para"] <= h.isoformat()]
             cual = "" if not per else " esta semana" if "semana" in per else " " + dia_dicho(d.isoformat())

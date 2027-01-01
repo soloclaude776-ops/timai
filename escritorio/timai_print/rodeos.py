@@ -4,7 +4,7 @@ entender() devuelve un pedido (dict), la misma cuenta dicha derecha (str), o Non
 
 import re
 
-from . import amedida, mensual, mostrador, negocio as N, trabajos
+from . import atendiendo, amedida, mensual, mostrador, negocio as N, trabajos
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _C = r"(?P<c>[^\d$,:]{2,40}?)"
@@ -71,6 +71,8 @@ def _recibo(m, c, neg, de):
 def entender(p, o, neg, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
     if x := trabajos.entender(p, o, neg, pregunta):
+        return x
+    if x := atendiendo.entender(p, o, neg, pregunta):
         return x
     if x := mostrador.entender(p, o, neg, pregunta):
         return x

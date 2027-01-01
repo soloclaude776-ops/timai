@@ -441,17 +441,17 @@ class Charlas:
         tema, apuntes, ya = tema.strip(), apuntes.strip()[:400_000], [str(x) for x in ya if isinstance(x, str)][:repaso.TOPE]
         if not tema and not apuntes:
             raise ErrorIA("Decime de qué tema las querés, o pegá tus apuntes.")
-        fuentes = []
+        fuentes, hallado = [], ""
         if not apuntes and repaso.conviene_buscar(tema):
             try:
-                hallado, fuentes = repaso.material(buscador.buscar(tema[:200]), min(12_000, ia.contexto - 5000))
+                hallado, fuentes = repaso.material(buscador.para_tarjetas(tema[:200]), min(12_000, ia.contexto - 5000))
             except Exception:   # sin internet o el buscador ocupado: las hace con lo que sabe, y la ventana lo avisa
                 hallado = ""
             pedidos = [repaso.mensajes(tema, hallado, cuantas, de_internet=bool(hallado), ya=ya)]
         else:
             tope = max(2000, min(24_000, ia.contexto - 4000)) - min(3000, sum(len(x[:120]) + 3 for x in ya[-60:]))
             pedidos = [repaso.mensajes(tema, parte, n, ya=ya) for parte, n in repaso.en_partes(apuntes, max(1500, tope), cuantas)]
-        salen = {"nombre": "", "tarjetas": []}
+        salen, hallado = {"nombre": "", "tarjetas": []}, hallado if fuentes else ""
         for pide in pedidos:
             try:
                 d = self._pedir_tarjetas(ia, pide)
@@ -460,6 +460,8 @@ class Charlas:
                     raise
                 break   # ya hay de las partes anteriores: mejor esas que nada
             salen = {"nombre": salen["nombre"] or d["nombre"], "tarjetas": salen["tarjetas"] + d["tarjetas"]}
+        if hallado and len(ciertas := repaso.con_respaldo(salen["tarjetas"], tema + " " + hallado)) >= 2:
+            salen["tarjetas"] = ciertas
         salen["tarjetas"] = repaso.sin_las_que_ya(salen["tarjetas"], ya)
         if not salen["tarjetas"]:
             raise ErrorIA("No me salió ninguna que no tuvieras. Probá con otro tema o pegando más apuntes.")
