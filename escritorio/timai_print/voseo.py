@@ -2,7 +2,7 @@
 
 import re
 
-_PALABRAS = dict(x.split(":") for x in """puedes:podés quieres:querés tienes:tenés eres:sos sabes:sabés haces:hacés debes:debés necesitas:necesitás prefieres:preferís sientes:sentís piensas:pensás
+_PALABRAS = dict(x.split(":") for x in """podéis:pueden queréis:quieren tenéis:tienen sois:son hacéis:hacen sabéis:saben vosotros:ustedes relájate:relajate acuéstate:acostate levántate:levantate organízate:organizate permítete:permitite acuérdate:acordate quédate:quedate puedes:podés quieres:querés tienes:tenés eres:sos sabes:sabés haces:hacés debes:debés necesitas:necesitás prefieres:preferís sientes:sentís piensas:pensás
 buscas:buscás usas:usás trabajas:trabajás mantienes:mantenés manejas:manejás describes:describís conoces:conocés vienes:venís dices:decís pones:ponés vives:vivís duermes:dormís sigues:seguís pides:pedís
 encuentras:encontrás empiezas:empezás entiendes:entendés recuerdas:recordás juegas:jugás comes:comés lees:leés escribes:escribís vuelves:volvés pierdes:perdés llegas:llegás deseas:deseás garantizas:garantizás
 verificas:verificás evitas:evitás indicas:indicás logras:lográs quedas:quedás hablas:hablás eliges:elegís agregas:agregás obtienes:obtenés sueles:solés cierras:cerrás abres:abrís terminas:terminás
@@ -18,7 +18,8 @@ respira:respirá escucha:escuchá agradece:agradecé elabora:elaborá precalient
 define:definí establece:establecé identifica:identificá investiga:investigá llega:llegá llama:llamá habla:hablá pide:pedí pregunta:preguntá explica:explicá evita:evitá usa:usá busca:buscá haz:hacé comienza:empezá empieza:empezá reinicia:reiniciá cierra:cerrá gira:girá desenrosca:desenroscá enrosca:enroscá desmonta:desmontá reemplaza:reemplazá compra:comprá vuelve:volvé cambia:cambiá ajusta:ajustá
 aprieta:apretá afloja:aflojá ofrece:ofrecé camina:caminá verifica:verificá observa:observá anota:anotá confirma:confirmá limpia:limpiá quita:sacá saca:sacá prueba:probá mide:medí enciende:prendé apaga:apagá selecciona:elegí toca:tocá
 entra:entrá descarga:descargá instala:instalá guarda:guardá mantén:mantené agita:agitá amasa:amasá estira:estirá fríe:freí hornea:horneá cocina:cociná escurre:escurrí espolvorea:espolvoreá tapa:tapá pone:poné empuja:empujá pedalea:pedaleá frena:frená inclina:incliná controla:controlá repite:repetí acomoda:acomodá sigue:seguí crea:creá escoge:elegí trabaja:trabajá juega:jugá introduce:presentá lee:leé señala:señalá fomenta:fomentá anima:animá celebra:festejá enseña:enseñá muestra:mostrá empieza:empezá remueve:revolvé revuelve:revolvé incorpora:incorporá sustituye:cambiá desconecta:desconectá conecta:conectá espera:esperá consulta:consultá elimina:eliminá recorta:recortá decora:decorá acompaña:acompañá cubre:cubrí salpica:salá añade:agregá intenta:intentá planifica:planificá""".split())
-_ORDEN = re.compile(rf"(?m)^([ \t]*(?:\d+[.)]|[-*•])[ \t]+(?:\*\*)?)({'|'.join(_ORDENES)})(?=[ \t,*])", re.I)
+# «**Compra**: gasto inicial alto» es el nombre de una opción, no una orden.
+_ORDEN = re.compile(rf"(?m)^([ \t]*(?:\d+[.)]|[-*•])[ \t]+(?:\*\*)?)(?!(?:compra|visita|cuenta|prueba|marca|consulta|espera|mezcla|practica|muestra|nota|lista|cocina|pinta|planta|limpia|corta)(?:\*\*:|:))({'|'.join(_ORDENES)})(?=[ \t,*])", re.I)
 _PASOS = re.compile(r"(?m)^[ \t]*(?:#+ |\*\*)?1[.)][ \t]")
 _NO = re.compile(r"\bt[uú] (?!casa)|\bde tu\b|\bconjug|\bverbos?\b|\btradu[cz]|\bneutro\b|\bespañ(?:a|ol de)\b|\bcastellano\b|\btute|\bletra de\b|\bpoema de\b|\bcita\b|\bfrases? (?:de|c[eé]lebre)|\bm[eé]xic|\bcolombia|\bingl[eé]s", re.I)
 

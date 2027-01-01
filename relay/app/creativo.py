@@ -419,6 +419,11 @@ def nota_final(pedido):
     if any(a.startswith("PLATA") for a in hay) and len(re.findall(r"\d+", p)) > 1:
         return ("\n\n(Nota de Timai, no la menciones: la cuenta se hace SOLO con los números que escribió la persona. No sumes gas, bolsas, puesto ni nada que no nombró, tampoco como ejemplo. "
                 "Decí cuánto le cuesta cada uno, un precio y cuánto le queda vendiendo todo. Al final, una pregunta: si tiene otro gasto.)")
+    if re.search(r"\balquil\w+\b.{0,20}\bo\b.{0,20}\bcompr\w+|\bcompr\w+\b.{0,20}\bo\b.{0,20}\balquil\w+", p) and tarea_de(pedido) == "charla":
+        return ("\n\n(Nota de Timai, no la menciones: es mucha plata y no conocés sus números: no elijas por la persona ni des tasas o porcentajes. Dos frases: cuándo suele convenir alquilar (pocos años en el lugar, pocos ahorros) "
+                "y cuándo comprar (muchos años, entrega juntada y cuota que no ahogue). Cerrá preguntándole cuántos años piensa quedarse y si tiene algo ahorrado.)")
+    if tarea_de(pedido) == "texto" and re.search(r"\b(?:aumento|trabajo|empleo|puesto|presentacion|postul\w+)\b", p):
+        return "\n\n(Nota de Timai, no la menciones: no inventes logros, porcentajes, cargos ni años: lo que no te dijo va entre [corchetes] para que lo complete. Corto, respetuoso y fácil de mandar. No agregues comentarios tuyos abajo.)"
     if re.search(r"\b(?:ayudame a (?:decidir|elegir)|que me conviene|cual (?:me )?(?:compro|elijo|conviene|es mejor)|no se (?:si|cual) (?:comprar|elegir)\w*|me compro un\w* .+ o un)\b", p) and tarea_de(pedido) == "charla":
         return ("\n\n(Nota de Timai, no la menciones: te pide decidir. Empezá diciendo cuál elegirías vos y por qué, en una o dos frases. Después, si suma, la comparación. "
                 "Cerrá con el dato que te haría cambiar de idea, dicho como «Si…, entonces…», sin preguntar.)")

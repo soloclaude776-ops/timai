@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from . import lista
 from . import negocio as N
-from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, dinero, enredos, entregas, fechas, mensual, mezclas, ofertas, pedidos, sabe, servicios, ventas, vueltas
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, dinero, enredos, entregas, fechas, mensual, mezclas, ofertas, pedidos, rodeos, sabe, servicios, ventas, vueltas
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _ART = r"(?:el |la |los |las |mis |un |una )?"
@@ -33,6 +33,8 @@ def _n(t):
 
 
 def entender(p, o, neg, hoy, pregunta):
+    if r := rodeos.entender(p, o, neg, pregunta):
+        return r if isinstance(r, dict) else entender(N.llano(r), r, neg, hoy, pregunta) or r
     if otra := preguntas.periodos(p, o, hoy):
         return entender(N.llano(otra), otra, neg, hoy, pregunta) or otra
     de = lambda m, g: o[m.start(g):m.end(g)]

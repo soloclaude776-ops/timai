@@ -133,6 +133,17 @@ def _que_cambio(pedido, corregido):
     return "**Qué cambié**\n" + "\n".join("- " + x for x in l[:25]) + (f"\n- y {len(l) - 25} más" if len(l) > 25 else "") + ("\n- mayúsculas o puntuación" if signos else "")
 
 
+def finde(pedido, hoy):
+    """«Este finde»: qué días son. Sin esto, la IA le erraba por un día."""
+    if not re.search(r"\b(?:finde|fin de semana|s[aá]bado|domingo)\b", pedido, re.I):
+        return ""
+    sabado = hoy + timedelta(days=-1 if hoy.weekday() == 6 else 5 - hoy.weekday())
+    if re.search(r"\bfinde?(?: de semana)? (?:que viene|pr[oó]ximo)|\bpr[oó]ximo fin", pedido, re.I) and hoy.weekday() > 3:
+        sabado += timedelta(days=7)
+    dia = lambda f: f"{DIAS[f.weekday()]} {f.day} de {MESES[f.month - 1]}"
+    return f"\n\n(Nota de Timai, no la menciones: hoy es {dia(hoy)}; el fin de semana es {dia(sabado)} y {dia(sabado + timedelta(days=1))}. Lo que ya pasó no lo nombres, ni para decir que pasó.)"
+
+
 def buscador_dice_estudio(extra):
     return "Es para estudiar:" in (extra or "")
 
@@ -424,6 +435,8 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
         dia = lambda n: (lambda f: f"{DIAS[f.weekday()]} {f.day} de {MESES[f.month - 1]}")(a - timedelta(days=n))
         nota += (f"\n\n(Nota de Timai, no la menciones: hoy es {dia(0)} y ayer fue {dia(1)}. Mirá la fecha de cada fuente. Si ninguna habla de ese día, decí primero que no encontraste nada de ese día, "
                  "y después lo más nuevo que haya, con su fecha.)")
+    if f := finde(pedido, ahora or datetime.now()):
+        nota += f
     if nota and isinstance(viaja[-1]["content"], str):
         viaja[-1]["content"] += nota
     de_vos = voseo.hace_falta(pedido, tarea)

@@ -67,7 +67,7 @@ const billetesPara = (total) => [...new Set([...BILLETES.slice().reverse().map((
 
 // «Turno de Ana: corte», y Ana ya vino: queda armado para cobrar, a su nombre.
 let turnoNeg = null;   // { id, quien }: el turno que se está cobrando
-const quienTurno = (n) => n.texto.match(/^\S+ (?:de|con|para) (\p{Lu}[\p{L}'’]*(?: \p{Lu}[\p{L}'’]*)*)/u)?.[1] || "";
+const quienTurno = (n) => n.texto.match(/^\S+ (?:de|con|para|a) (\p{Lu}[\p{L}'’]*(?: \p{Lu}[\p{L}'’]*)*)/u)?.[1] || "";
 const seCobra = (n, d) => !n.hecha && n.para && n.para <= d.hoy && /^(turno|cita|visita|sesi[oó]n|clase)\b/i.test(n.texto) && d.productos.some((p) => p.precio);
 /** Lo que dice el turno que se hace: «corte y barba» son dos. Del nombre más largo al más corto, sin contar dos veces lo mismo. */
 function delTurno(texto, productos) {
@@ -121,7 +121,7 @@ function mostrador(d, recargar) {
         return cuenta.replaceChildren(el("p", { className: "mos-hecho" }, icono("tilde", 18), el("span", { textContent: h.texto })), h.recibo && !h.recibo.fiado ? boton("Mandar recibo", () => recibo(d, { tipo: "venta", id: h.ids[0], que: h.recibo.l.join(", "), monto: h.recibo.monto, contacto: h.recibo.contacto, medio: h.recibo.medio, fecha: d.hoy }), { ico: "enviar", clase: "btn chico" }) : "", boton("Deshacer", () => intentar(async () => { for (const id of h.ids) await post("/api/negocio/borrar", { id }); if (h.turno) await post("/api/negocio/nota", { id: h.turno, hecha: false }); hechoNeg = null; aviso("Listo, la saqué.", "ok"); recargar(); }), { ico: "deshacer", clase: "btn chico" }));
       }
       if (turnoNeg) return cuenta.replaceChildren(el("p", { className: "mos-turno" }, el("span", { textContent: turnoNeg.quien ? `¿Qué se hizo ${turnoNeg.quien}? Tocalo y cobrá.` : "¿Qué se hizo? Tocalo y cobrá." }), boton("Dejarlo", () => { turnoNeg = null; pintar(); }, { clase: "btn chico" })));
-      return cuenta.replaceChildren(el("p", { className: "tenue", textContent: recienNeg ? "¡Ya está tu caja! Probá: tocá algo que hayas vendido hoy." : "Tocá lo que vendiste y cobrá." }));
+      return cuenta.replaceChildren(el("p", { className: "tenue", textContent: recienNeg && !d.movimientos.length ? "¡Ya está tu caja! Probá: tocá algo que hayas vendido hoy." : "Tocá lo que vendiste y cobrá." }));
     }
     const billetes = M === "$" ? billetesPara(total) : [];
     cuenta.replaceChildren(turnoNeg?.quien ? el("p", { className: "tenue", textContent: `Para ${turnoNeg.quien}` }) : "", el("ul", {}, l.map(([p, n]) => el("li", {}, el("span", { textContent: p.nombre }), botonIcono("menos", `Sacar un ${p.nombre}`, () => poner(p.id, n - 1)),

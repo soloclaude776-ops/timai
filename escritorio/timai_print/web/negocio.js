@@ -274,6 +274,7 @@ function cuadroAnotar(recargar) {
       if (r.opciones) dicho.firstElementChild.after(...r.opciones.map((x) => boton(x.texto, () => intentar(async () => { if (x.insumos) { const c = (await post("/api/negocio/insumos", { lista: x.insumos })).cambios; contestar(["Listo, actualicé tus costos.", ...c.map((t) => `• ${t}`)].join("\n")); return recargar(); } if (r.nota) await post("/api/negocio/borrar-nota", { id: r.nota }); campo.value = x.frase; await mandar(); }), { clase: "btn chico" })));
       if (r.sacar) dicho.append(boton("Sacarlo", () => intentar(async () => { await post("/api/negocio/borrar-producto", { id: r.sacar }); campo.value = ""; contestar("Listo, lo saqué de Productos."); recargar(); }), { clase: "btn chico" }));
       recargar();
+      if (r.recibo) return recibo(await api("/api/negocio"), r.recibo);
       if (r.presupuesto) return presupuesto(await api("/api/negocio"), r.presupuesto);
       if (r.mensaje) return mensajePara(`Mensaje para ${r.mensaje.para}`, r.mensaje.telefono, { "": r.mensaje.texto });
       campo.focus();

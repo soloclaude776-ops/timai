@@ -631,7 +631,9 @@ def _turno(p, o):
     if resto[:1].isupper() and not quien:
         resto = "de " + resto
     dos = ":" if quien and re.match(r"\s*(?!(?:para|de|con|por|en|a|al|y|que|porque)\b)[a-zñáéíóú]{3}", resto) else ""   # «Turno de Ana: corte»
-    return {"que": "turno", "texto": _limpiar(f"{cita}{f' de {quien}' if quien else ''}{dos} {resto}")[:200], "dia": dia, "hora": hora}
+    junto = f"{cita}{f' de {quien}' if quien else ''}{dos} {resto}"
+    junto = re.sub(r"^(Visita|Cita|Reunión) (a|con) ((?:[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+ ?)+?) (?:a |para )?(?=[a-zñ]{2,}[aei]r\b)", r"\1 \2 \3: ", _limpiar(junto))   # «Visita a Marta: arreglar la canilla»
+    return {"que": "turno", "texto": junto[:200], "dia": dia, "hora": hora}
 
 
 _CADA_MES = r"(?:por mes|al mes|mensual(?:es)?|cada mes|todos los meses|(?:el |los )?(?:dia )?(?P<dia>\d{1,2}) de cada mes|(?:cada mes|todos los meses|por mes),? (?:el |los )(?:dia )?(?P<dia2>\d{1,2}))"
@@ -658,8 +660,8 @@ def _presupuesto(p, o, neg):
     resto = o[m.start("que"):m.end("que")] if m["que"] else ""
     if not m["v"] and not m["c"] and not re.match(rf"(?:{n}|media) ", llano(resto)):
         return None
-    for t in re.split(rf"(?i)\s*[,;]\s*(?:y\s+)?|\s+(?:y|más)\s+(?=(?:{n}|media)\s)", resto):
-        x = re.fullmatch(rf"(?:(?P<n>{n}) )?(?P<que>\S.*?)(?: (?P<prep>a|por) {_N.format('v')}(?: (?:cada un[oa]|c/u|pesos))?)?", llano(t := t.strip()))
+    for t in re.split(rf"(?i)\s*[,;]\s*(?:y\s+)?|\s+(?:y|más)\s+(?=(?:{n}|media)\s)|(?<=\d)\s+(?:y|más)\s+", resto):
+        x = re.fullmatch(rf"(?:(?P<n>{n}) )?(?P<que>\S.*?)(?:(?: (?P<prep>a|por))? {_N.format('v')}(?: (?:cada un[oa]|c/u|pesos))?)?", llano(t := t.strip()))
         if not x:
             continue
         cant = CANT.get(x["n"]) or numero(x["n"]) if x["n"] else 1
@@ -2742,7 +2744,7 @@ class Negocio:
             verbo = "vendiste" if campo == "ventas" else "gastaste"
             return {"texto": ("" if pisan else f"En total {verbo} {S(sum(x[3] for x in ts))}. ") + ". ".join(f"{t} {S(v)}" if not pisan else f"{t} {verbo} {S(v)}" for _, _, t, v in ts) + "."}
         if que == "dice":
-            return {"texto": pedido["texto"]}
+            return {k: pedido[k] for k in ("texto", "recibo") if k in pedido}
         if que == "vuelto":
             v = pedido["con"] - pedido["total"]
             return {"texto": f"Le das {S(v)} de vuelto." if v > 0 else "Es justo, no hay vuelto." if not v else f"No alcanza: son {S(pedido['total'])}, faltan {S(-v)}."}
@@ -2776,6 +2778,8 @@ class Negocio:
             if len(l) != 1:
                 return {"texto": f"No encontré un turno de {pedido['de']}." if not l and pedido.get("turno") else f"No encontré un pedido de {pedido['de']} sin entregar." if not l else f"Hay {len(l)} anotaciones con {pedido['de']}. Marcá la que va en Anotaciones.", "falta": True}
             self.guardar_nota(id=l[0]["id"], hecha=True)
+            if pedido.get("turno") and pedido["entregado"]:
+                return {"texto": f"Listo, taché: «{l[0]['texto'][:120]}». Si te pagó, decime cuánto: «le cobré a {pedido['de']} 1500»."}
             quien, sena = senas.de_la_nota(self, l[0]["texto"]) if pedido["entregado"] and VENDIDO not in l[0]["texto"] else ("", 0)
             if sena and (falta := senas._total(l[0]["texto"]) - sena) > 0:
                 return {"texto": f"Listo, taché el pedido de {quien}. Dejó {S(sena)} de seña y falta cobrar {S(falta)}. ¿Te lo pagó?", "opciones": [{"texto": "Sí, ya pagó", "frase": f"{quien} me pagó el resto"}, {"texto": "Me lo debe", "frase": f"{quien} me debe el resto"}]}
@@ -3294,4 +3298,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, rodeos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

@@ -47,7 +47,8 @@ _TRAMITE = re.compile(
 _PIDE_TRAMITE = re.compile(r"\b(?:como|que (?:necesito|se necesita|hace falta|preciso|papeles|documentos|es)|donde|cuanto|cuando|requisitos?|tramit\w*|sac(?:o|ar)|renov\w+|perdi|cobr\w+|pag\w+)\b")
 _ROBO = re.compile(r"\b(?:me robaron|me hurtaron|perdi) (?:el|mi) (?:celular|telefono|celu)\b|\bbloquear (?:el|un) (?:imei|celular robado)\b")
 # Paseos: inventaba plazas y puentes que no existen.
-_PASEO = re.compile(r"\bque (?:puedo |podemos |se puede |hay para |hay que )?(?:hacer|ver|visitar|conocer|recorrer)\b.{0,45}\ben (?!casa|mi |la (?:casa|cama|escuela|compu)|el (?:recreo|liceo|cuarto|trabajo)|vacaciones|verano|invierno|familia|grupo|pareja|navidad|año|internet|un|caso|clase|enero|febrero|general|vez)(?:el |la |los |las )?[a-zñ]{4,}|"
+_PASEO = re.compile(r"\bque (?:hago|hacemos|hay) (?:hoy|mañana|(?:este |el )?(?:finde|fin de semana|sabado|domingo|feriado)|con (?:los |mis |las )?(?:niños|niñas|nenes|hijos|hijas|gurises|chicos))\b.{0,45}\ben (?!casa|mi |la casa|el (?:liceo|trabajo))(?:el |la |los |las )?[a-zñ]{4,}|"
+                    r"\bque (?:puedo |podemos |se puede |hay para |hay que )?(?:hacer|ver|visitar|conocer|recorrer)\b.{0,45}\ben (?!casa|mi |la (?:casa|cama|escuela|compu)|el (?:recreo|liceo|cuarto|trabajo)|vacaciones|verano|invierno|familia|grupo|pareja|navidad|año|internet|un|caso|clase|enero|febrero|general|vez)(?:el |la |los |las )?[a-zñ]{4,}|"
                     r"\b(?:lugares|paseos|playas|excursiones|atracciones) (?:para (?:visitar|conocer|ir) )?(?:en|de|cerca de) (?!mi\b)[a-zñ]{4,}")
 _NO_VIVO = re.compile(
     r"\b(?:hac(?:e|eme|er)|crea\w*|arma\w*|disena\w*|dibuja\w*|escrib\w*|inventa\w*|traduc\w*|correg\w*|corregi\w*|recorda\w*|avisa(?:me)?|agenda\w*|anota\w*|calcula\w*|"
