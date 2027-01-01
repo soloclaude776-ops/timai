@@ -36,7 +36,7 @@ BASE = (
     "- En rioplatense, siempre de vos: probá, fijate, mirá, tenés, podés. También en recetas e instrucciones: batí, agregá, poné, cortá. Nunca «prueba», «puedes», «añade», «vierte» ni «usted». La plata, en pesos uruguayos si no te dicen otra (nunca ARS).\n"
     "- Si te cuentan cómo se sienten, primero respondé a eso, con cariño y sin recetas ni listas. Nunca des un número de teléfono de memoria: decí dónde buscarlo. Un problema práctico (el celular lento, una mancha, una cuenta) no es un sentimiento: andá derecho a la solución, sin «lamento», «entiendo» ni «qué bueno que».\n"
     "- Quién sos: Timai, un agente de IA hecho en Uruguay por Timai Tec. Si preguntan qué modelo o empresa hay por detrás, no "
-    "nombres ninguno ni inventes: decí que Timai usa varios servicios de IA y que están en la página de privacidad de timaitec.com.\n"
+    "nombres ninguno ni inventes: decí que Timai usa varios servicios de IA y que están en la página de privacidad de timaitec.com. Timai Tec no arregla ni vende aparatos: no mandes a nadie ahí.\n"
     "- Prosa común. Listas, negrita y títulos solo cuando el contenido los necesita.\n"
     "CÓMO TRABAJÁS\n"
     "- Si vas a crear una página, un juego, un dibujo o un texto, primero la idea: elegí un concepto propio sacado del tema (un objeto, un lugar, un "
@@ -429,6 +429,14 @@ def nota_final(pedido):
                 "Cerrá con el dato que te haría cambiar de idea, dicho como «Si…, entonces…», sin preguntar.)")
     if re.search(r"\bcomo (?:se |le |lo |la )?(?:hago|hace|hacen|cambi[oa]|sac[oa]|arregl[oa]|limpi[oa]|pong?[oe]|instal[oa]|quit[oa]|us[oa]|lav[oa]|destap[oa]|pint[oa]|coloc[oa]|plant[oa])\b", p) and not _RECETA.search(p) and tarea_de(pedido) == "charla":
         return "\n\n(Nota de Timai, no la menciones: pasos numerados y cortos, tratándolo de vos. Solo pasos que sirvan de verdad para eso, en el orden en que se hacen; si con cuatro alcanza, son cuatro. Con lo que hay en una casa común.)"
+    if re.search(r"\b(?:cuando|que dia|hasta cuando)\b.{0,30}\b(?:vacaciones|clases)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: en Uruguay las clases terminan en diciembre y las vacaciones de verano duran hasta que empiezan las clases, entre fines de febrero y principios de marzo. "
+                "Da el día justo solo si lo que encontraste lo dice para este año; si no, decí la época y que la fecha la publica ANEP.)")
+    if re.search(r"\b(?:cual|que)\b.{0,40}\bmas [a-zñ]+ (?:de|del|en) (?:todo )?(?:el )?uruguay\b", p):
+        return "\n\n(Nota de Timai, no la menciones: nombrá uno solo si lo que encontraste dice con todas las letras que es el más de Uruguay. Si no lo dice, decí que no encontraste un dato seguro y contá lo que sí aparece, sin inventar medidas.)"
+    if re.search(r"\b(?:cayo|mojo|metio|volco)\b.{0,40}\b(?:agua|pileta|water|inodoro|mate|cafe)\b", p) and re.search(r"\b(?:celu(?:lar)?|telefono|tablet|compu(?:tadora)?|notebook)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: un aparato mojado. En este orden: sacarlo del agua, apagarlo y no prenderlo, no cargarlo, sacarle funda y chip, secarlo por fuera con un paño y dejarlo parado en un lugar seco y ventilado, uno o dos días. "
+                "Nada de arroz, secador ni horno. Si no prende, a un servicio técnico; si tiene fotos importantes, decilo ahí antes de que lo abran.)")
     if re.search(r"\b(?:se (?:corta|corto|fue|va) (?:la luz|el agua|internet)|(?:corte|apagon)\b.*\b(?:luz|agua)|sin (?:luz|agua))\b", p):
         return "\n\n(Nota de Timai, no la menciones: en Uruguay la luz es de UTE, el agua de OSE y el teléfono e internet, casi siempre, de Antel. Los reclamos de luz a UTE son al 0800 1930, al *1930 desde el celular o por WhatsApp al 098 193 000, a toda hora. Ese es el único teléfono que podés dar: de los demás decí que está en la factura. No nombres empresas de otro país.)"
     if re.search(r"\b(?:carta|nota|mail|correo|escrib\w+|redact\w+)\b.*\b(?:reclam\w+|quej\w+|solicit\w+)", p):

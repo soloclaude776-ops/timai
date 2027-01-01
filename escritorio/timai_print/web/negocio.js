@@ -215,7 +215,7 @@ function presupuesto(d, ya = null) {
     const f = el("div", { className: "neg-item", oninput: pintar }, q, c, p, botonIcono("cerrar", "Sacar", () => { f.remove(); pintar(); }));
     filas.append(f); return q;
   };
-  const listo = () => { const l = leer(); if (!l.length) aviso("Agregá por lo menos una cosa.", "alerta"); return l.length ? l : null; };
+  const listo = () => { const l = leer(); if (!l.length) aviso("Agregá por lo menos una cosa.", "alerta"); else if (cliente.value.trim()) post("/api/negocio/presupuesto", { para: cliente.value.trim(), items: l }).catch(() => {}); return l.length ? l : null; };
   const quien = d.config.nombre || "Presupuesto", hoy = new Date().toLocaleDateString("es-UY");
   const texto = (l) => [`*${quien}*`, `Presupuesto${cliente.value.trim() ? ` para ${cliente.value.trim()}` : ""} (${hoy})`, "", ...l.map((x) => `• ${cuantoNeg(x.n)} × ${x.que}: ${plataNeg(Math.round(x.n * x.precio), M)}`), "", `*Total: ${plataNeg(suma(), M)}*`, nota.value.trim()].join("\n").trim();
   const imprimir = (l) => {

@@ -76,6 +76,13 @@ def contestar(p, hoy, uruguay=True):
     p = re.sub(r"^(?:(?:che|timai|por favor|me decis|decime|sabes|hola|y)[, ]+)+", "", p)
     if "feriado" not in p or not (uruguay or re.search(r"\buruguay\b", p)):
         return None
+    if m := re.fullmatch(r"cuantos (?:dias )?feriados?(?: (?P<t>no laborables?|pagos|laborables?))?(?: (?:pagos|hay|tiene|tenemos|son))?(?: (?:en|tiene) uruguay)?(?: (?:por|al|en el|en|este) (?:ano|(?P<y>20\d\d)))?[?. ]*", p):
+        a = int(m["y"] or hoy.year)
+        l = del_anio(a)
+        no, si = [x for x in l if x[3]], [x for x in l if not x[3]]
+        if (m["t"] or "").startswith("laborable"):
+            return f"En {a} hay {len(si)} fechas de feriado laborable: {', '.join(x[2] for x in si)}. Cada lugar decide si abre."
+        return f"En {a} hay {len(no)} feriados no laborables y pagos en Uruguay: {', '.join(f'{x[2]} ({x[0].day}/{x[0].month})' for x in no)}. Los demás son laborables: cada lugar decide si abre."
     todos = [x for a in (hoy.year, hoy.year + 1, hoy.year + 2) for x in del_anio(a)]
     if re.fullmatch(rf"(?:(?:cuando|que dia|cual) {_ES}(?:el |los )?|que |cuanto (?:falta|queda) para (?:el |un )?|hay |(?:los |el )?)?(?:proxim[oa]s? )?(?:otro )?feriados?(?: (?:que )?(?:viene|vienen|sigue|hay|quedan?|es|mas cercano|proximo|proximos))?{_ACA}", p) and p not in ("feriado", "feriados", "hay feriado"):
         l = [x for x in todos if x[1] >= hoy][:4]

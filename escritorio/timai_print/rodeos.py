@@ -4,7 +4,7 @@ entender() devuelve un pedido (dict), la misma cuenta dicha derecha (str), o Non
 
 import re
 
-from . import amedida, mensual, negocio as N
+from . import amedida, mensual, negocio as N, trabajos
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _C = r"(?P<c>[^\d$,:]{2,40}?)"
@@ -70,6 +70,8 @@ def _recibo(m, c, neg, de):
 
 def entender(p, o, neg, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
+    if x := trabajos.entender(p, o, neg, pregunta):
+        return x
     # ---- la agenda de quien va a las casas
     if m := re.fullmatch(r"(?:que|cuales|cuant[oa]s) (?:trabajos?|visitas?|turnos?|citas?|clientes?|arreglos?|clases?|alumnos?) (?:tengo|hay|me quedan?) (?P<d>(?:para )?(?:hoy|manana|pasado manana|esta semana|la semana que viene|(?:el |este )[a-zñ]{5,9}))", p):
         return "qué tengo " + re.sub(r"(?i)^para ", "", de(m, "d"))
@@ -98,8 +100,6 @@ def entender(p, o, neg, pregunta):
         return _recibo(m, de(m, "c"), neg, de)
     if x := amedida.entender(p, o, neg, pregunta):
         return x
-    if m := re.fullmatch(rf"{_C} (?:ya )?(?:retiro|se llevo|levanto|(?:paso|vino) a (?:buscar|retirar|levantar)) (?:el |la |su )(?:auto|moto|camioneta|camion|bici|bicicleta|coche|celular|celu|compu|computadora|notebook|ropa|arreglo|trabajo|televisor|tele|maquina|heladera|lavarropas)(?: y|,) (?:me |nos )?(?:lo |la )?pago {_V}", p):
-        return f"le cobré a {_sin_don(de(m, 'c'))} {N.corto(N._valor(m))}"
     if re.fullmatch(r"(?:ya )?(?:cerre|cerramos|termine|terminamos) (?:el dia|por hoy|la jornada)|(?:como|con cuanto) (?:cerro|cerre|cerramos|termino) (?:el dia|la jornada|hoy)", p):
         return "cerrar el día"
     if m := re.fullmatch(r"(?:me |nos )?(?:quede|quedamos|estoy|estamos) sin (?P<q>[^\d$,]{2,40})|(?:ya )?no (?:me |nos )?(?:queda|quedan|hay) (?:mas |ningun[oa]? |nada de )*(?P<q2>[^\d$,]{2,40})|se (?:me |nos )?(?:termino|terminaron|acabo|acabaron) (?:el |la |los |las )?(?P<q3>[^\d$,]{2,40})", p):

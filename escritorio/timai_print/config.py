@@ -78,7 +78,7 @@ POR_DEFECTO = {
         "sobre_vos": "",     # lo que el usuario cuenta de él y cómo quiere que le contesten
         "memoria": True,     # si Timai puede recordar cosas entre charlas
     },
-    "negocio": {"precios_antes": "", 
+    "negocio": {"precios_antes": "", "presupuestos": "", 
         "modo": "personal",  # "empresa": el menú simple para llevar un negocio (ver negocio.py)
         "nombre": "",
         "rubro": "",

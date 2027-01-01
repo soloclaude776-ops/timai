@@ -47,7 +47,7 @@ def entender(p, o, neg, pregunta, hoy=None):
         if not c and not quien[:1].isupper():
             return None
         nombre, q = c["nombre"] if c else N._nombre(quien), de(m, "q").strip().rstrip(".")
-        cola = " Podés pasar a buscarlo cuando quieras." if re.match(r"(?:ya )?esta(?: list[oa])? (?:el|tu|su) (?:pedido|encargo)$", N.llano(q)) else ""
+        cola = f" Podés pasar a buscarl{'a' if 'lista' in N.llano(q) else 'o'} cuando quieras." if re.match(r"(?:ya )?esta(?: list[oa])? (?:el|tu|su) (?:pedido|encargo|auto|coche|camioneta|moto|bici|bicicleta|celular|celu|compu|computadora|notebook|tele|televisor|heladera|lavarropas|maquina)$", N.llano(q)) else ""
         q = re.sub(r"(?i)\bsu(s?) (?=pedido|encargo|torta|turno|ropa|auto|moto|cuenta)", r"tu\1 ", q)
         q = re.sub(r"(?i)^puede (pasar|venir)", r"podés \1", q)
         return _listo(nombre, c["telefono"] if c else "", f"{_saluda(nombre)} Te {'recuerdo' if m['v'].startswith('record') else 'aviso'} que {q}.{cola}")

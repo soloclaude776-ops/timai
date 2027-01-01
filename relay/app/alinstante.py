@@ -5,6 +5,7 @@ sorteos. Lo usan la PC y el celular (herramientas/compartir.py lo copia al servi
 """
 
 import ast
+import math
 import random
 import re
 import unicodedata
@@ -431,6 +432,32 @@ _DE_URUGUAY = (
     (r"departamento mas (?:chico|pequeno)", "El departamento más chico de Uruguay es Montevideo, con unos 530 km². También es el que tiene más gente."))
 
 
+_LUGARES = {"montevideo": (-34.90, -56.19), "artigas": (-30.40, -56.47), "canelones": (-34.52, -56.28), "melo": (-32.37, -54.17), "colonia": (-34.46, -57.84), "durazno": (-33.38, -56.52), "trinidad": (-33.52, -56.90),
+            "florida": (-34.10, -56.21), "minas": (-34.38, -55.24), "maldonado": (-34.91, -54.96), "punta del este": (-34.96, -54.95), "paysandu": (-32.32, -58.08), "fray bentos": (-33.13, -58.30), "rivera": (-30.90, -55.55),
+            "rocha": (-34.48, -54.33), "salto": (-31.38, -57.96), "san jose": (-34.34, -56.71), "mercedes": (-33.25, -58.03), "tacuarembo": (-31.72, -55.98), "treinta y tres": (-33.23, -54.38), "las piedras": (-34.73, -56.22)}
+_SOL = re.compile(rf"(?:y )?(?:a que hora|cuando) (?:(?P<sale>amanece|sale el sol|aclara)|(?P<cae>anochece|atardece|oscurece|se (?:pone|esconde|va) el sol|cae el sol))(?: (?P<d>hoy|manana|pasado manana))?(?: en (?P<l>{'|'.join(_LUGARES)}))?(?: (?P<d2>hoy|manana|pasado manana))?")
+
+
+def _sol(p, hoy, uruguay):
+    """Amanecer y atardecer, calculados (fórmula de la NOAA, hora de Uruguay): la IA los inventaba."""
+    m = _SOL.fullmatch(p.strip(" ?¿!."))
+    if not m or not (m["l"] or uruguay):
+        return None
+    d = m["d"] or m["d2"] or "hoy"
+    f, lugar = hoy + timedelta(days={"hoy": 0, "manana": 1}.get(d, 2)), m["l"] or "montevideo"
+    lat, lon = _LUGARES[lugar]
+    g = 2 * math.pi / 365 * (f.timetuple().tm_yday - 1)
+    ecu = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    dec = 0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g)
+    la = math.radians(lat)
+    arco = math.degrees(math.acos(math.cos(math.radians(90.833)) / (math.cos(la) * math.cos(dec)) - math.tan(la) * math.tan(dec)))
+    hora = lambda x: f"{round(x) // 60}:{round(x) % 60:02d}"
+    sale, cae = (hora(720 - 4 * (lon + s * arco) - ecu - 180) for s in (1, -1))
+    nombre = {"paysandu": "Paysandú", "tacuarembo": "Tacuarembó", "san jose": "San José", "treinta y tres": "Treinta y Tres", "punta del este": "Punta del Este"}.get(lugar, lugar.title())
+    cuando = {"hoy": "Hoy", "manana": "Mañana"}.get(d, "Pasado mañana")
+    return f"{cuando} en {nombre} el sol sale cerca de las {sale} y se pone cerca de las {cae}."
+
+
 def _de_uruguay(p):
     """La IA inventaba cerros."""
     q = p.strip(" ?¿!.")
@@ -682,6 +709,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None

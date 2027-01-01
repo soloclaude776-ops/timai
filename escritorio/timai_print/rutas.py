@@ -252,7 +252,7 @@ def crear_rutas(nucleo):
                 "cuotas": lambda: n.poner_cuotas(**d) and {}, "contacto": lambda: n.guardar_contacto(**d), "borrar-contacto": lambda: n.borrar_contacto(d["id"]), "producto": lambda: n.guardar_producto(**d),
                 "copiar": lambda: {"ruta": n.copiar(), "error": n.error_copia}, "recuperar": lambda: {"cuantos": n.recuperar(str(d.get("texto") or ""))},
                 "borrar-producto": lambda: n.borrar_producto(d["id"]), "receta": lambda: n.guardar_receta(**d), "insumo": lambda: n.guardar_insumo(**d), "insumos": lambda: n.guardar_insumos(d["lista"]), "borrar-insumo": lambda: n.borrar_insumo(d["id"]), "nota": lambda: n.anotar_pedido(d["texto"]) if d.pop("pedido", 0) else {"id": n.guardar_nota(**d)}, "completar-pedido": lambda: n.completar_pedido(**d), "mirar-pedido": lambda: n.mirar_pedido(d["id"]), "vender-pedido": lambda: n.vender_pedido(**d), "no-repetir": lambda: n.no_repetir(d["id"]), "borrar-nota": lambda: n.borrar_nota(d["id"]), "meta": lambda: n.poner_meta(d.get("monto")),
-                "contar-caja": lambda: n.contar_caja(round(float(d["monto"]) * 100), bool(d.get("ajustar"))), "fijo": lambda: {"id": n.guardar_fijo(**d)}, "borrar-fijo": lambda: n.borrar_fijo(d["id"]), "pagar-fijo": lambda: n.pagar_fijo(d["id"])}.get(que)
+                "contar-caja": lambda: n.contar_caja(round(float(d["monto"]) * 100), bool(d.get("ajustar"))), "fijo": lambda: {"id": n.guardar_fijo(**d)}, "borrar-fijo": lambda: n.borrar_fijo(d["id"]), "presupuesto": lambda: n.presupuesto_hecho(d.get("para"), d.get("items")), "pagar-fijo": lambda: n.pagar_fijo(d["id"])}.get(que)
         if not hoja:
             return JSONResponse({"error": "No existe."}, 404)
 

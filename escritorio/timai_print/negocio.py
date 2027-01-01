@@ -2350,6 +2350,11 @@ class Negocio:
         self._precios_mem = v or None
         self.config.actualizar({"negocio": {"precios_antes": json.dumps(v) if v else ""}})
 
+    def presupuesto_hecho(self, para, items):
+        """El que se copió o se imprimió, con los últimos cambios: queda esperando que lo acepten."""
+        trabajos.guardar(self, para, items)
+        return {"ok": True}
+
     def poner_meta(self, monto):
         """La meta de ventas de cada mes, escrita como un precio. Vacía o cero, se saca."""
         v = a_centesimos(monto) if str(monto or "").strip() else 0
@@ -2647,7 +2652,10 @@ class Negocio:
                 return {"texto": "No tenés gastos fijos anotados. Decime, por ejemplo: «el alquiler son 12000 por mes, el 10»."}
             faltan = [f for f in l if not f["pagado"] and not f["espera"]]
             return {"texto": f"Tenés {S(sum(f['monto'] for f in l))} de gastos fijos por mes.\n" + "\n".join(f"• {f['que']}: {S(f['monto'])}" + (f", {cuotas.van(f)} cuotas" if f["cuotas"] else "") + (", pago." if f["pagado"] else f", empieza el {int(f['desde'][8:])}/{int(f['desde'][5:7])}." if f["espera"] else f", vence el {f['dia']}." if f["dia"] else ".") for f in l[:20]) + (f"\nEste mes te falta pagar {S(sum(f['monto'] for f in faltan))}." if faltan else "\nEste mes no te queda nada por pagar." if any(f["espera"] for f in l) else "\nEste mes ya pagaste todo.")}
+        if que == "trabajo":
+            return trabajos.hacer(self, pedido)
         if que == "presupuesto":
+            trabajos.guardar(self, pedido["para"], pedido["items"])
             sin = [x["que"] for x in pedido["items"] if not x["precio"]]
             return {"texto": f"Abrí el presupuesto{' para ' + pedido['para'] if pedido['para'] else ''}. " + (f"Falta el precio de {', '.join(sin)}." if sin else "Miralo antes de mandarlo." if pedido["items"] else "Poné qué lleva y se suma solo."), "presupuesto": {"para": pedido["para"], "items": pedido["items"]}}
         if que == "sacar_producto":
@@ -2853,9 +2861,15 @@ class Negocio:
             hoy, per = date.today(), pedido["periodo"]
             tope = {"hoy": hoy, "manana": hoy + timedelta(days=1), "semana": hoy + timedelta(days=6 - hoy.weekday())}.get(per, date.max).isoformat()
             l = [x for x in self.notas() if not x["hecha"] and x["para"] and x["para"] <= tope]
+            sin_dia = [] if per in ("hoy", "manana", "semana") else [x for x in pedidos.abiertos(self) if not x["para"]]
+            if sin_dia:   # un arreglo casi nunca tiene día: también falta entregarlo
+                renglones = [x["texto"].split("\n") for x in sin_dia[:15]]
+                cola = "Sin día:\n" + "\n".join("• " + r[0].removeprefix("Pedido de ") + ": " + "; ".join(y[2:].removeprefix("1 × ") for y in r if y.startswith("• ")) for r in renglones)
+                if not l:
+                    return {"texto": cola}
             if not l:
                 return {"texto": "No tenés nada para entregar" + {"hoy": " hoy", "manana": " hasta mañana", "semana": " esta semana"}.get(per, "") + "."}
-            return {"texto": "Para entregar:\n" + "\n".join(f"• {'Atrasado, era para ' if x['para'] < hoy.isoformat() else ''}{dia_dicho(x['para']) if x['para'] < hoy.isoformat() else dia_dicho(x['para']).capitalize()}: {x['texto'][:160]}" for x in l[:15]) + (f"\nY {len(l) - 15} más, en Anotaciones." if len(l) > 15 else "")}
+            return {"texto": "Para entregar:\n" + "\n".join(f"• {'Atrasado, era para ' if x['para'] < hoy.isoformat() else ''}{dia_dicho(x['para']) if x['para'] < hoy.isoformat() else dia_dicho(x['para']).capitalize()}: {x['texto'][:160]}" for x in l[:15]) + (f"\nY {len(l) - 15} más, en Anotaciones." if len(l) > 15 else "") + ("\n" + cola if sin_dia else "")}
         if que == "reponer":
             l = [p for p in self.productos() if p["stock"] is not None and p["stock"] <= (p["minimo"] or 0)]
             return {"texto": "Te falta reponer:\n" + "\n".join(f"• {p['nombre']}: quedan {corto(p['stock'])}" for p in l) if l else "Por ahora no te falta nada de lo que tiene cantidad anotada."}
@@ -3319,4 +3333,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, rodeos, sabe, servicios, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, rodeos, sabe, servicios, trabajos, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

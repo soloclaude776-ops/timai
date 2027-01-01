@@ -38,6 +38,7 @@ _VIVO = re.compile(
     r"\bcuant[oa]s? (?:km|kilometros|horas|demora|tarda|se (?:demora|tarda)|hay)\b.{0,40}\b(?:de|desde|entre|a|hasta) .{2,40}\b(?:a|hasta|y) \w{4,}|\ba cuant[oa]s? (?:km|kilometros|horas)? ?(?:queda|esta)\b|\bdistancia (?:entre|de|desde)\b|"
     r"\bproxim[oa]s? (?:eclipse|luna llena|eleccion\w*|feriado|partido|mundial|paro|estreno)\b|"
     r"\b(?:donde|que (?:hay|eventos|fiestas)|fuegos artificiales|espectaculos?)\b.{0,60}\b(?:hoy|esta noche|este finde|este fin de semana)\b.{0,30}\ben (?!casa|mi |la (?:tele|casa))[a-zñ]{4,}|\bdatos? curiosos? (?:de|del|sobre)\b|"
+    r"\b(?:cual|que|quien)\b.{0,40}\bmas [a-zñ]+ (?:de|del|en) (?:todo )?(?:el )?uruguay\b|\b(?:cuando|que dia|hasta cuando)\b.{0,30}\b(?:vacaciones|(?:empiezan|terminan|arrancan|comienzan) las clases)\b|"
     r"\b(?:telefono|numero|whatsapp)s? (?:de telefono |de emergencias? |de reclamos? )?(?:de|del|de la|para llamar a(?:l| la)?) (?:los )?(?:ose|ute|antel|bps|dgi|bse|asse|sucive|correo|bomberos|policia|caminera|intendencia|ministerio|hospital|mutualista|"
     r"casmu|medica uruguaya|banco|brou|aeropuerto|tres cruces|terminal|embajada|consulado|movistar|claro|ciat|linea de vida)\b")   # de memoria inventaba los 0800
 # Trámites e impuestos: de memoria inventaba oficinas, requisitos, montos y páginas.
