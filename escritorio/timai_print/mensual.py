@@ -93,8 +93,9 @@ def para_ver(neg, hoy=None):
     hoy, r = hoy or date.today(), {}
     for c in neg.contactos():
         if x := leer(c):
-            l = faltan(neg, c, hoy)
-            r[c["id"]] = f"Paga {neg.plata(x[0])} por mes" + (f", el {x[1]}" if x[1] else "") + (f" · falta {_y([_nombre_mes(m, hoy) for m in l[-3:]])}" if l else " · al día")
+            todos = faltan(neg, c, hoy)
+            l = [m for m in todos if not x[1] or _vence(m, x[1]) <= hoy]   # el que paga el 5 no está atrasado el 1
+            r[c["id"]] = f"Paga {neg.plata(x[0])} por mes" + (f", el {x[1]}" if x[1] else "") + (f" · falta {_y([_nombre_mes(m, hoy) for m in l[-3:]])}" if l else " · todavía no le toca" if todos else " · al día")
     return r
 
 

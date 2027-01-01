@@ -1,7 +1,7 @@
 // Deja a Timai abrir sin internet y recibe los avisos.
-const VERSION = "ff3a10dc", CACHE = `timai-${VERSION}`;
-const BASE = ["/", "/estilo.css?v=ff3a10dc", "/visual.css?v=ff3a10dc", "/celular.css?v=ff3a10dc", "/tema.js?v=ff3a10dc", "/ojos.js?v=ff3a10dc", "/voz.js?v=ff3a10dc", "/entrada.js?v=ff3a10dc", "/mate.js?v=ff3a10dc", "/base.js?v=ff3a10dc", "/exportar.js?v=ff3a10dc", "/correr.js?v=ff3a10dc", "/hablada.js?v=ff3a10dc", "/visual.js?v=ff3a10dc", "/revisar.js?v=ff3a10dc", "/botones.js?v=ff3a10dc", "/panel.js?v=ff3a10dc","/partes.js?v=ff3a10dc",
-  "/charla.js?v=ff3a10dc", "/inicio.js?v=ff3a10dc", "/tareas.js?v=ff3a10dc", "/fotos.js?v=ff3a10dc", "/curriculum.js?v=ff3a10dc", "/curriculum.css?v=ff3a10dc", "/ayuda.js?v=ff3a10dc", "/local.js?v=ff3a10dc", "/copia.js?v=ff3a10dc", "/impresora.js?v=ff3a10dc", "/app.js?v=ff3a10dc", "/vigia.js?v=ff3a10dc", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
+const VERSION = "8d6bb9ab", CACHE = `timai-${VERSION}`;
+const BASE = ["/", "/estilo.css?v=8d6bb9ab", "/visual.css?v=8d6bb9ab", "/celular.css?v=8d6bb9ab", "/tema.js?v=8d6bb9ab", "/ojos.js?v=8d6bb9ab", "/voz.js?v=8d6bb9ab", "/entrada.js?v=8d6bb9ab", "/mate.js?v=8d6bb9ab", "/base.js?v=8d6bb9ab", "/exportar.js?v=8d6bb9ab", "/correr.js?v=8d6bb9ab", "/hablada.js?v=8d6bb9ab", "/visual.js?v=8d6bb9ab", "/revisar.js?v=8d6bb9ab", "/botones.js?v=8d6bb9ab", "/panel.js?v=8d6bb9ab","/partes.js?v=8d6bb9ab",
+  "/charla.js?v=8d6bb9ab", "/inicio.js?v=8d6bb9ab", "/tareas.js?v=8d6bb9ab", "/fotos.js?v=8d6bb9ab", "/curriculum.js?v=8d6bb9ab", "/curriculum.css?v=8d6bb9ab", "/ayuda.js?v=8d6bb9ab", "/local.js?v=8d6bb9ab", "/copia.js?v=8d6bb9ab", "/impresora.js?v=8d6bb9ab", "/app.js?v=8d6bb9ab", "/vigia.js?v=8d6bb9ab", "/icono.svg?v=5", "/icono-192.png", "/manifest.webmanifest", "/ejemplos/lista.json"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

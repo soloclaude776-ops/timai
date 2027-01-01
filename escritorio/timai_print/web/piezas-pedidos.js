@@ -80,13 +80,14 @@ function cambioDePieza(texto, original) {
 }
 
 // «una caja con tapa de 10 x 8 x 5 cm», «un llavero que diga Ana»: una de las que ya vienen, con lo que pidió. null si pide algo más.
-const P3D_HECHAS = [["Soporte para celular", "(?:soporte|base|apoyo|stand) (?:para|de) (?:el |mi )?(?:celular|celu|telefono)"], ["Llavero con nombre", "llavero(?= que diga| con (?:el )?nombre)|llavero con nombre"], ["Maceta con plato", "maceta(?: con plato)?"], ["Gancho en S", "gancho en (?:forma de )?s"], ["Lapicero", "lapicero|portalapices"], ["Escuadra para estante", "escuadra (?:para|de) (?:un |el )?(?:estante|repisa)"], ["Organizador de cables", "organizador de cables"], ["Posavasos", "posa ?vasos?"], ["Cartel de escritorio", "cartel (?:de|para) (?:el |mi )?escritorio"], ["Par de engranajes", "par de engranajes"], ["Caja con tapa", "caj(?:a|ita) con tapa"]];
+const P3D_HECHAS = [["Soporte para celular", "(?:soporte|base|apoyo|stand) (?:para|de) (?:el |mi )?(?:celular|celu|telefono)"], ["Llavero con nombre", "llavero(?= que diga| con (?:el )?nombre)|llavero con nombre"], ["Maceta con plato", "maceta(?: con plato)?"], ["Gancho en S", "gancho en (?:forma de )?s"], ["Lapicero", "lapicero|portalapices"], ["Escuadra para estante", "escuadra (?:para|de) (?:un |el )?(?:estante|repisa)"], ["Organizador de cables", "organizador de cables"], ["Posavasos", "posa ?vasos?"], ["Cartel de escritorio", "cartel (?:de|para) (?:el |mi )?escritorio"], ["Par de engranajes", "par de engranajes"], ["Caja con tapa", "caj(?:a|ita) con tapa|caj(?:a|ita)(?: para (?:los |las |mis |guardar )?[a-zñ]{3,20})?(?= de \\d+(?:[.,]\\d+)? ?(?:cm|mm)? ?(?:x|por))"]];
 function piezaHecha(texto, listas) {
   const crudo = texto.normalize("NFC").trim().replace(/[.!¡]+$/, ""), l = P3D_LLANO(crudo);
   for (const [nombre, r] of P3D_HECHAS) {
     const m = l.match(new RegExp(`^(?:(?:por favor|timai|quiero|necesito|haceme|hace|armame|arma|disename|creame)[, ]+)*(?:una?|el|la)?\\s*(?:${r})\\b[\\s,]*`)), base = m && listas.find((p) => p.nombre === nombre);
     if (!base) continue;
-    const resto = crudo.slice(m[0].length);
+    let resto = crudo.slice(m[0].length);
+    if (new RegExp(`^(?:de )?${P3D_N} ?${P3D_U}$`, "i").test(resto) && base.medidas.some((x) => x.nombre === "Diámetro")) resto += " de diámetro";   // «una maceta de 12 cm»
     if (!resto) return { doc: structuredClone(base), dicho: "" };
     const c = cambioDePieza(resto, base);
     return c && { ...c, dicho: c.dicho };

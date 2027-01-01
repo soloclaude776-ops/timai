@@ -10,13 +10,13 @@ mantequilla:manteca tú:vos contigo:con_vos ti:vos
 ponlo:ponelo ponla:ponela ponle:ponele ponte:ponete hazlo:hacelo hazla:hacela hazte:hacete dile:decile dime:decime tenlo:tenelo cuéntame:contame cuéntale:contale déjame:dejame déjalo:dejalo déjala:dejala fíjate:fijate asegúrate:asegurate
 siéntate:sentate vístete:vestite acércate:acercate tómate:tomate concéntrate:concentrate prepárate:preparate recuérdale:recordale envíale:mandale envíalo:mandalo pídele:pedile pregúntale:preguntale agrégale:agregale úsalo:usalo úsala:usala muéstrame:mostrame
 avísame:avisame avísale:avisale escríbeme:escribime escríbele:escribile búscalo:buscalo llámalo:llamalo sírvelo:servilo cúbrelo:cubrilo equípate:equipate apriétalo:apretalo apriétala:apretala sustitúyelo:cambialo sustitúyela:cambiala ajústalo:ajustalo ajústala:ajustala límpialo:limpialo límpiala:limpiala gíralo:giralo quítalo:sacalo quítala:sacala
-ábrelo:abrilo ábrela:abrila ciérralo:cerralo ciérrala:cerrala lávalo:lavalo lávala:lavala sécalo:secalo sécala:secala retíralo:retiralo colócalo:colocalo córtalo:cortalo mézclalo:mezclalo""".split())
+ábrelo:abrilo ábrela:abrila ciérralo:cerralo ciérrala:cerrala lávalo:lavalo lávala:lavala sécalo:secalo sécala:secala retíralo:retiralo colócalo:colocalo córtalo:cortalo aplícale:ponele aplícalo:ponelo enjuágalo:enjuagalo enjuágala:enjuagala frótalo:frotalo frótala:frotala déjalos:dejalos remójalo:remojalo mézclalo:mezclalo""".split())
 _PALABRA = re.compile(rf"(?<![\w/@#.=-])(?:{'|'.join(sorted(_PALABRAS, key=len, reverse=True))})(?![\w/@=]|[-.]\w)", re.I)
 # Al empezar un paso de una lista («1. **Revisa** la descripción») es una orden; en el medio de una frase podría ser «él revisa».
 _ORDENES = dict(x.split(":") for x in """revisa:revisá prepara:prepará practica:practicá añade:agregá agrega:agregá vierte:echá elige:elegí pon:poné haz:hacé ten:tené bate:batí coloca:colocá retira:retirá escribe:escribí abre:abrí
 respira:respirá escucha:escuchá agradece:agradecé elabora:elaborá precalienta:precalentá calienta:calentá hierve:herví mezcla:mezclá corta:cortá lava:lavá pela:pelá pica:picá deja:dejá sirve:serví retoma:retomá organiza:organizá
 define:definí establece:establecé identifica:identificá investiga:investigá llega:llegá llama:llamá habla:hablá pide:pedí pregunta:preguntá explica:explicá evita:evitá usa:usá busca:buscá haz:hacé comienza:empezá empieza:empezá reinicia:reiniciá cierra:cerrá gira:girá desenrosca:desenroscá enrosca:enroscá desmonta:desmontá reemplaza:reemplazá compra:comprá vuelve:volvé cambia:cambiá ajusta:ajustá
-aprieta:apretá afloja:aflojá ofrece:ofrecé camina:caminá verifica:verificá observa:observá anota:anotá confirma:confirmá limpia:limpiá quita:sacá saca:sacá prueba:probá mide:medí enciende:prendé apaga:apagá selecciona:elegí toca:tocá
+aprieta:apretá friega:fregá frota:frotá enjuaga:enjuagá aplica:aplicá remoja:remojá afloja:aflojá ofrece:ofrecé camina:caminá verifica:verificá observa:observá anota:anotá confirma:confirmá limpia:limpiá quita:sacá saca:sacá prueba:probá mide:medí enciende:prendé apaga:apagá selecciona:elegí toca:tocá
 entra:entrá descarga:descargá instala:instalá guarda:guardá mantén:mantené agita:agitá amasa:amasá estira:estirá fríe:freí hornea:horneá cocina:cociná escurre:escurrí espolvorea:espolvoreá tapa:tapá pone:poné empuja:empujá pedalea:pedaleá frena:frená inclina:incliná controla:controlá repite:repetí acomoda:acomodá sigue:seguí crea:creá escoge:elegí trabaja:trabajá juega:jugá introduce:presentá lee:leé señala:señalá fomenta:fomentá anima:animá celebra:festejá enseña:enseñá muestra:mostrá empieza:empezá remueve:revolvé revuelve:revolvé incorpora:incorporá sustituye:cambiá desconecta:desconectá conecta:conectá espera:esperá consulta:consultá elimina:eliminá recorta:recortá decora:decorá acompaña:acompañá cubre:cubrí salpica:salá añade:agregá intenta:intentá planifica:planificá""".split())
 # «**Compra**: gasto inicial alto» es el nombre de una opción, no una orden.
 _ORDEN = re.compile(rf"(?m)^([ \t]*(?:\d+[.)]|[-*•])[ \t]+(?:\*\*)?)(?!(?:compra|visita|cuenta|prueba|marca|consulta|espera|mezcla|practica|muestra|nota|lista|cocina|pinta|planta|limpia|corta)(?:\*\*:|:))({'|'.join(_ORDENES)})(?=[ \t,*])", re.I)
@@ -24,7 +24,7 @@ _PASOS = re.compile(r"(?m)^[ \t]*(?:#+ |\*\*)?1[.)][ \t]")
 _NO = re.compile(r"\bt[uú] (?!casa)|\bde tu\b|\bconjug|\bverbos?\b|\btradu[cz]|\bneutro\b|\bespañ(?:a|ol de)\b|\bcastellano\b|\btute|\bletra de\b|\bpoema de\b|\bcita\b|\bfrases? (?:de|c[eé]lebre)|\bm[eé]xic|\bcolombia|\bingl[eé]s", re.I)
 
 
-_COSA = r"(?:el|la|los|las|un|una|unos|unas|tu|tus|al|bien|que|con|en|hasta|todo|todos|todas|\d+)"
+_COSA = r"(?:el|la|los|las|un|una|unos|unas|tu|tus|al|bien|que|con|en|hasta|todo|todos|todas|[a-zñ]+mente|[a-zñ]{2,}(?:ar|er|ir)|\d+)"
 # En una lista de pasos, también al empezar cada frase, si después viene la cosa («Gira la manija»).
 _FRASE = re.compile(rf"(?m)(^[ \t]*(?:\*\*)?|[.:;] )({'|'.join(_ORDENES)})(?= {_COSA}\b)", re.I)
 

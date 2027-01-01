@@ -42,9 +42,9 @@ _VIVO = re.compile(
     r"casmu|medica uruguaya|banco|brou|aeropuerto|tres cruces|terminal|embajada|consulado|movistar|claro|ciat|linea de vida)\b")   # de memoria inventaba los 0800
 # Trámites e impuestos: de memoria inventaba oficinas, requisitos, montos y páginas.
 _TRAMITE = re.compile(
-    r"\b(?:cedula|pasaporte|partida de nacimiento|libreta de (?:conducir|manejar|matrimonio)|licencia de conducir|carne de (?:salud|asistencia)|credencial(?: civica)?|monotributo|unipersonal|patente de(?:l| la)|asignacion(?:es)? familiar(?:es)?|"
+    r"\b(?:cedula|pasaporte|partida de nacimiento|libreta de (?:conducir|manejar|matrimonio)|licencia de conducir|carne de (?:salud|asistencia)|credencial(?: civica)?|monotribut(?:o|istas?)|unipersonal|patente de(?:l| la)|asignacion(?:es)? familiar(?:es)?|"
     r"seguro de paro|jubilacion|pension|(?:tarjeta )?stm|boleto (?:estudiantil|gratuito)|beca\w*|apostilla\w*|antecedentes judiciales|certificado de buena conducta|tarjeta uruguay social|vui|dgi|bps)\b")
-_PIDE_TRAMITE = re.compile(r"\b(?:como|que (?:necesito|se necesita|hace falta|preciso|papeles|documentos|es)|donde|cuanto|cuando|requisitos?|tramit\w*|sac(?:o|ar)|renov\w+|perdi|cobr\w+|pag\w+)\b")
+_PIDE_TRAMITE = re.compile(r"\b(?:como|que (?:necesito|se necesita|hace falta|preciso|papeles|documentos|es|significa|son)|donde|cuanto|cuando|requisitos?|tramit\w*|sac(?:o|ar)|renov\w+|perdi|cobr\w+|pag\w+)\b")
 _ROBO = re.compile(r"\b(?:me robaron|me hurtaron|perdi) (?:el|mi) (?:celular|telefono|celu)\b|\bbloquear (?:el|un) (?:imei|celular robado)\b")
 # Paseos: inventaba plazas y puentes que no existen.
 _PASEO = re.compile(r"\bque (?:hago|hacemos|hay) (?:hoy|mañana|(?:este |el )?(?:finde|fin de semana|sabado|domingo|feriado)|con (?:los |mis |las )?(?:niños|niñas|nenes|hijos|hijas|gurises|chicos))\b.{0,45}\ben (?!casa|mi |la casa|el (?:liceo|trabajo))(?:el |la |los |las )?[a-zñ]{4,}|"

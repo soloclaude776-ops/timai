@@ -46,7 +46,7 @@ const Curriculum = (() => {
         punto(t, cuerpo) { c.salto(cuerpo * 1.4); en(c.n).push({ t: "•", x, y: c.y + cuerpo * 1.06, cuerpo, gruesa: 0, col: tinta }); c.texto(t, cuerpo, { sangria: 11, aire: 1.5 }); } };
       return c;
     };
-    const contacto = [d.tel, d.correo, d.zona].map((x) => limpio(x).trim()).filter(Boolean), sabe = d.sabe.map((x) => limpio(x).trim()).filter(Boolean);
+    const contacto = [d.tel.replace(/^\s*(0?9\d)(\d{3})(\d{3})\s*$/, "$1 $2 $3"), d.correo, d.zona].map((x) => limpio(x).trim()).filter(Boolean), sabe = d.sabe.map((x) => limpio(x).trim()).filter(Boolean);
     const gris = "#5a6168", negro = "#1f2326", otros = limpio(d.otros).split("\n").map((x) => x.trim()).filter(Boolean), idiomas = limpio(d.idiomas).split(/\n|;/).map((x) => x.trim()).filter(Boolean);
     let c;
     if (lado) {
@@ -178,9 +178,12 @@ const Curriculum = (() => {
         el("section", {}, el("h2", { textContent: "Cómo se ve" }), formas, colores));
       pintar();
     }
+    let avisado = "";
     async function hacer() {
       if (!limpio(d.nombre).trim()) { decir("Falta tu nombre."); form.querySelector("input").focus(); return null; }
       if (!limpio(d.tel).trim() && !limpio(d.correo).trim()) { decir("Poné un teléfono o un correo, así te pueden llamar."); form.querySelectorAll("input")[2].focus(); return null; }
+      const correo = limpio(d.correo).trim();
+      if (correo && correo !== avisado && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) { avisado = correo; decir(`Mirá el correo: «${correo}» parece incompleto. Si está bien, tocá de nuevo.`); form.querySelectorAll("input")[3].focus(); return null; }
       const nombre = `CV ${limpio(d.nombre).replace(/[\\/:*?"<>|\n]+/g, " ").replace(/\s+/g, " ").trim()}`; let jpg = null;
       if (foto) jpg = { lado: 420, bytes: Uint8Array.from(atob(d.foto.split(",")[1]), (c) => c.charCodeAt(0)) };
       return { nombre: `${nombre}.pdf`, blob: pdf(hojas(d, foto), nombre, jpg) };

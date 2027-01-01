@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "21"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "22"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -848,6 +848,8 @@ def desktop():
         ("Hablale como te salga", "«Eh, Timai, anotame que vendí tres panes, por favor». «Turno para Marta mañana a las cinco y media de la tarde». Dictalo sin pensar cómo decirlo y queda bien anotado, con su hora y su precio."),
         ("Los que te pagan por mes", "Clases, gimnasio o abonos: decí «Sofía paga 2000 por mes el 5» y Timai te avisa ese día. Cuando te paga, «Sofía me pagó el mes». Y si preguntás «¿quién no me pagó este mes?», te da la lista con lo que falta. Los nombres quedan en tu computadora."),
         ("Para peluquería, taller o almacén", "«Hice 3 cortes», «le corté el pelo a Juan», «anotale 2 panes a Marta», «Juan pasó el turno para el sábado». Pone el precio de tu lista y queda anotado."),
+        ("Carteles con precio y teléfono", "Escribís «cartel para vender empanadas, 3 por 200, pedidos al 099…» y elegís entre varios ya armados, con el precio bien grande."),
+        ("Ropa, ofertas y clases", "«Vendí una remera talle M negra», «liquidación 20% en todo», «pasá la clase de Martín para el viernes». Cuando termina la liquidación, los precios vuelven."),
         ("Como se habla en el mostrador", "«Se llevó yerba don Carlos, me paga el viernes». «Me trajeron 24 refrescos a 70». «Mañana a las 10 voy a lo de Marta a arreglar la canilla» y, cuando terminás, «haceme un recibo para Marta»."),
         ("Entregas y cobros, como los contás", "«Carla ya retiró las tortas y me pagó», «ayer vendí 2 tortas y hoy 3», «Ana y Bruno me pagaron», «Ana me paga a fin de mes». Queda todo anotado con una frase. Y si lo que se llevaron no coincide con el pedido, te pregunta antes de tacharlo."),
         ("Tu año, en una respuesta", "Preguntá «¿cómo me fue este año?» y Timai te dice cuánto vendiste, cuánto te quedó, tu mejor mes, lo que más salió y quién más te compró. Y con un botón te arma la imagen para dar las gracias, sin mostrar plata ni nombres."),
