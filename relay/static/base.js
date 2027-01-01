@@ -78,12 +78,17 @@ function aviso(texto, nivel = "info", notificar = false) {
   const n = el("div", { className: `aviso ${nivel}`, textContent: texto, onclick: () => n.remove() });
   const c = $("#avisos");
   for (const x of [...c.children]) if (x.textContent === texto) x.remove();   // el mismo aviso no se apila
+  if (nivel === "ok") c.querySelectorAll(".alerta").forEach((x) => x.remove());   // si ya salió bien, lo que faltaba sobra
   while (c.children.length > 2) c.firstElementChild.remove();
+  n.desde = Date.now();
   c.append(n);
   setTimeout(() => n.remove(), nivel === "error" || nivel === "alerta" ? 12000 : 5000);
   if (notificar && "Notification" in window && Notification.permission === "granted" && document.hidden)
     new Notification("Timai Desktop", { body: texto, icon: "icono.svg?v=5" });
 }
+
+// Al cambiar de pantalla se van los avisos de la anterior; el que salió recién, que suele venir con el cambio, queda.
+addEventListener("hashchange", () => document.querySelectorAll("#avisos .aviso:not(.error)").forEach((n) => { if (Date.now() - n.desde > 1500) n.remove(); }));
 
 // ------------------------------------------------------------------ diálogos
 // campos: [{id, etiqueta, tipo: "texto"|"largo"|"clave"|"elegir", valor, ayuda, opciones: [[valor, texto]]}]

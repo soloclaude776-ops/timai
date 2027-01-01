@@ -223,7 +223,7 @@ Vistas.repaso = {
         if (!cola.length) return final();
         const t = cola[0]; let vista = false;
         barra.style.width = `${100 * hechas / total}%`; dice.textContent = `${hechas + 1} de ${total}`;
-        const notas = el("div", { className: "rep-notas" }), carta = el("button", { type: "button", className: "carta", "aria-live": "polite", onclick: ver }, el("span", { className: "carta-hoja" }, el("div", { className: "cara" }, el("b", { textContent: t.p }), el("small", { textContent: "Pensá la respuesta y tocá para verla" })), el("div", { className: "cara dorso", "aria-hidden": "true" }, el("small", { textContent: t.p }), el("p", { textContent: t.r }))));
+        const notas = el("div", { className: "rep-notas" }), carta = el("button", { type: "button", className: "carta", "aria-live": "polite", onclick: ver }, el("span", { className: "carta-hoja" }, el("div", { className: "cara" }, el("b", { textContent: t.p }), el("small", { textContent: "Pensá la respuesta y tocá para verla" })), el("div", { className: "cara dorso", "aria-hidden": "true" }, el("small", { textContent: t.p }), el("p", { className: t.r.length < 40 ? "corta" : "", textContent: t.r }))));
         function ver() { if (vista) return; vista = true; carta.classList.add("vuelta"); $(".dorso", carta).removeAttribute("aria-hidden"); notas.replaceChildren(...[["No la sabía", "1"], ["Más o menos", "2"], ["La sabía", "3"]].map(([x, k], i) => el("button", { type: "button", className: `btn rep-n${i}`, onclick: () => nota(i) }, el("span", { textContent: x }), el("kbd", { textContent: k })))); }
         let puso = false;
         async function nota(i) {
