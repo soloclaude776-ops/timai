@@ -8,7 +8,7 @@ import re
 import time
 from datetime import datetime
 
-from . import alinstante, agendar, buscador, chistes, estudio, ia, mente, tareas
+from . import alinstante, agendar, buscador, chistes, crisis, estudio, ia, mente, tareas
 
 log = logging.getLogger("relay.charlas")
 MAX_LETRAS = 200_000
@@ -87,6 +87,10 @@ def responder(u, d, impresora=None, al_agendar=lambda: None):
         mensajes = _historia(d.get("historia"))
         if not mensajes or mensajes[-1]["rol"] != "yo":
             yield {"t": "error", "texto": "Escribí algo primero."}
+            return
+        if texto := crisis.contestar(alinstante.llano(mensajes[-1]["texto"]), buscador.pais(_texto(d.get("zona"), 60) or "UTC")):   # antes que nada y en cualquier modo
+            yield {"t": "texto", "v": texto}
+            yield {"t": "fin", "texto": texto, "cortado": False, "memoria": "", "acciones": [], "ia": "", "restan": None, "tarea": "saludo", "arte": None}
             return
         if _texto(d.get("modo"), 20) in ("", "hablada"):   # los recordatorios no gastan IA
             texto = agendar.atender(u["id"], mensajes, _texto(d.get("zona"), 60))

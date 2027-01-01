@@ -13,7 +13,7 @@ import re
 import threading
 from datetime import datetime
 
-from . import alinstante, buscador, chistes, creativo, diseno, encargos, mente, negocio, manos_pc, pieza, repaso
+from . import alinstante, buscador, chistes, creativo, crisis, diseno, encargos, mente, negocio, manos_pc, pieza, repaso
 from .almacen import Almacen
 from .asistente import entender
 from .cerebro.comandos import CerebroComandos, es_orden
@@ -183,6 +183,9 @@ class Charlas:
 
     def _chat(self, d, charla, texto, adjuntos, parar):
         cid, ia = charla["id"], self.nucleo.proveedor()
+        if ayuda := crisis.contestar(alinstante.llano(texto), buscador.pais()):   # antes que nada y en cualquier modo
+            yield self._fin(cid, {"texto": ayuda})
+            return
         if not adjuntos and not d.get("modo") and not d.get("conector") and (corto := mente.creativo.saludo(texto)):
             yield self._fin(cid, {"texto": corto})
             return

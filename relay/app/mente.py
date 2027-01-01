@@ -15,7 +15,7 @@ import re
 import threading
 from datetime import datetime, timedelta
 
-from . import creativo, lectura, paginas, voseo
+from . import creativo, crisis, lectura, paginas, voseo
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -484,7 +484,7 @@ _GRATIS = re.compile(r"(?<![\d.,])0800(?:[\s.\u2010-\u2015-]?\d){3,8}(?!\d)")
 def sin_inventar_telefonos(texto, visto):
     """Un 0800 que no estaba en ninguna fuente ni lo escribió la persona es inventado, y alguien lo puede necesitar de verdad."""
     hay = {re.sub(r"\D", "", t) for t in _GRATIS.findall(visto)}
-    return _GRATIS.sub(lambda m: m[0] if re.sub(r"\D", "", m[0]) in hay else "número que figura en su página oficial", texto)
+    return _GRATIS.sub(lambda m: m[0] if re.sub(r"\D", "", m[0]) in hay or re.sub(r"\D", "", m[0]) in crisis.TELEFONOS else "número que figura en su página oficial", texto)
 
 
 _ENLACE = re.compile(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)|(?<![\w/@.])(?:https?://|www\.)[^\s)\]>»”\"*]+", re.I)
