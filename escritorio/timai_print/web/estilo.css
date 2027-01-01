@@ -363,3 +363,4 @@ body.con-nav .app, body.con-nav .bloqueo { width: 48%; } body.con-nav .avisos { 
 
 .cel-qr { width: 260px; height: 260px; max-width: 100%; display: block; border-radius: 12px; margin: 10px 0; }
 @media (max-width: 480px) { .mos-fichas { grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); } }
+@media (max-width: 480px) { .neg-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .neg-cifra { padding: 11px 12px; } .neg-cifra strong { font-size: 21px; } .neg-cifras > :last-child:nth-child(odd) { grid-column: 1 / -1; } .vista-titulo > .fila { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; gap: 6px; } .vista-titulo > .fila .btn { flex: 0 0 auto; padding: 7px 10px; font-size: 13.5px; } .vista-titulo > .fila .btn .ico { display: none; } }

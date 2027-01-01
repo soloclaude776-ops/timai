@@ -205,6 +205,12 @@ def hacer(neg, d, hoy=None):
             neg.a._hacer("UPDATE neg_contactos SET mensual=? WHERE id=?", f"{min(round(v * (100 + d['sube']) / 1000) * 10, N.TOPE)}/{dia}/{desde}", c["id"])
         neg._cambio()
         return {"texto": f"Listo, subí un {d['sube']}% lo que te {'paga' if len(l) == 1 else 'pagan'} por mes:\n" + "\n".join(f"• {c['nombre']}: {neg.plata(leer(c)[0])}" for c in neg.contactos() if leer(c))}
+    if "todos" in d:
+        l = [(c, leer(c)) for c in neg.contactos() if leer(c)]
+        for c, (_, dia, desde) in l:
+            neg.a._hacer("UPDATE neg_contactos SET mensual=? WHERE id=?", f"{d['todos']}/{dia}/{desde}", c["id"])
+        neg._cambio()
+        return {"texto": f"Listo: {_y([c['nombre'] for c, _ in l[:12]])}{f' y {len(l) - 12} más' if len(l) > 12 else ''} {'paga' if len(l) == 1 else 'pagan'} {neg.plata(d['todos'])} por mes."}
     if "monto" in d:
         id, nuevo = (c["id"], False) if (c := neg.contacto(d["quien"])) else (neg._persona(d["quien"]), True)
         c = next(c for c in neg.contactos() if c["id"] == id)

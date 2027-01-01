@@ -500,6 +500,8 @@ def nota_final(pedido):
     if re.search(r"\b(?:carta|nota|mail|correo|escrib\w+|redact\w+)\b.*\b(?:reclam\w+|quej\w+|solicit\w+)", p):
         return ("\n\n(Nota de Timai, no la menciones: es una carta para mandar en Uruguay. Toda de usted, corta: qué pasa, desde cuándo y qué pedís. Decí «reclamo», nunca «reclamación». El documento es la cédula: «C.I.», nunca «DNI». "
                 "No inventes fallas ni cobros que no te contó: dejá el lugar entre corchetes para que los complete.)")
+    if re.search(r"\brenunci\w+", p) and not re.search(r"\b(?:carta|nota|mail|correo|mensaje|texto|escrib\w+|redact\w+|hace(?:me)?|arma(?:me)?|dec\w+|digo)\b", p):
+        return "\n\n(Nota de Timai, no la menciones: es una consulta, no pidió una carta. Contestá la pregunta con lo que trajiste de internet, corto. Si no está dicho con claridad para Uruguay, decilo y mandá a mirar el contrato, el convenio o el Ministerio de Trabajo.)"
     if re.search(r"\b(?:renunci\w+|carta (?:formal|al?|para)|nota (?:formal|al?|para) (?:el|la)? ?(?:director\w*|liceo|escuela|empresa))\b", p):
         return "\n\n(Nota de Timai, no la menciones: si es para alguien con quien hay que quedar bien (jefe, dirección, empresa), el texto va todo de usted, corto y sin adornos, y empieza por el motivo. No agregues comentarios tuyos abajo.)"
     if _RECETA.search(p):

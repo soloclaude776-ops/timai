@@ -15,7 +15,7 @@ _C = r"(?:don |dona )?(?P<c>[^\d$,:;]{2,40}?)"
 _V = N._N.format("v") + r"(?: pesos)?"
 _ENTRA = [re.compile(x) for x in (
     rf"{_LO} de {_C} ?: ?(?P<x>.+)",
-    rf"(?:entro|ingreso|llego|trajeron|dejaron) {_LO} de {_C}(?:,? (?:para|por) (?P<x>.+))?",
+    rf"(?:entro|ingreso|llego|trajeron|dejaron) {_LO} de {_C}(?:,? (?:para|por|con) (?P<x>.+))?",
     rf"{_C} (?:me |nos )?trajo {_LO}(?:,? (?:para|por) (?P<x>.+))?",
     rf"{_C} (?:me |nos )?dejo {_LO},? (?:para|por) (?P<x>.+)")]
 _LISTO = [re.compile(x) for x in (rf"(?:ya )?(?:esta|estan|quedo|quedaron) list[oa]s? {_LO} de {_C}", rf"{_LO} de {_C} (?:ya )?(?:esta|estan|quedo|quedaron) list[oa]s?", rf"(?:ya )?(?:termine|terminamos|arregle|arreglamos) (?:con )?{_LO} de {_C}")]
