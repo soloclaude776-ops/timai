@@ -23,7 +23,7 @@ _FIJO = [re.compile(x) for x in (
     rf"{_C} (?:tiene|viene a|reservo) (?:un |una |su )?{_CITA} {_SEM}(?:,? (?P<x>(?:de|a) las? .+))?", rf"{_SEM} (?P<x>a las? [^a-z]*(?:y media |y cuarto |de la (?:tarde|manana|noche) )?)?(?:tengo |viene )?(?:un |una )?{_CITA} (?:con|de|para) {_C}(?P<x2> a las? .+)?",
     rf"{_C} viene (?P<cita>){_SEM},? (?P<x>a las? .+)", rf"(?:anota |agenda )?{_CITA} (?:de|para|con) {_C} {_SEM}(?:,? (?P<x>a las? .+))?", rf"tengo {_CITA} (?:con|de) {_C} {_SEM}(?:,? (?P<x>a las? .+))?")]
 _MUDA = re.compile(rf"(?:pasa|pasame|cambia|cambiame|move) (?:todos )?los turnos de {_C} (?:para |a )?(?:todos )?los (?P<dias>(?:{_DIAS})(?:(?:,| y| y los) (?:{_DIAS}))*)(?P<x>,? a las? .+)?")
-_CORTA_UNO = re.compile(rf"(?:cancela|cancelame|cancelar|saca|sacame|borra|borrame) (?:el |la )?(?:turno|cita|clase) (?:de|con) {_C}(?: del? (?P<d>\d{{1,2}}/\d{{1,2}}))?|(?P<c2>[^\d$,:?]{{2,40}}?) (?:cancelo|me cancelo|no puede venir(?: al?)?|falta(?: al?)?) (?:el |la )?(?:turno|cita|clase)")
+_CORTA_UNO = re.compile(rf"(?:cancela|cancelame|cancelar|saca|sacame|borra|borrame) (?:el |la )?(?:turno|cita|clase) (?:de|con) {_C}(?: del? (?P<d>\d{{1,2}}/\d{{1,2}}))?|(?P<c2>[^\d$,:?]{{2,40}}?) (?:cancelo|me cancelo|no puede venir(?: al?)?|falta(?: al?)?) (?:el |la )?(?:turno|cita|clase)|(?P<c3>[^\d$,:?]{{2,40}}?) (?:al final )?no (?:viene|va a venir|puede venir)(?: nada)?")
 _CORTA = re.compile(r"(?:cancela|cancelame|cancelar|saca|sacame|borra|borrame) (?:todos )?los turnos de (?P<c>[^\d$,:?]{2,40})")
 
 
@@ -106,8 +106,12 @@ def entender(p, o, neg, pregunta, hoy=None):
             return {"que": "conversa", "hace": "fiado", "ids": [x["id"] for x in l], "fiado": fiado}
     # ---- todas las semanas
     if m := _CORTA_UNO.fullmatch(p):
-        quien = N._nombre(de(m, "c" if m["c"] else "c2"))
+        quien = N._nombre(de(m, "c" if m["c"] else "c2" if m["c2"] else "c3"))
         l = sorted((x for x in neg._turnos_de(quien) if x["para"]), key=lambda x: x["para"])
+        if m["c3"] and not l:   # «Carla no viene», sin turno: es una anotación
+            return None
+        if m["c3"] and len(l) == 1:
+            return {"que": "conversa", "hace": "cortar", "de": quien, "ids": [l[0]["id"]]}
         corta = lambda x: f"{int(x['para'][8:])}/{int(x['para'][5:7])}"
         if m["d"]:
             uno = [x for x in l if corta(x) == "/".join(str(int(k)) for k in m["d"].split("/"))]

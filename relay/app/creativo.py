@@ -427,6 +427,12 @@ def nota_final(pedido):
     if re.search(r"\b(?:ayudame a (?:decidir|elegir)|que me conviene|cual (?:me )?(?:compro|elijo|conviene|es mejor)|no se (?:si|cual) (?:comprar|elegir)\w*|me compro un\w* .+ o un)\b", p) and tarea_de(pedido) == "charla":
         return ("\n\n(Nota de Timai, no la menciones: te pide decidir. Empezá diciendo cuál elegirías vos y por qué, en una o dos frases. Después, si suma, la comparación. "
                 "Cerrá con el dato que te haría cambiar de idea, dicho como «Si…, entonces…», sin preguntar.)")
+    if re.search(r"\b(?:curriculum|cv)\b", p) and re.search(r"\bcomo\b|\bque pongo\b|\bsin experiencia\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: no mandes a Google ni a otra página. Cinco pasos cortos: datos (nombre, teléfono, correo y barrio; cédula y domicilio no hacen falta), dos líneas de quién sos, estudios, lo que hiciste aunque no fuera un empleo, y lo que sabés hacer. "
+                "Cerrá con que en https://timaitec.com/curriculum se completa y se baja en PDF, gratis y sin cuenta.)")
+    if re.search(r"\b(?:hormigas?|cucarachas?|moscas|mosquitos|polillas|ratones)\b", p) and re.search(r"\bcomo\b|\bque (?:hago|pongo|uso)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: tratándolo de vos, cuatro o cinco pasos cortos y ciertos: limpiar restos y agua, ver por dónde entran y taparlo, y una trampa o cebo de los que se venden hechos, puesto donde no lleguen niños ni mascotas. "
+                "Para hormigas, pasar agua con vinagre por el camino borra el rastro. No inventes mezclas caseras con venenos.)")
     if re.search(r"\bcomo (?:se |le |lo |la )?(?:hago|hace|hacen|cambi[oa]|sac[oa]|arregl[oa]|limpi[oa]|pong?[oe]|instal[oa]|quit[oa]|us[oa]|lav[oa]|destap[oa]|pint[oa]|coloc[oa]|plant[oa])\b", p) and not _RECETA.search(p) and tarea_de(pedido) == "charla":
         return "\n\n(Nota de Timai, no la menciones: pasos numerados y cortos, tratándolo de vos. Solo pasos que sirvan de verdad para eso, en el orden en que se hacen; si con cuatro alcanza, son cuatro. Con lo que hay en una casa común.)"
     if re.search(r"\b(?:perr[oa]s?|gat[oa]s?|cachorr[oa]s?|mascota)\b.{0,30}\b(?:comio|trago|tomo|lamio|mordio)\b", p):
@@ -434,6 +440,9 @@ def nota_final(pedido):
                 "Que no la haga vomitar ni le dé leche ni remedios. Ningún teléfono ni página: no los tenés. Corto y calmo, sin exclamaciones.)")
     if re.search(r"\b(?:como le (?:digo|aviso|escribo|pido)|que le (?:digo|pongo|escribo))\b.{0,30}\b(?:jef[ea]|profe\w*|director\w*|patron\w*|encargad[oa]|client[ea]s?)\b", p):
         return "\n\n(Nota de Timai, no la menciones: dale un mensaje listo para mandar, de dos o tres frases, amable y correcto, sin «che». Si falta un dato, dejalo entre corchetes. No inventes el motivo.)"
+    if re.search(r"\b(?:viaj\w+|entrar|cruzar|ir|pasar)\b.{0,25}\b(?:argentina|brasil|paraguay|chile|bolivia|peru|buenos aires)\b", p) and re.search(r"\b(?:document\w*|papeles|cedula|pasaporte|permiso|necesito|que (?:llevo|precis\w+))\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: a Argentina, Brasil, Paraguay, Chile, Bolivia y Perú un uruguayo entra con la cédula de identidad vigente y en buen estado, o con el pasaporte: uno de los dos alcanza. Un menor que viaja sin los dos padres necesita permiso de menor. "
+                "En auto: libreta de conducir, libreta de propiedad y seguro que cubra ese país. No agregues vacunas, meses de vigencia ni otros requisitos que no estén en lo que encontraste. Decí que lo confirme en Migraciones antes de salir. Corto.)")
     if re.search(r"\b(?:cuando|que dia|hasta cuando)\b.{0,30}\b(?:vacaciones|clases)\b", p):
         return ("\n\n(Nota de Timai, no la menciones: en Uruguay las clases terminan en diciembre y las vacaciones de verano duran hasta que empiezan las clases, entre fines de febrero y principios de marzo. "
                 "Da el día justo solo si lo que encontraste lo dice para este año; si no, decí la época y que la fecha la publica ANEP.)")

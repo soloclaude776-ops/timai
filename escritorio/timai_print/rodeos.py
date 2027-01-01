@@ -4,7 +4,7 @@ entender() devuelve un pedido (dict), la misma cuenta dicha derecha (str), o Non
 
 import re
 
-from . import amedida, mensual, negocio as N, trabajos
+from . import amedida, mensual, mostrador, negocio as N, trabajos
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _C = r"(?P<c>[^\d$,:]{2,40}?)"
@@ -71,6 +71,8 @@ def _recibo(m, c, neg, de):
 def entender(p, o, neg, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
     if x := trabajos.entender(p, o, neg, pregunta):
+        return x
+    if x := mostrador.entender(p, o, neg, pregunta):
         return x
     # ---- la agenda de quien va a las casas
     if m := re.fullmatch(r"(?:que|cuales|cuant[oa]s) (?:trabajos?|visitas?|turnos?|citas?|clientes?|arreglos?|clases?|alumnos?) (?:tengo|hay|me quedan?) (?P<d>(?:para )?(?:hoy|manana|pasado manana|esta semana|la semana que viene|(?:el |este )[a-zñ]{5,9}))", p):

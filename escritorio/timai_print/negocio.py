@@ -3050,7 +3050,7 @@ class Negocio:
         return {"id": self.anotar("gasto", f["monto"], f["que"]), "texto": f"Anotado: pagaste {self.plata(f['monto'])} de {f['que'].lower()}." + cuotas.al_pagar(self, f["que"])}
 
     def _turnos_de(self, nombre, todo=False):
-        return [x for x in self.notas() if not x["hecha"] and (todo and x["para"] or re.match(r"(?:turno|cita|reunion|visita|clase)\b", llano(x["texto"]))) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
+        return [x for x in self.notas() if not x["hecha"] and (todo and x["para"] or (re.match(r"(?:turno|cita|reunion|visita|clase)\b", llano(x["texto"])) or x["hora"] and re.match(rf"{re.escape(llano(nombre))} (?:viene|vuelve|pasa)\b", llano(x["texto"])))) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
 
     def _choca(self, id):
         """Avisa si a esa hora ya había otra cosa."""
@@ -3333,4 +3333,4 @@ class Negocio:
         return {"texto": (f"Lo guardé en Anotaciones, para {dia_dicho(n['para'])}{' a las ' + n['hora'] if n['hora'] else ''}." if n["para"] else "Lo guardé en Anotaciones.") + (f" Son {self.plata(suma)}." if (suma := enredos.valor_del_encargo(self, texto)) else "") + sena, "nota": mid}
 
 
-from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, rodeos, sabe, servicios, trabajos, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final
+from . import quitar, existencias, preguntas, anual, atajos, avisale, conversa, repetir, sigue, cuotas, cumples, dichos, dictado, enredos, entregas, fechas, lista, medidas, mensual, mezclas, mostrador, dinero, ofertas, pedidos, precios, oficios, planes, promos, repartidos, rodeos, sabe, servicios, trabajos, ventas, vueltas, senas  # noqa: E402 — usa lo de arriba, por eso va al final

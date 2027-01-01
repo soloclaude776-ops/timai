@@ -43,7 +43,7 @@ _VIVO = re.compile(
     r"casmu|medica uruguaya|banco|brou|aeropuerto|tres cruces|terminal|embajada|consulado|movistar|claro|ciat|linea de vida)\b")   # de memoria inventaba los 0800
 # Trámites e impuestos: de memoria inventaba oficinas, requisitos, montos y páginas.
 _TRAMITE = re.compile(
-    r"\b(?:cedula|pasaporte|partida de nacimiento|libreta de (?:conducir|manejar|matrimonio)|licencia de conducir|carne de (?:salud|asistencia)|credencial(?: civica)?|monotribut(?:o|istas?)|unipersonal|patente de(?:l| la)|asignacion(?:es)? familiar(?:es)?|"
+    r"\b(?:documentos?|papeles) .{0,20}(?:para )?(?:viajar|entrar|cruzar)\b|\b(?:cedula|pasaporte|partida de nacimiento|libreta de (?:conducir|manejar|matrimonio)|licencia de conducir|carne de (?:salud|asistencia)|credencial(?: civica)?|monotribut(?:o|istas?)|unipersonal|patente de(?:l| la)|asignacion(?:es)? familiar(?:es)?|"
     r"seguro de paro|aguinaldo|salario vacacional|licencia (?:anual|sin goce|maternal|paternal|medica|por enfermedad)|despido|salario minimo|irpf|jubilacion|pension|(?:tarjeta )?stm|boleto (?:estudiantil|gratuito)|beca\w*|apostilla\w*|antecedentes judiciales|certificado de buena conducta|tarjeta uruguay social|vui|dgi|bps)\b")
 _PIDE_TRAMITE = re.compile(r"\b(?:como|que (?:necesito|se necesita|hace falta|preciso|papeles|documentos|es|significa|son)|donde|cuanto|cuando|requisitos?|tramit\w*|sac(?:o|ar)|renov\w+|perdi|cobr\w+|pag\w+)\b")
 _ROBO = re.compile(r"\b(?:me robaron|me hurtaron|perdi) (?:el|mi) (?:celular|telefono|celu)\b|\bbloquear (?:el|un) (?:imei|celular robado)\b")

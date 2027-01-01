@@ -139,8 +139,9 @@ def entender(p, o, neg, pregunta, hoy=None):
         return "cuándo viene " + de(m, "c")
     if (m := re.fullmatch(r"(?:que huecos (?:tengo|hay|me quedan)|(?:tengo|hay|me queda) (?:algun )?(?:hueco|lugar|turno libre|turnos libres)) (?:para )?(?P<d>hoy|manana|pasado manana|(?:el )?(?:%s))" % _D, p)):
         return "qué horas libres tengo " + de(m, "d")
-    if pregunta and re.match(r"(?:tengo|hay|esta|estoy|queda|me queda)\b.*\b(?:libre|ocupad[oa]|lugar|hueco|disponible)\b", p) and (h := N.una_hora(o)):
-        d = N.para_cuando(o) or N.para_cuando("para " + o) or hoy.isoformat()
+    if (pregunta or re.match(r"(?:tengo|estoy) (?:libre|ocupad[oa])\b", p)) and re.match(r"(?:tengo|hay|esta|estoy|queda|me queda)\b.*\b(?:libre|ocupad[oa]|lugar|hueco|disponible)\b", p) and (h := N.una_hora(o)):
+        dia = re.search(rf"\b(?:hoy|pasado manana|(?<!la )manana|{_D}|\d{{1,2}}/\d{{1,2}})\b", p)
+        d = N.para_cuando(o) or dia and N.para_cuando("para " + ("" if re.match("hoy|pasado|manana", dia[0]) else "el ") + dia[0]) or hoy.isoformat()
         x, cual = _ocupado(neg, d, h), N.dia_dicho(d)
         si, no = ("No", "Sí") if "ocupad" in p else ("Sí", "No")
         return _dice(f"{no}, {cual} a las {x['hora']} tenés «{x['texto'].split(chr(10))[0][:80]}»." if x else f"{si}, {cual} a las {h} no tenés nada anotado.")

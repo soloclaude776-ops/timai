@@ -22,6 +22,8 @@ _AL_REVES = re.compile(rf"{_V} (?:(?:por|x) )?(?:el |la |los |las |cada |por |un
 # Esto se paga, no se vende: queda como anotación, igual que antes.
 _NO = re.compile(r"\b(?:alquiler|luz|agua|ute|ose|antel|internet|telefono|nafta|gasoil|supergas|bps|dgi|contador|contadora|sueldos?|patente|seguro|impuestos?|boleto|pasaje|dolar|peaje|multa|cuota|deuda|total|cuenta|factura|pedidos?|encargos?|turnos?|hoy|ayer|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|mes|ano|yo|vos|me|nos|te|le|les|se|no|que|si|pero|porque|creo|reunion|cumpleanos|calle|tel|cel|celular|numero|casa|apto)\b")
 _MONTO = re.compile(rf"(?:(?:son|fue(?:ron)?|sale|salen|es|a|por|eran|serian) )?{_V}(?P<modo> ?(?:c/u|cada (?:un[oa]|cosa)|la unidad|(?:en|por el) total|todo|por todo|en todo|tod[oa]s))?")
+_DOCENA = re.compile(rf"(?:(?:el|la|los|las) )?(?!docena)(?P<q>[^\d$:=]{{2,50}}?) (?P<s>{_SALE})?:? ?(?P<v>\$? ?\d[\d.,]*) (?:la|por|x|cada) docena")
+_CON_UNIDAD = re.compile(rf"(?:^|, ?)(?!(?:compr|gast|pagu|vend|le |me |hoy|ayer|\d))[^\d$:=,]{{2,40}} \$?\d[\d.,]* (?:(?:el|por|x|cada) {_UNI}|(?:la|por) docena)\b")
 _IGUAL = {"medias", "lentes", "anteojos", "cejas", "pestanas", "frenos", "papas", "calzas", "mechas", "reflejos", "luces", "unas", "gas", "ojotas", "botas", "championes", "zapatos", "sandalias"}
 
 
@@ -39,6 +41,9 @@ def _uno(o, neg, suelto):
     """Un renglón: {nombre, precio en centésimos, unidad}, o None. `suelto`: vale «torta 900», sin verbo."""
     o = re.sub(r"\s+", " ", o).strip(" .,;!¡")
     p = N.llano(o)
+    if len(p) == len(o) and (m := _DOCENA.fullmatch(p)):   # «huevos 180 la docena»
+        x = _uno(f"docena de {o[m.start('q'):m.end('q')]} {m['s'] or ''} {o[m.start('v'):m.end('v')]}", neg, suelto)
+        return x
     if len(p) != len(o) or not re.search(r"\d", p) or re.search(r"\d:\d\d|\d ?(?:hs|horas?|cm|%)\b|\d[-/]\d", p):
         return None
     m = _ITEM.fullmatch(p)
@@ -69,7 +74,7 @@ def leer(texto, neg):
             return []
         o, suelto = o[m.end():], True
     else:
-        suelto = False
+        suelto = bool(_CON_UNIDAD.search(N.llano(o))) and not re.search(r"\b(?:compr\w+|gast\w+|pagu\w+|vend\w+|para|a mi|me|le|trajo|trajeron)\b", N.llano(o))   # «tomate 80 el kilo»: eso es un precio
     partes = [x for x in re.split(r"\n|;|,(?!\d)|\s+y\s+(?=[^\d\n]{2,60}?\d)", o) if x.strip()]
     l = [_uno(x, neg, suelto or i > 0) for i, x in enumerate(partes)]   # «la torta sale 900 y el alfajor 60»
     return l if l and all(l) and len(l) <= 80 else []

@@ -465,6 +465,23 @@ def _de_uruguay(p):
     return next((t for r, t in _DE_URUGUAY if m and re.fullmatch(r, m["q"])), None)
 
 
+_DE_ACA = {
+    "bo": "«Bo» es como «che»: sirve para llamar a alguien o para mostrar sorpresa. «Bo, ¿venís?», «¡bo, qué frío!». Es bien uruguayo y de confianza: con alguien que no conocés, mejor no.",
+    "ta": "«Ta» es «está bien», «de acuerdo» o «listo». Viene de «está». «¿Nos vemos a las 5?» «Ta».",
+    "guri": "Un gurí es un niño o un chiquilín. En plural, gurises. La palabra viene del guaraní.",
+    "gurises": "Los gurises son los niños o los chiquilines. Uno solo es un gurí. La palabra viene del guaraní.",
+    "botija": "Un botija es un niño o un chiquilín. Se usa sobre todo en Montevideo.",
+    "championes": "Los championes son los zapatos deportivos: lo que en otros lados llaman zapatillas o tenis.",
+    "chiva": "En Uruguay, una chiva es una bicicleta.",
+    "pila": "«Pila» es mucho: «había pila de gente» quiere decir que había mucha."}
+_QUE_ES_ACA = re.compile(rf"(?:que (?:significa|quiere decir)|que es(?: eso de)?) (?:la palabra |decir )?[«\"']?(?P<w>{'|'.join(_DE_ACA)})[»\"']?(?P<u> (?:en|para) (?:el )?(?:uruguay|uruguayo|los uruguayos|montevideo))?")
+
+
+def _palabra_de_aca(p, pais):
+    m = _QUE_ES_ACA.fullmatch(p.strip(" ?¿!."))
+    return _DE_ACA[m["w"]] if m and (m["u"] or pais == "Uruguay" and (m["w"] not in ("pila", "chiva") or "es " not in p[:8])) else None
+
+
 def _deptos(p):
     """Los 19 departamentos y sus capitales: la IA se salteaba alguno."""
     q = re.sub(r"\b(?:de|del|en) (?:el |la )?(?:uruguay|republica oriental del uruguay)\b", "uruguay", p).strip(" ?¿!.")
@@ -738,6 +755,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or _asado(p) or _ahorro(p) or _me_dura(p) or (_TRUCO if _PIDE_TRUCO.fullmatch(p.strip(" ?¿!.")) and (pais == "Uruguay" or "urugua" in p or "muestra" in p) else None) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or _asado(p) or _ahorro(p) or _me_dura(p) or _palabra_de_aca(p, pais) or (_TRUCO if _PIDE_TRUCO.fullmatch(p.strip(" ?¿!.")) and (pais == "Uruguay" or "urugua" in p or "muestra" in p) else None) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None
