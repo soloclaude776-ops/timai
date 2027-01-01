@@ -4,7 +4,7 @@ entender() devuelve un pedido (dict), la misma cuenta dicha derecha (str), o Non
 
 import re
 
-from . import negocio as N
+from . import mensual, negocio as N
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _C = r"(?P<c>[^\d$,:]{2,40}?)"
@@ -71,10 +71,18 @@ def _recibo(m, c, neg, de):
 def entender(p, o, neg, pregunta):
     de = lambda m, g: o[m.start(g):m.end(g)]
     # ---- la agenda de quien va a las casas
-    if m := re.fullmatch(r"(?:que|cuales|cuant[oa]s) (?:trabajos?|visitas?|turnos?|citas?|clientes?|arreglos?) (?:tengo|hay|me quedan?) (?P<d>(?:para )?(?:hoy|manana|pasado manana|esta semana|la semana que viene|(?:el |este )[a-zñ]{5,9}))", p):
+    if m := re.fullmatch(r"(?:que|cuales|cuant[oa]s) (?:trabajos?|visitas?|turnos?|citas?|clientes?|arreglos?|clases?|alumnos?) (?:tengo|hay|me quedan?) (?P<d>(?:para )?(?:hoy|manana|pasado manana|esta semana|la semana que viene|(?:el |este )[a-zñ]{5,9}))", p):
         return "qué tengo " + re.sub(r"(?i)^para ", "", de(m, "d"))
     if m := re.fullmatch(rf"(?:cuando|que dia|a que hora) (?:voy|vamos|tengo que ir|paso) a lo de {_C}", p):
         return "cuándo viene " + de(m, "c")
+    if m := re.fullmatch(rf"(?:ya )?cobre (?:el mes|la mensualidad|el abono) (?:de|a) (?:la |el )?{_C}", p):
+        return f"{de(m, 'c')} me pagó el mes"
+    if not pregunta and (m := mensual._PAGO.fullmatch(p)) and "cuota" not in p and (c := neg.contacto(de(m, "c"))) and mensual.leer(c) and c["me_debe"] > 0 and mensual.debe_el_mes(neg, c):
+        return mensual.entender(p, o, neg, pregunta)   # tenía una deuda de antes: el mes es aparte
+    if re.fullmatch(r"cuant[oa]s (?:alumn|pacient|soci)[a-zñ]{1,3} tengo", p):
+        return "cuántos clientes tengo"
+    if (m := re.fullmatch(r"(?:cuanto|que) (?:le )?(?:gano|saco|ganancia tengo) (?:a|en) (?:cada |un |una |el |la |los |las )?(?P<q>[^\d$,]{2,50})", p)) and _producto(neg, m["q"]):
+        return "cuánto gano con " + _producto(neg, m["q"])["nombre"]
     if pregunta:
         return None
     for r in _VISITA:
@@ -82,10 +90,23 @@ def entender(p, o, neg, pregunta):
             return f"visita a {de(m, 'c')} {de(m, 'd')}" + (de(m, "r").lstrip(",") if m["r"] else "")
     if (m := re.fullmatch(rf"(?P<v>pasa|cambia|move|corre)(?:me)? lo de {_C} (?P<r>(?:para |al |a las? ).+)", p)) and (l := neg._turnos_de(de(m, "c"))):
         return f"pasá {'la visita' if N.llano(l[0]['texto']).startswith('visita') else 'el turno'} de {de(m, 'c')} {de(m, 'r')}"
+    if (m := re.fullmatch(rf"(?:cancela|cancelo|cancelar|saca|borra|suspendo|suspende) (?:el |la )?(?:turno|cita|clase|visita) (?:de|con|a) {_C} (?:del? |para )?(?P<d>(?:el )?(?:{'|'.join(N._DIAS)})|hoy|manana)", p)) and (dia := N.para_cuando("turno " + ("el " if m["d"][:2] != "el" and m["d"] not in ("hoy", "manana") else "") + m["d"])):
+        return f"cancelá el turno de {de(m, 'c')} del {int(dia[8:])}/{int(dia[5:7])}"
     if (m := _TERMINE.fullmatch(p)) and neg._turnos_de(c := next(de(m, g) for g in ("c", "c2", "c3", "c4") if m[g])):
         return {"que": "cerrar_pedido", "de": N._nombre(c), "entregado": True, "turno": True}
     if m := _PAPEL.fullmatch(p):
         return _recibo(m, de(m, "c"), neg, de)
+    # ---- la ropa: ofertas y liquidación
+    if (m := re.fullmatch(rf"(?:(?:pone|poneme|poner|deja|puse) )?(?:el |la |los |las )?(?P<q>[^\d$,:]{{2,50}}?) (?:en|de) (?:oferta|liquidacion|promocion) (?:a|por|en) {_V}", p) or re.fullmatch(rf"(?:pone |poneme )?(?:en )?(?:oferta|liquidacion|promocion)(?: de|:)? (?:el |la |los |las )?(?P<q>[^\d$,:]{{2,50}}?) (?:a|por|en) {_V}", p)) and (x := _producto(neg, m["q"])):
+        f = f"{x['nombre']} a {N.corto(N._valor(m))}"
+        return {"que": "falta", "texto": f"¿Hasta cuándo dejo «{x['nombre']}» a {neg.plata(round(N._valor(m) * 100))}? Después el precio vuelve solo.", "opciones": [{"texto": "Solo hoy", "frase": f + " hoy"}, {"texto": "Esta semana", "frase": f + " esta semana"}, {"texto": "Hasta fin de mes", "frase": f + " hasta fin de mes"}, {"texto": "Es el precio nuevo", "frase": f"{x['nombre']} sale {N.corto(N._valor(m))}"}]}
+    if (m := re.fullmatch(r"(?:(?:hago|hice|pone|arranca|empieza|empezo) )?(?:la |una )?(?:liquidacion|descuento|oferta|rebaja)?(?: de| del|:)? ?(?P<n>\d{1,2}) ?%(?: de (?:descuento|rebaja))? (?:en|a) (?:todo|toda la ropa|todos los productos|todo el local|toda la tienda)|(?:todo|toda la ropa) (?:con|al) (?P<n2>\d{1,2}) ?%(?: de (?:descuento|rebaja))?", p)) and neg.productos():
+        n = int(m["n"] or m["n2"])
+        return {"que": "falta", "texto": f"¿Bajo todos tus precios {n}%? Guardo los de ahora. Cuando termine, escribí «terminó la liquidación» y vuelven.", "opciones": [{"texto": f"Sí, bajar todo {n}%", "frase": f"bajá los precios {n}%"}]} if 0 < n < 91 else None
+    if re.fullmatch(r"(?:ya )?(?:termin[oae]|se termino|se acabo|saca|corta) (?:la |el )?(?:liquidacion|descuento|rebaja)(?: (?:de|en|a) todo)?", p) and neg._precios_antes:
+        return "volvé los precios"
+    if (m := re.fullmatch(rf"{_C} (?:me )?paga (?:el |la |los |las |un |una )?(?P<x>[^\d$,]{{2,50}}) en (?P<n>\d{{1,2}}) cuotas", p)) and _producto(neg, m["x"]) and not _con_pedido(de(m, "c"), neg):
+        return f"le vendí a {de(m, 'c')} {_con_cantidad(de(m, 'x'))} en {m['n']} cuotas"
     # ---- el fiado
     if m := re.fullmatch(rf"se llev(?:o|aron) (?P<x>[^$,]{{4,70}}?)(?P<f>(?:,| y)? (?:fiad[oa]s?|(?:me |nos )?(?:debe|lo debe|la debe|queda debiendo)|(?:me |nos )?(?:paga|pagan) (?:despues|luego)))?(?P<r>,? (?:y )?(?:me|nos) pagan? .+)?", p):
         if l := _se_llevo(de(m, "x"), neg):

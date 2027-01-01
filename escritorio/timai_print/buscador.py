@@ -95,7 +95,7 @@ _HISTORIA = re.compile(r"\b(?:quien(?:es)? (?:fue|fueron|era|eran)|en que (?:a[n
 _NO_TEMA = re.compile(r"\b(?:hac(?:e|eme|er) una? (?:pagina|juego|web|app|logo|afiche)|pagina|juego|cuento|poema|cancion|logo|codigo|mi (?:historia|vida|novi[oa]|abuel[oa])|historia de (?:amor|terror|instagram|mi)|quien fue (?:el que|la que|al)|(?:anoche|ayer|hoy))\b")
 _RELLENO = re.compile(r"\b(?:hola|che|timai|por favor|me|podes|puedes|tengo|hay|tomame|tomar|haceme|hace|hacer|dame|armame|ayudame|ayuda|explica(?:me)?|contame|decime|quiero|necesito|estudiar|estudio|repasar|repaso|saber|entender|"
                       r"un|una|unas|unos|el|la|los|las|de|del|al|en|con|para|por|sobre|acerca|y|que|quien|quienes|fue|fueron|era|eran|cuando|a[nñ]o|siglo|fecha|se|nacio|murio|empezo|termino|fundo|firmo|creo|"
-                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|semana|viene|cortas?|cortito|facil|liceo|escuela|clase|\d{1,2})\b")
+                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|semana|viene|cortas?|cortito|breve(?:mente)?|lineas?|renglon(?:es)?|palabras|parrafos?|puntos|facil|liceo|escuela|clase|\d{1,2})\b")
 
 
 def tema_de_estudio(pedido):
@@ -131,7 +131,7 @@ def _estudiado(tema):
                 return []
             time.sleep(espera)
     claves = [x[:6] for x in tema.split() if len(x) > 3]
-    r = [dict(x) for x in r if any(c in _llano(x["titulo"]) for c in claves)][:2]
+    r = sorted((dict(x) for x in r if any(c in _llano(x["titulo"]) for c in claves)), key=lambda x: _llano(x["titulo"].removesuffix(" — Wikipedia")) != tema)[:2]   # primero la página que se llama igual
     if r:   # el comienzo solo no alcanza para tomar una lección
         try:
             r[0]["texto"] = _recordado("entera " + r[0]["titulo"], lambda: _pagina_entera(r[0]["titulo"].removesuffix(" — Wikipedia")))[:9000] or r[0]["texto"]

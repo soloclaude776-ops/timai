@@ -131,7 +131,7 @@ async function guardarDisenoNuevo(datos, nombre, proyecto) {
   ir(`#/diseno/${id}`);
 }
 const FORMATOS = [["Publicación", 1080, 1080], ["Historia", 1080, 1920], ["Afiche", 1240, 1754], ["Presentación", 1920, 1080], ["Miniatura", 1280, 720], ["Tarjeta", 1050, 600], ["Logo", 800, 800]];
-const DIBUJOS = "✨ 🎂 🎈 🎉 🎁 🎄 🔬 🧪 🚀 🌍 ⚽ 🏀 🏆 🎮 🎸 🎤 🎧 🎬 🎨 📷 📚 ✏️ 🎓 💡 🤖 💻 📱 🐶 🐱 🦊 🐼 🦋 🌱 🌻 🌵 🌊 🏖️ ☀️ 🌙 ⭐ 🔥 ❤️ 💍 🍕 🍔 🍰 ☕ 🧉 🍎 🛍️ 💸 🚗 🚲 ✈️ 🏠 👟 👕 💪 🧘 🍼".split(" ");
+const DIBUJOS = "✨ 🎂 🎈 🎉 🎁 🎄 🔬 🧪 🚀 🌍 ⚽ 🏀 🏆 🎮 🎸 🎤 🎧 🎬 🎨 📷 📚 ✏️ 🎓 💡 🤖 💻 📱 🐶 🐱 🦊 🐼 🦋 🌱 🌻 🌵 🌊 🏖️ ☀️ 🌙 ⭐ 🔥 ❤️ 💍 🍕 🍔 🍰 ☕ 🧉 🍎 🛍️ 💸 🚗 🚲 ✈️ 🏠 👟 👕 💪 🧘 🍼 🥟".split(" ");
 // Muestras de la portada de Diseño: el mismo generador, con contenido de ejemplo.
 const MUESTRAS = [
   ["Afiche", { titulo: "Feria de ciencias", bajada: "Experimentos, robots y volcanes que explotan de verdad.", detalles: ["[día y hora]", "[lugar]"], dibujo: "🌋" }, "rayos", "Sol", "Segoe UI", 3], ["Publicación", { arriba: "Taller gratis", titulo: "Aprendé a programar tu primer juego", detalles: ["[día y hora]"], boton: "Anotate", dibujo: "🎮" }, "gigante", "Noche", "Bahnschrift", 5],

@@ -74,6 +74,11 @@ def faltan(neg, c, hoy=None):
     return l
 
 
+def debe_el_mes(neg, c):
+    """¿«Pagó el mes» es el mes, aunque deba otra cosa? No, si ya está anotado y lo que debe es el resto de ese mes."""
+    return bool(faltan(neg, c)) or not neg.a._uno("SELECT 1 AS x FROM neg_movimientos WHERE contacto_id=? AND tipo='venta' AND que LIKE 'Mensualidad de %'", c["id"])
+
+
 def _vence(mes, dia):
     a, m = map(int, mes.split("-"))
     return date(a, m, min(dia, monthrange(a, m)[1]))
@@ -224,5 +229,5 @@ def hacer(neg, d, hoy=None):
         neg.anotar("cobro", d["parte"], "", None, c["nombre"], 0, hoy.isoformat())
         return {"texto": f"Anotado: {c['nombre']} te pagó {neg.plata(d['parte'])} de {_nombre_mes(d['mes'], hoy)}. Te debe {neg.plata(v - d['parte'])}."}
     neg.anotar("venta", v, _detalle(d["mes"]), 1, c["nombre"], 0, hoy.isoformat(), medio=d.get("medio", ""))
-    l = faltan(neg, c, hoy)
-    return {"texto": f"Anotado: {c['nombre']} te pagó {_nombre_mes(d['mes'], hoy)}, {neg.plata(v)}." + (f" Le falta {_y([_nombre_mes(m, hoy) for m in l])}." if l else " Está al día.")}
+    l, debe = faltan(neg, c, hoy), neg.contacto(c["nombre"])["me_debe"]
+    return {"texto": f"Anotado: {c['nombre']} te pagó {_nombre_mes(d['mes'], hoy)}, {neg.plata(v)}." + (f" Le falta {_y([_nombre_mes(m, hoy) for m in l])}." if l else "" if debe > 0 else " Está al día.") + (f" Aparte te debe {neg.plata(debe)}." if debe > 0 else "")}

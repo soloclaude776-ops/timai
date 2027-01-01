@@ -32,9 +32,9 @@ def _n(t):
     return N.CANT.get(t) or int(t)
 
 
-def entender(p, o, neg, hoy, pregunta):
-    if r := rodeos.entender(p, o, neg, pregunta):
-        return r if isinstance(r, dict) else entender(N.llano(r), r, neg, hoy, pregunta) or r
+def entender(p, o, neg, hoy, pregunta, vuelta=0):
+    if vuelta < 3 and (r := rodeos.entender(p, o, neg, pregunta)):
+        return r if isinstance(r, dict) else entender(N.llano(r), r, neg, hoy, pregunta, vuelta + 1) or r
     if otra := preguntas.periodos(p, o, hoy):
         return entender(N.llano(otra), otra, neg, hoy, pregunta) or otra
     de = lambda m, g: o[m.start(g):m.end(g)]

@@ -421,6 +421,23 @@ def _hora_de(m, i):
     return h % 24 * 60 + mi, bool(parte)
 
 
+_DEPTOS = {"Artigas": "Artigas", "Canelones": "Canelones", "Cerro Largo": "Melo", "Colonia": "Colonia del Sacramento", "Durazno": "Durazno", "Flores": "Trinidad", "Florida": "Florida", "Lavalleja": "Minas",
+           "Maldonado": "Maldonado", "Montevideo": "Montevideo", "Paysandú": "Paysandú", "Río Negro": "Fray Bentos", "Rivera": "Rivera", "Rocha": "Rocha", "Salto": "Salto", "San José": "San José de Mayo", "Soriano": "Mercedes", "Tacuarembó": "Tacuarembó", "Treinta y Tres": "Treinta y Tres"}
+
+
+def _deptos(p):
+    """Los 19 departamentos y sus capitales: la IA se salteaba alguno."""
+    q = re.sub(r"\b(?:de|del|en) (?:el |la )?(?:uruguay|republica oriental del uruguay)\b", "uruguay", p).strip(" ?¿!.")
+    if re.fullmatch(r"(?:cuant[oa]s|cuales son (?:todos )?los|(?:decime |nombra(?:me)? |dame |lista de )?(?:todos )?los|que) (?:19 )?departamentos(?: (?:tiene|hay|son))?(?: uruguay)", q):
+        return f"Uruguay tiene {len(_DEPTOS)} departamentos: " + ", ".join(list(_DEPTOS)[:-1]) + f" y {list(_DEPTOS)[-1]}."
+    if re.fullmatch(r"(?:cuales son |decime |dame )?(?:todos )?(?:los )?departamentos(?: uruguay)? (?:y|con) (?:sus|las) capitales(?: uruguay)?|(?:cuales son |decime |dame )?(?:las )?capitales (?:de (?:todos )?los|departamentales)(?: departamentos)? uruguay", q):
+        return "Los 19 departamentos y su capital:\n\n" + "\n".join(f"- {d}: {c}" for d, c in _DEPTOS.items())
+    if m := re.fullmatch(r"(?:cual es |que ciudad es |decime )?(?:la )?capital (?:del departamento )?de (?:departamento )?([a-z ]+?)(?: uruguay)?", q):
+        d = next((d for d in _DEPTOS if llano(d) == m[1]), "")
+        return f"La capital de {d} es {_DEPTOS[d]}." if d and (d not in ("Florida", "Colonia", "San José", "Flores", "Montevideo") or "departamento" in p or p.endswith("uruguay")) else None
+    return None
+
+
 def _otras(p, hoy, texto):
     q = re.sub(rf"^{_PIDE}", "", p)
     q = re.sub(r"^(?:cuanto (?:es|son|da|dan|seria)|cual (?:es|seria)|saca(?:me|r)?|halla(?:r)?|quiero saber) ", "", q)
@@ -652,6 +669,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None

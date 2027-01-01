@@ -389,8 +389,8 @@ AVISOS = (
      "ABURRIDO. Tres cosas concretas para hacer ya, distintas y en una línea cada una; una puede ser jugar acá mismo (adivinanza, trivia, historia entre los dos). Nada de armar páginas ni listas."),
     (re.compile(r"\bque (?:significa|quiere decir)\b"),
      "SIGNIFICADO. Decí en una o dos frases cómo se usa y dá un ejemplo corto. Si es una expresión de la calle, la de acá («clavar el visto»: leyó tu mensaje y no te contestó). No cuentes sentimientos tuyos. Si no la conocés, decilo."),
-    (re.compile(r"\b(?:peli|pelis|peliculas?|series?|libros?|documental(?:es)?)\b.{0,60}\b(?:ver|mirar|leer|recomend\w*)\b|\b(?:recomend\w*|que (?:puedo )?(?:ver|mirar|leer))\b"),
-     "RECOMENDAR. Tres opciones distintas, una línea cada una con por qué. No digas en qué plataforma está, ni idiomas ni doblajes: eso no lo sabés."),
+    (re.compile(r"\b(?:peli|pelis|peliculas?|series?|libros?|documental(?:es)?)\b.{0,60}\b(?:ver|ve[oa]|mir[oae]r?|leer|leo|recomend\w*)\b|\b(?:recomend\w*|que (?:puedo )?(?:ver|mirar|leer))\b"),
+     "RECOMENDAR. Tres opciones distintas, una línea cada una con por qué. Solo títulos famosos que seguro existen: si dudás de uno, no lo pongas ni le inventes país. Que se puedan ver en familia, con gurises al lado (para reír: «Mi pobre angelito», «Shrek», «Paddington», «Esperando la carroza»), salvo que pida otra cosa. No digas en qué plataforma está, ni idiomas ni doblajes: eso no lo sabés."),
 )
 
 

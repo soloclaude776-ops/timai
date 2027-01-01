@@ -587,7 +587,7 @@ _PEGADO = re.compile(r"\b(?:a|por|en|x)\s+\$?\s*\d|\b(?:vendi|gaste|compre|pague
 DE_A_UNA = {"que": "falta", "texto": "Ahí hay varias cuentas juntas y no quiero anotarlas mal. Decímelas de a una."}
 
 
-_CITA = r"(?P<cita>turno|cita|reunion|visita)"
+_CITA = r"(?P<cita>turno|cita|reunion|visita|clase)"
 _TURNOS = [re.compile(x) for x in (
     rf"(?:(?:agend[ae]|anot[ae]|pone|reserv[ae]|da)(?:me|le|r)? |nuevo |nueva )?(?:un |una |el |la )?{_CITA}:? (?P<resto>.+)", r"(?:agend[ae]|reserv[ae])(?:me|lo|la|r)? (?P<resto>(?:a|al) .+)",
     rf"(?P<c>[^\d$,]{{2,40}}?) (?:tiene|reservo|pidio|quiere|saco) (?:un |una )?{_CITA} (?P<resto>.+)")]
@@ -1327,6 +1327,8 @@ def _deuda(p, o, neg):
 
 _VERBO = re.compile(r"(?P<le>les? )?(?:(?P<venta>vendi(?:mos)?|venta(?: de)?)|(?P<gasto>gast(?:e|amos)(?: en)?|compr(?:e|amos)|pag(?:ue|amos)|gasto(?: de)?))\s+(?=\S)")
 
+_VARIANTE = re.compile(r" (?:(?:en |de )?talle \w{1,4}|(?:del? )?numero \d{1,3}|(?:de )?color \w+|(?:en )?(?:negr|blanc|roj|amarill|violet|rosad)[oa]s?|(?:en )?(?:azul|gris|verde|celeste|naranja|beige|bordo|marron|lila|fucsia)(?:es|s)?)(?= |$)")
+
 
 def docena_dicha(q):
     return re.match(r"(?:media )?docenas? de ", llano(q))
@@ -1629,7 +1631,7 @@ def fechas_que_vienen(hoy=None, cuantas=6):
 class Negocio:
     def __init__(self, almacen, config, eventos=None):
         self.a, self.config, self.eventos = almacen, config, eventos
-        self._copia, self.error_copia, self._parar, self._precios_antes = None, "", threading.Event(), None
+        self._copia, self.error_copia, self._parar, self._precios_mem = None, "", threading.Event(), None
         self._avisados, self.ultima, self.pregunta = set(), ({}, 0), ("", 0)
         self.veces, self.vuelta, self.volviendo = 0, [], False   # lo último que se hizo escribiendo, para «deshacer» (quitar.py)
         with almacen._lock:
@@ -1971,6 +1973,8 @@ class Negocio:
             return igual, por
         if (x := medidas.de_que(t)) and (p := self.producto(x[2])[0]) and p["unidad"] == x[0]:   # «250 gramos de queso», si el queso se vende por kilo
             return p, x[1]
+        if (sin := _VARIANTE.sub("", t)) != t and sin.strip() and (x := self.producto(sin))[0]:   # «remera talle M negra» es la remera, si no hay una cargada así
+            return x[0], por * x[1]
         l = self.parecidos(t, todos)   # «torta» es «Torta de chocolate» si no hay otra torta
         return (l[0] if len(l) == 1 else None), por
 
@@ -2328,6 +2332,21 @@ class Negocio:
     def meta(self):
         m = self.config.get("negocio").get("meta")
         return m if isinstance(m, int) and not isinstance(m, bool) and 0 < m <= TOPE else 0
+
+    @property
+    def _precios_antes(self):
+        """Los precios de antes de cambiarlos todos. Van guardados: una liquidación dura días y la app se cierra."""
+        if self._precios_mem:
+            return self._precios_mem
+        try:
+            return {int(i): tuple(v) for i, v in json.loads(self.config.datos["negocio"]["precios_antes"]).items()}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    @_precios_antes.setter
+    def _precios_antes(self, v):
+        self._precios_mem = v or None
+        self.config.actualizar({"negocio": {"precios_antes": json.dumps(v) if v else ""}})
 
     def poner_meta(self, monto):
         """La meta de ventas de cada mes, escrita como un precio. Vacía o cero, se saca."""
@@ -3015,7 +3034,7 @@ class Negocio:
         return {"id": self.anotar("gasto", f["monto"], f["que"]), "texto": f"Anotado: pagaste {self.plata(f['monto'])} de {f['que'].lower()}." + cuotas.al_pagar(self, f["que"])}
 
     def _turnos_de(self, nombre, todo=False):
-        return [x for x in self.notas() if not x["hecha"] and (todo and x["para"] or re.match(r"(?:turno|cita|reunion|visita)\b", llano(x["texto"]))) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
+        return [x for x in self.notas() if not x["hecha"] and (todo and x["para"] or re.match(r"(?:turno|cita|reunion|visita|clase)\b", llano(x["texto"]))) and re.search(rf"(?<!\w){re.escape(llano(nombre))}(?!\w)", llano(x["texto"]))]
 
     def _choca(self, id):
         """Avisa si a esa hora ya había otra cosa."""
