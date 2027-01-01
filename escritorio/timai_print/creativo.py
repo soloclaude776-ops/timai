@@ -399,6 +399,34 @@ AL_FINAL = ("\n\n(Nota de Timai, no la menciones: puede estar leyendo un chico. 
             "Empezá con que eso se lo dice un médico o farmacéutico; seguí con lo que alivia sin remedios y con las señales de urgencia; un bebé de menos de 3 meses con 38 o más va a emergencia ya. Corto y de vos: podés, tomá, poné.)")
 
 
+_TEL = re.compile(r"(?<![\w$/])\+?\(?\d[\d ().-]{5,}\d(?![\w/])")
+_PRECIO = re.compile(r"(?:U\$S|US\$|\$) ?\d[\d.,]*\d|\$ ?\d")
+_HORA = re.compile(r"\b(\d{1,2})(?:[:.]\d\d ?(?:horas|hs|h)?|(?: ?(?:horas|hs)))\b(?!\d)", re.I)
+_RED = re.compile(r"(?<!\w)@\w[\w.]{2,}|\b[\w.+-]+@[\w-]+\.[\w.]+|\b(?:https?://|www\.)\S+|\b[\w-]+\.com(?:\.uy)?\b(?:/\S*)?", re.I)
+
+
+def sin_inventar(t, dicho):
+    """Un teléfono, un precio, una hora o una página que la persona no dijo no se imprimen: queda el lugar para completarlo."""
+    solo = lambda x: re.sub(r"\D", "", x)
+    cifras, bajo = solo(dicho), dicho.lower()
+    sueltos = {solo(x).lstrip("0") for x in re.findall(r"\d[\d.,]*", dicho)} | {x.lstrip("0") for x in re.findall(r"\d+", dicho)}
+    def tel(m):
+        n = solo(m[0])
+        return m[0] if len(n) < 7 or n in cifras or n.removeprefix("598").lstrip("0") in cifras or re.fullmatch(r"(?:19|20)\d\d ?- ?(?:19|20)\d\d|\d{1,2}[ .-]\d{1,2}[ .-](?:19|20)\d\d", m[0]) else "[teléfono]"
+    t = _RED.sub(lambda m: m[0] if m[0].lower().rstrip(".,") in bajo else "[contacto]", t)
+    t = _TEL.sub(tel, t)
+    if re.search(r"\d", t) and not re.search(r"\b(?:mil|cien|ciento|\w+cientos|luca|lucas)\b", bajo):
+        t = _PRECIO.sub(lambda m: m[0] if solo(re.sub(r"[.,]00$", "", m[0])).lstrip("0") in sueltos else "[precio]", t)
+    if not re.search(r"\b(?:las?|mediodia|mediodía|medianoche|tarde|noche|mañana|pm|am) ?(?:[a-z]+|$)", re.sub(r"\blas? \d+", "", bajo)):
+        t = _HORA.sub(lambda m: m[0] if m[1].lstrip("0") in sueltos or str((int(m[1]) - 12) % 24) in sueltos else "[hora]", t)
+    return t
+
+
+def es_aviso(pedido):
+    """Una invitación, un cartel o un aviso: lo que diga lo van a creer, y va con los datos de la persona o con el lugar para ponerlos."""
+    return bool(re.search(r"\b(?:invitacion(?:es)?|cartel(?:es|ito)?|afiches?|volantes?|aviso|anuncio|flyer)\b", _llano(pedido))) and not re.search(r"\bque es\b|\bcomo (?:imprimo|se imprime)\b", _llano(pedido))
+
+
 def nota_final(pedido):
     """Va pegada a la pregunta, que es lo último que lee la IA: lejos, a esta regla no le hace caso."""
     p, hay = _llano(pedido), avisos(pedido)
@@ -406,9 +434,25 @@ def nota_final(pedido):
         return ""
     if any(a.startswith("SALUD") for a in hay):
         return AL_FINAL
+    if es_aviso(pedido):
+        return ("\n\n(Nota de Timai, no la menciones: es para mandar o imprimir. Fecha, hora, lugar, dirección, teléfono, precio y nombres que no te dijeron van entre [corchetes], como [día y hora]: no inventes ninguno, tampoco como ejemplo. Poné solo lo que ese aviso necesita: una invitación lleva cuándo, dónde y a quién confirmarle, sin precio; uno para vender, qué, precio y teléfono. "
+                "Corto y cálido, sin «RSVP» ni código de vestimenta si no los pidió. Abajo, en una línea, pedile los datos que faltan.)")
     if any(a.startswith("ESCRITO") for a in hay):
         return ("\n\n(Nota de Timai, no la menciones: el «escrito» es una PRUEBA en clase. No armes una redacción, ni introducción, desarrollo y conclusión. Dale lo que tiene que saber: de 4 a 6 puntos cortos y ciertos, "
                 "y después tomale un cuestionario de 5 preguntas en un bloque ```visual.)")
+    if re.search(r"\b(?:perdi|perdio|perdieron|robaron|robo|extravi\w+|hurt\w+|no encuentro)\b.{0,30}\b(?:cedula|documentos?|billetera)\b|\b(?:cedula|documentos?|billetera)\b.{0,25}\b(?:perdid\w|robad\w|perdio|robaron)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: en Uruguay, en este orden y corto: denuncia en la seccional de Policía, donde le dan la constancia; reservar día y hora para renovar la cédula en Identificación Civil; ir con esa constancia. Si también perdió tarjetas, avisar al banco primero. "
+                "Se llama cédula, nunca DNI. No des teléfonos, páginas, precios ni plazos: no los tenés. Cerrá con que en gub.uy/tramites está lo que piden hoy.)")
+    if re.search(r"\b(?:bajar?|bajo|adelgaz\w+|perder|pierdo|quemar)\b.{0,20}\b(?:peso|kilos|panza|grasa)\b|\badelgazar\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: puede estar leyendo un chico. Nada de contar calorías, pesarse seguido, metas de kilos, saltear comidas ni dietas. Cuatro ideas cortas y amables: moverse todos los días con algo que le guste, más comida casera, frutas y verduras, agua en vez de refresco, y dormir bien. "
+                "Cerrá con que el médico o un nutricionista le dice qué le hace bien a su cuerpo. Sin comentarios sobre cómo se ve nadie.)")
+    if m := re.search(r"\b(?:para|a) (?:un|una|mi|el|la|los) (?:ni[nñ][oa]s?|hij[oa]s?|nen[ea]s?|gurises|guri|sobrin[oa]|niet[oa]|botija)\b.{0,12}\b(\d{1,2}) anos\b", p):
+        if re.search(r"\b(?:explic\w+|ensen\w+|que es|como funciona)\b", p) and int(m[1]) <= 12:
+            return f"\n\n(Nota de Timai, no la menciones: lo va a leer o escuchar alguien de {m[1]} años. Una sola idea, con una cosa de todos los días, en menos de 120 palabras, sin títulos, sin fórmulas ni palabras técnicas de más. Nada de lo que se ve en años más grandes. Al final, una pregunta fácil para ver si entendió.)"
+    if re.search(r"\bhorario\b.{0,30}\b(?:estudi\w+|materias?)\b|\borganiz\w+ .{0,20}\bestudi\w+", p) and not re.search(r"\b(?:matematicas?|historia|ingles|idioma|biologia|fisica|quimica|geografia|literatura|filosofia)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: no te dijo qué materias son: poné «Materia 1», «Materia 2»…, no les inventes nombre. Empezá por hoy, ratos de 40 minutos con descanso, no más de dos materias por día y un día libre. Cerrá pidiéndole los nombres y cuándo es cada prueba.)")
+    if re.search(r"\b(?:como|cuanto)\b.{0,25}\basado\b", p) and not re.search(r"\bhorno|\bpersonas?\b|\bsomos\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: asado uruguayo en parrilla, a las brasas de leña. El fuego se hace al costado y las brasas se van corriendo debajo; la carne va primero del lado del hueso, a fuego suave. Tira de asado y vacío llevan entre una hora y media y dos horas; chorizos, unos 40 minutos; las achuras van primero. La sal gruesa va al ponerla en la parrilla, no al final. Pasos cortos.)")
     if any(a.startswith("PRESUPUESTO") for a in hay):
         return "\n\n(Nota de Timai, no la menciones: es poca plata, son pesos uruguayos y un café ya pasa los $ 100. Cosas sueltas, chicas y reales, o hechas a mano. Nada de combos ni suscripciones.)"
     if tarea_de(pedido) == "texto" and re.search(r"\bvend(?:er|o|emos)\b", p):

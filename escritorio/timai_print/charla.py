@@ -408,7 +408,7 @@ class Charlas:
         crudo = ia.completar([{"role": "system", "content": diseno.CONTENIDO},
                               {"role": "user", "content": f"Formato: {formato[:40]}. Pedido: {pedido[:2000]}"}], max_tokens=1100, tarea="diseno")
         try:
-            return diseno.leer_contenido(crudo)
+            return diseno.cuidar(diseno.leer_contenido(crudo), pedido)
         except ValueError:
             raise ErrorIA("La IA contestó cualquier cosa.")
 
@@ -423,7 +423,7 @@ class Charlas:
         for intento in range(2):
             crudo = ia.completar(mensajes, max_tokens=5000, tarea="diseno")
             try:
-                return diseno.leer(crudo, documento)
+                return diseno.cuidar(diseno.leer(crudo, documento), pedido + " " + json.dumps(documento or {}, ensure_ascii=False))
             except ValueError as e:
                 if intento:
                     raise ErrorIA("La IA no me devolvió un diseño que se pueda usar. Probá pidiéndolo de otra forma.")

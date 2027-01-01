@@ -58,3 +58,4 @@ body.movil { font-size: 16px; -webkit-tap-highlight-color: transparent; -webkit-
 .movil .ideas-grandes { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 760px) { .movil .vista:not(.vista-chat) { max-width: 720px; } .movil .galeria { grid-template-columns: repeat(3, minmax(0, 1fr)); } .abajo { padding-inline: max(0px, calc(50vw - 300px)); } }
 .movil .opciones button, .cuadro .opciones button { min-height: 36px; }
+.sin-cuenta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; } .sin-cuenta a { display: flex; flex-direction: column; gap: 2px; padding: 12px; min-height: 64px; border: 1px solid var(--borde); border-radius: 14px; color: inherit; text-decoration: none; text-align: left; } .sin-cuenta a:active { border-color: var(--acento); } .sin-cuenta small { color: var(--tenue, inherit); opacity: .8; }

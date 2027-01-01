@@ -6,6 +6,9 @@ Un documento es {"ancho","alto","fondo","elementos":[…]}; la ventana lo dibuja
 import json
 import re
 
+from . import voseo
+from .creativo import sin_inventar
+
 TIPOS = {"texto", "rect", "elipse", "linea", "triangulo", "estrella", "imagen", "carita", "forma"}
 FIGURAS = {"arco", "medio", "cuarto", "hoja", "rombo", "hexagono", "flor", "estrella4", "corazon", "mancha", "gota", "rayo", "escudo", "nube",
            "globo", "flecha", "rayos", "anillos", "puntos", "rayas", "ola", "zigzag", "boleto", "boletov"}
@@ -25,7 +28,8 @@ CONTENIDO = """Pensás el contenido de un diseño gráfico; otro programa lo dib
 - titulo: el mejor de los tres. Se lee desde lejos y no le sirve a cualquier otro.
 - arriba: 1 a 4 palabras chiquitas antes del título, o vacío. No repite el título.
 - bajada: una frase concreta de hasta 14 palabras que agregue algo nuevo, o vacía. En un logo, a qué se dedica en 2 o 3 palabras.
-- detalles: hasta 3 renglones cortos con día, hora, lugar, precio o contacto. Lo que no te dijeron va entre corchetes, como "[día y hora]"; nunca inventes datos.
+- detalles: hasta 3 renglones cortos con día, hora, lugar, precio o contacto. Lo que no te dijeron va entre corchetes, como "[día y hora]"; nunca inventes datos: ni teléfono, ni señas, ni color, ni horario. «Este sábado» solo si lo dijo así.
+- Si se perdió una mascota o una persona, o es una despedida: serio y directo («Se perdió Toby»), los tres títulos sin juegos de palabras, y solo las señas que te dieron.
 - boton: 1 a 3 palabras que inviten a hacer algo, o vacío.
 - dibujo: un solo emoji; mejor un detalle del tema que el símbolo obvio.
 - animo: alegre, serio, elegante, divertido, natural, tecnologico, tierno o urgente.
@@ -72,6 +76,16 @@ def leer_contenido(crudo):
     except (ValueError, AssertionError):
         raise ValueError("falta el título")
     return limpiar_contenido(d)
+
+
+def cuidar(d, dicho):
+    """Lo mismo, en todos los textos de un contenido o de un diseño entero."""
+    if isinstance(d, str):
+        t = sin_inventar(d, dicho)
+        return voseo.de_vos(t) if voseo.hace_falta(dicho, "texto") else t
+    if isinstance(d, list):
+        return [cuidar(x, dicho) for x in d]
+    return {k: cuidar(v, dicho) if k in ("arriba", "titulo", "titulos", "bajada", "detalles", "boton", "elementos", "texto") else v for k, v in d.items()} if isinstance(d, dict) else d
 
 
 def limpiar_contenido(d):

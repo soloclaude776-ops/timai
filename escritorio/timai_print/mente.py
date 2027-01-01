@@ -462,6 +462,8 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
     if tarea in ("charla", "estudiar", "datos"):
         visto = " ".join(str(m["content"]) for m in viaja)
         completo = sin_inventar_enlaces(sin_inventar_telefonos(completo, visto), visto)
+    elif tarea in ("texto", "pagina") and "```" not in completo and creativo.es_aviso(pedido):
+        completo = creativo.sin_inventar(completo, " ".join(str(m["content"]) for m in viaja[1:] if m["role"] == "user").replace(nota or "\0", " "))
     if tarea == "charla" and "```" not in completo:
         completo = dias_bien(completo, ahora)
     r = leer(completo if emojis else limpiar(completo), cortado, frenado(parar))

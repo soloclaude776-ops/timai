@@ -850,6 +850,8 @@ def desktop():
         ("Para peluquería, taller o almacén", "«Hice 3 cortes», «le corté el pelo a Juan», «anotale 2 panes a Marta», «Juan pasó el turno para el sábado». Pone el precio de tu lista y queda anotado."),
         ("Un taller, con una frase", "«Ford Fiesta de Gustavo: cambio de aceite 2500». Cuando decís «el auto de Gustavo está listo», te deja escrito el aviso para mandarle, y con «Gustavo retiró el auto y pagó 2500» queda entregado y cobrado."),
         ("Presupuestos y pedidos con seña", "Si «Pablo aceptó el presupuesto», pasa solo a pedido con esos precios. Y «Marta encargó una torta para el domingo a 1500, dejó 500» guarda el pedido, la seña y lo que falta cobrar."),
+        ("Peluquería y feria, sin vueltas", "«Le hice corte y tintura a Lucía», «vendí un cuarto de tomate», «en la feria vendí 4500». Y los precios, de corrido: «lechuga 50, tomate 80 el kilo, huevos 180 la docena»."),
+        ("Se perdió tu mascota", "Escribís «cartel se perdió mi perro Toby, marrón, en Las Acacias» y sale listo para imprimir o mandar, sin cuenta. Lo que falte, como el teléfono, queda marcado para que lo pongas vos: Timai no lo inventa."),
         ("Carteles con precio y teléfono", "Escribís «cartel para vender empanadas, 3 por 200, pedidos al 099…» y elegís entre varios ya armados, con el precio bien grande."),
         ("Ropa, ofertas y clases", "«Vendí una remera talle M negra», «liquidación 20% en todo», «pasá la clase de Martín para el viernes». Cuando termina la liquidación, los precios vuelven."),
         ("Como se habla en el mostrador", "«Se llevó yerba don Carlos, me paga el viernes». «Me trajeron 24 refrescos a 70». «Mañana a las 10 voy a lo de Marta a arreglar la canilla» y, cuando terminás, «haceme un recibo para Marta»."),
