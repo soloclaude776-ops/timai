@@ -1,6 +1,6 @@
 """Timai Desktop: asistente para la PC y la impresora 3D (app de escritorio)."""
 
-VERSION = "0.9.80"
+VERSION = "0.9.81"
 
 import socket as _socket
 

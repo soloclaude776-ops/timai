@@ -7,7 +7,7 @@ Si le pegan o abusan: Línea Azul del INAU, 0800 5050 o *5050 (inau.gub.uy, con 
 
 import re
 
-TELEFONOS = ("08000767", "0767", "08001920", "08005050", "08004141")
+TELEFONOS = ("08001930", "08007005", "08000767", "0767", "08001920", "08005050", "08004141")
 
 # De verdad, no «me muero de risa», «esta tarea me mata» ni un trabajo del liceo.
 _FIGURADO = re.compile(r"\b(?:mor(?:ir(?:me|se)?|i)|mata[nr]?(?:me|se)?|muero) de (?:risa|hambre|sed|calor|frio|sueno|amor|ganas|verguenza|aburrimiento|miedo|la risa|embole|envidia|nervios|ternura|ansiedad por)\b"
@@ -27,6 +27,10 @@ _CASA = r"(?:mi (?:padre|madre|papa|mama|viejo|vieja|padrastro|madrastra|novi[oa
 _GOLPES = re.compile(rf"^(?!.*\b(?:sol|viento|susto|abrazo|resfrio|gripe)\b).*(?:\b{_CASA}\b.{{0,15}}\b(?:me (?:pegan?|golpean?|maltratan?|toquetean?|tocan? donde|violo|abuso|abusan?|amenazan?|pego)|abusa de mi|abuso de mi)\b|\bme (?:pegan?|golpean?|maltratan?|violo|violaron)\b.{{0,12}}\b{_CASA}\b|\b(?:me violaron|abusaron de mi|sufro violencia)\b)")
 
 
+# Un escape de gas no puede esperar a la IA, que además se olvidaba de cerrar la garrafa. Pasos del Sistema Nacional de Emergencias (gub.uy).
+_GAS = re.compile(r"\b(?:hay|siento|sentimos|tengo|tenemos|sale|viene|con|hace|se siente|aparecio|quedo)\b.{0,20}\b(?:olor a gas|(?:fuga|perdida|escape) de gas|gas abierto)\b(?! (?:pimienta|lacrimogeno))|^(?:olor a gas|(?:fuga|perdida|escape) de gas)\b|\b(?:la )?garrafa\b.{0,15}\b(?:pierde|perdiendo|larga olor|tiene (?:una )?(?:fuga|perdida))\b")
+
+
 def _numeros(pais):
     if pais in ("Uruguay", ""):
         return ("**0800 0767**, o `*0767` desde el celular" + ("" if pais else " (Uruguay; si estás en otro país, buscá la línea de ahí)") + ". Es gratis, atienden personas preparadas a cualquier hora y no hay que dar explicaciones")
@@ -41,6 +45,10 @@ def contestar(p, pais=""):
     if _OTRO.search(p) and _ALGUIEN.search(p):
         return ("Hiciste bien en tomarlo en serio.\n\nSi está en peligro ahora, no la dejes sola y llamá al 911 o a emergencias.\n\nSi no, hablá con esa persona hoy: preguntale de frente si está pensando en matarse, sin retarla ni prometerle que lo vas a guardar en secreto. Preguntarlo no le mete la idea.\n\n"
                 f"También podés llamar vos a {_numeros(pais)}: te dicen cómo ayudar. Y avisale a alguien adulto de su confianza, para no cargar con esto en soledad.\n\n¿Está con alguien en este momento?")
+    if _GAS.search(p) and not re.search(r"\b(?:cuento|historia|que es|significa|auto|nafta|cartel|afiche)\b", p):
+        quien = "a Bomberos, **104**, o al **911**" if pais in ("Uruguay", "") else "a los bomberos o a emergencias"
+        return ("Hacelo ahora, en este orden:\n\n1. No prendas ni apagues nada: ni luces, ni fuego, ni enchufes.\n2. Abrí puertas y ventanas.\n3. Cerrá la válvula de la garrafa o la llave del gas.\n4. Salgan todos, y llamá desde afuera.\n\n"
+                f"Si el olor sigue o es fuerte, llamá {quien}. Si alguien está mareado, con dolor de cabeza o vómitos, decilo en la llamada.\n\nNo vuelvas a prender nada hasta que alguien la revise. ¿Ya están afuera?")
     if _GOLPES.search(p) and not _YO.search(p):
         ayuda = ("- **0800 5050**, o `*5050` desde el celular: la Línea Azul del INAU, si tenés menos de 18. Atiende de día, todos los días, y no hace falta dar el nombre.\n- **0800 4141**, o `*4141` desde el celular: violencia en la pareja o la familia, para mujeres, las 24 horas.\n\n"
                  if pais in ("Uruguay", "") else f"En {pais} hay líneas gratuitas para esto: si no sabés el número, te lo dicen en emergencias.\n\n")
