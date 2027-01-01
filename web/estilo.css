@@ -419,3 +419,7 @@ section[id] { scroll-margin-top: 84px; }
 @media (max-width: 820px) { .t-llego .g-fija { order: -1; } }
 
 .g-fila.g-dosc { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 34px; } .g-fila.g-dosc .g-campo:first-child { grid-column: auto; } .g-fila.g-dosc .g-quitar { grid-column: auto; grid-row: auto; }
+
+/* El botón que le sirve a cada uno: desde un teléfono no se instala la app de la PC */
+.boton.solo-cel { display: none; }
+@media (max-width: 760px) and (pointer: coarse) { .boton.solo-pc { display: none; } .boton.solo-cel { display: inline-flex; } }

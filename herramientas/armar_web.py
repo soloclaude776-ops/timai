@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "23"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "24"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -277,7 +277,7 @@ def inicio():
       <p class="bajada"><b>El agente de IA hecho en Uruguay, por uruguayos.</b> Habla rioplatense, programa, diseña, navega,
       te recuerda las cosas y cuida tus datos. Hoy en tu PC y tu celular; mañana, también en tu escritorio y en tus lentes.</p>
       <div class="acciones">
-        <a class="boton principal" href="/desktop">Usalo gratis en tu PC</a>
+        <a class="boton principal solo-pc" href="/desktop">Usalo gratis en tu PC</a><a class="boton principal solo-cel" href="{APP}">Usalo gratis en tu celular</a>
         <a class="boton" href="#productos">Todos los productos ↓</a>
       </div>
     </div>
@@ -803,7 +803,7 @@ def desktop():
         "El agente de IA hecho en Uruguay, en tu PC. Pedí una página o un juego y miralo funcionar al lado mientras se escribe. Elegí entre nueve afiches con tus textos. "
         "Programá viendo cada cambio, y dejá tareas que se hacen solas aunque la PC esté apagada.",
         "img/desktop.webp", "Timai Desktop: la paleta flotante de Timai en la esquina de un monitor con Windows 11", "Beta",
-        f'<div class="acciones"><a class="boton principal" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton" href="/caja">Tu caja en el celular</a></div>')
+        f'<div class="acciones"><a class="boton principal solo-pc" href="{TIENDA}" target="_blank" rel="noopener">Instalar desde Microsoft Store</a><a class="boton principal solo-cel" href="{APP}">Usalo en tu celular</a><a class="boton" href="/caja">Tu caja en el celular</a></div>')
     cuerpo += galeria([
         ("img/app-pagina.webp", "Un sistema solar que se mueve, abierto al lado de la charla", "Pedís una página y la ves andando"),
         ("img/app-piezas.webp", "Una caja con tapa en 3D, con sus medidas al costado para cambiarlas", "Piezas 3D: la girás, la medís y la imprimís"),
