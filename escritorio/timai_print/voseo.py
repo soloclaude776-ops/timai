@@ -6,14 +6,14 @@ _PALABRAS = dict(x.split(":") for x in """podéis:pueden queréis:quieren tenéi
 buscas:buscás usas:usás trabajas:trabajás mantienes:mantenés manejas:manejás describes:describís conoces:conocés vienes:venís dices:decís pones:ponés vives:vivís duermes:dormís sigues:seguís pides:pedís
 encuentras:encontrás empiezas:empezás entiendes:entendés recuerdas:recordás juegas:jugás comes:comés lees:leés escribes:escribís vuelves:volvés pierdes:perdés llegas:llegás deseas:deseás garantizas:garantizás
 verificas:verificás evitas:evitás indicas:indicás logras:lográs quedas:quedás hablas:hablás eliges:elegís agregas:agregás obtienes:obtenés sueles:solés cierras:cerrás abres:abrís terminas:terminás
-mantequilla:manteca tú:vos contigo:con_vos ti:vos
+pon:poné mantequilla:manteca tú:vos contigo:con_vos ti:vos
 ponlo:ponelo ponla:ponela ponle:ponele ponte:ponete hazlo:hacelo hazla:hacela hazte:hacete dile:decile dime:decime tenlo:tenelo cuéntame:contame cuéntale:contale déjame:dejame déjalo:dejalo déjala:dejala fíjate:fijate asegúrate:asegurate
 siéntate:sentate vístete:vestite acércate:acercate tómate:tomate concéntrate:concentrate prepárate:preparate recuérdale:recordale envíale:mandale envíalo:mandalo pídele:pedile pregúntale:preguntale agrégale:agregale úsalo:usalo úsala:usala muéstrame:mostrame
 avísame:avisame avísale:avisale escríbeme:escribime escríbele:escribile búscalo:buscalo llámalo:llamalo sírvelo:servilo cúbrelo:cubrilo equípate:equipate apriétalo:apretalo apriétala:apretala sustitúyelo:cambialo sustitúyela:cambiala ajústalo:ajustalo ajústala:ajustala límpialo:limpialo límpiala:limpiala gíralo:giralo quítalo:sacalo quítala:sacala
 ábrelo:abrilo ábrela:abrila ciérralo:cerralo ciérrala:cerrala lávalo:lavalo lávala:lavala sécalo:secalo sécala:secala retíralo:retiralo colócalo:colocalo córtalo:cortalo aplícale:ponele aplícalo:ponelo enjuágalo:enjuagalo enjuágala:enjuagala frótalo:frotalo frótala:frotala déjalos:dejalos remójalo:remojalo mézclalo:mezclalo""".split())
 _PALABRA = re.compile(rf"(?<![\w/@#.=-])(?:{'|'.join(sorted(_PALABRAS, key=len, reverse=True))})(?![\w/@=]|[-.]\w)", re.I)
 # Al empezar un paso de una lista («1. **Revisa** la descripción») es una orden; en el medio de una frase podría ser «él revisa».
-_ORDENES = dict(x.split(":") for x in """revisa:revisá prepara:prepará practica:practicá añade:agregá agrega:agregá vierte:echá elige:elegí pon:poné haz:hacé ten:tené bate:batí coloca:colocá retira:retirá escribe:escribí abre:abrí
+_ORDENES = dict(x.split(":") for x in """saltea:salteá sofríe:sofreí añádelo:agregalo sazona:sazoná rehoga:rehogá dora:dorá reserva:reservá revisa:revisá prepara:prepará practica:practicá añade:agregá agrega:agregá vierte:echá elige:elegí pon:poné haz:hacé ten:tené bate:batí coloca:colocá retira:retirá escribe:escribí abre:abrí
 respira:respirá escucha:escuchá agradece:agradecé elabora:elaborá precalienta:precalentá calienta:calentá hierve:herví mezcla:mezclá corta:cortá lava:lavá pela:pelá pica:picá deja:dejá sirve:serví retoma:retomá organiza:organizá
 define:definí establece:establecé identifica:identificá investiga:investigá llega:llegá llama:llamá habla:hablá pide:pedí pregunta:preguntá explica:explicá evita:evitá usa:usá busca:buscá haz:hacé comienza:empezá empieza:empezá reinicia:reiniciá cierra:cerrá gira:girá desenrosca:desenroscá enrosca:enroscá desmonta:desmontá reemplaza:reemplazá compra:comprá vuelve:volvé cambia:cambiá ajusta:ajustá
 aprieta:apretá friega:fregá frota:frotá enjuaga:enjuagá aplica:aplicá remoja:remojá afloja:aflojá ofrece:ofrecé camina:caminá verifica:verificá observa:observá anota:anotá confirma:confirmá limpia:limpiá quita:sacá saca:sacá prueba:probá mide:medí enciende:prendé apaga:apagá selecciona:elegí toca:tocá
@@ -30,6 +30,8 @@ _FRASE = re.compile(rf"(?m)(^[ \t]*(?:\*\*)?|[.:;] )({'|'.join(_ORDENES)})(?= {_
 
 # «Sumá el arroz y remueve bien»: el renglón ya venía dando órdenes de vos.
 _YA = re.compile(r"^[ \t]*(?:\d+[.)]|[-*•])?[ \t]*\**[A-ZÁÉÍÓÚÑ][a-zñ]*[áéí](?:l[aeo]s?|me|te)?\b")
+# «3. Cuando estén tiernas, incorpora las verduras»: la orden viene después de la coma.
+_ANTES = re.compile(r"^[ \t]*(?:\d+[.)]|[-*•])[ \t]*\**(?:Cuando|Mientras|Una vez|Luego|Después|En (?:un|una|otra|otro|la|el)|Aparte|Si|Con|Por último|Al final)\b", re.I)
 _SIGUE = re.compile(rf"( y |, |; )({'|'.join(_ORDENES)})(?= {_COSA}\b)", re.I)
 
 # «Ponélas», «escribíla»: van sin tilde.
@@ -49,13 +51,19 @@ def _orden(m):
     return m[1] + _igual(m[2], _ORDENES[m[2].lower()])
 
 
+def _tras_la_coma(r):
+    """Lo de antes de la coma cuenta qué pasa («mientras hierve y corta la leche»): no se toca."""
+    i = r.find(", ")
+    return r if i < 0 else r[:i] + _SIGUE.sub(_orden, r[i:])
+
+
 def _suelto(texto, pasos=False):
     texto = _PALABRA.sub(lambda m: m[0] if m[0] == "TI" else _igual(m[0], _PALABRAS[m[0].lower()].replace("_", " ")), texto)
     texto = _TILDE.sub(lambda m: m[1] + {"á": "a", "é": "e", "í": "i"}[m[2]] + m[3], texto)
     texto = _ORDEN.sub(_orden, texto)
     if not pasos:
         return texto
-    return "".join(_SIGUE.sub(_orden, r) if _YA.match(r) else r for r in _FRASE.sub(_orden, texto).splitlines(True))
+    return "".join(_SIGUE.sub(_orden, r) if _YA.match(r) else _tras_la_coma(r) if _ANTES.match(r) else r for r in _FRASE.sub(_orden, texto).splitlines(True))
 
 
 def de_vos(texto, pasos=None):

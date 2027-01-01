@@ -431,6 +431,9 @@ def nota_final(pedido):
         return "\n\n(Nota de Timai, no la menciones: pasos numerados y cortos, tratándolo de vos. Solo pasos que sirvan de verdad para eso, en el orden en que se hacen; si con cuatro alcanza, son cuatro. Con lo que hay en una casa común.)"
     if re.search(r"\b(?:se (?:corta|corto|fue|va) (?:la luz|el agua|internet)|(?:corte|apagon)\b.*\b(?:luz|agua)|sin (?:luz|agua))\b", p):
         return "\n\n(Nota de Timai, no la menciones: en Uruguay la luz es de UTE, el agua de OSE y el teléfono e internet, casi siempre, de Antel. Los reclamos de luz a UTE son al 0800 1930, al *1930 desde el celular o por WhatsApp al 098 193 000, a toda hora. Ese es el único teléfono que podés dar: de los demás decí que está en la factura. No nombres empresas de otro país.)"
+    if re.search(r"\b(?:carta|nota|mail|correo|escrib\w+|redact\w+)\b.*\b(?:reclam\w+|quej\w+|solicit\w+)", p):
+        return ("\n\n(Nota de Timai, no la menciones: es una carta para mandar en Uruguay. Toda de usted, corta: qué pasa, desde cuándo y qué pedís. Decí «reclamo», nunca «reclamación». El documento es la cédula: «C.I.», nunca «DNI». "
+                "No inventes fallas ni cobros que no te contó: dejá el lugar entre corchetes para que los complete.)")
     if re.search(r"\b(?:renunci\w+|carta (?:formal|al?|para)|nota (?:formal|al?|para) (?:el|la)? ?(?:director\w*|liceo|escuela|empresa))\b", p):
         return "\n\n(Nota de Timai, no la menciones: si es para alguien con quien hay que quedar bien (jefe, dirección, empresa), el texto va todo de usted, corto y sin adornos, y empieza por el motivo. No agregues comentarios tuyos abajo.)"
     if _RECETA.search(p):

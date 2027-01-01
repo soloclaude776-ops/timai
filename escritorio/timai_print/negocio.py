@@ -1967,6 +1967,8 @@ class Negocio:
         """(producto, cuántas unidades vale cada una). «Docenas de empanadas» son 12 empanadas."""
         t, por = llano(_limpiar(texto)), 1
         if m := re.match(r"(media )?docenas? de ", t):
+            if x := next((p for p in self.productos() if self._raiz(p["nombre"]) == self._raiz("docena de " + t[m.end():])), None):   # la vende por docena: «Docena de empanadas»
+                return x, .5 if m[1] else 1
             t, por = t[m.end():], 6 if m[1] else 12
         r, todos = self._raiz(t), self.productos()
         if igual := next((p for p in todos if r and self._raiz(p["nombre"]) == r), None):

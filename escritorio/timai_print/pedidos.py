@@ -47,6 +47,7 @@ _HACER = re.compile(rf"(?:que|cuanto) (?:tengo que|hay que|debo) (?:hacer|prepar
 _PLATA = re.compile(rf"(?:cuanto|cuanta plata) (?:voy a|tengo que|tengo para|tengo por|hay para|me falta|falta|puedo) ?(?:cobrar|entrar|juntar)? (?:por|con|de|en) {_ABIERTOS}|cuanto (?:son|suman|valen) {_ABIERTOS}|(?:cuanto|cuanta plata) (?:tengo|hay) en (?:pedidos|encargos)")
 _COMPRAR = re.compile(rf"(?:que|cuanto) (?:compro|tengo que comprar|hay que comprar|necesito(?: comprar)?|materiales (?:compro|necesito)|ingredientes (?:compro|necesito)|me hace falta) para {_ABIERTOS}(?: de la semana)?")
 _CON_PLATA = re.compile(rf"(?P<a>(?:(?:anot\w+ )?(?:el |un )?pedido de |){_C}(?: ?: ?| (?:me |nos )?(?:quiere|pidio|encargo) )(?P<x>.+?)),? (?:y )?(?:me |ya )?(?:dejo|deja|adelanto|dio|da|entrega) {N._N.format('v')}(?: pesos)?(?P<d>,? (?:para|el) [^$]+)?")
+_A_ESA_HORA = re.compile(rf"(?:{_C} (?:lo |la |los |las )?(?:pasa|viene|va a (?:pasar|venir))(?: a (?:buscar|retirar|levantar)(?:lo|la|los|las)?)?|(?:el )?(?:pedido|encargo) de (?P<c2>[^\d$,:;]{{2,40}}?) (?:ahora )?(?:es|va|queda|pasa))(?: (?:para )?(?:el )?(?P<d>{_DIA}))? (?:a|para|tipo) (?P<h>las? \d{{1,2}}(?:[:.]\d{{2}}| y media| y cuarto)?(?: de la (?:manana|tarde|noche))?)(?: hs| horas)?")
 _TACHADO = "Cancelado."
 
 
@@ -81,6 +82,13 @@ def abiertos(neg, dicho="", hechos=False):
         return justo
     otros = [n for n in l if N.llano(_de_quien(n)).startswith(d + " ")]
     return otros if len({N.llano(_de_quien(n)) for n in otros}) == 1 else []
+
+
+def _pendientes(neg, dicho):
+    """Los pedidos de esa persona, también los que quedaron como una nota suelta."""
+    d = re.escape(N.llano(dicho).strip())
+    r = re.compile(rf"(?:pedido|encargo) (?:de|para) {d}\b|{d} (?:me |nos )?(?:encargo|pidio)\b")
+    return [n for n in neg.notas() if not n["hecha"] and r.match(N.llano(n["texto"]))]
 
 
 def _dia(t):
@@ -145,6 +153,11 @@ def entender(p, o, neg, pregunta):
         if m := forma.fullmatch(p):
             n, duda = _uno(neg, m, o, "cancelá el pedido de " + N._nombre(de(m, "c")) + "{}")
             return duda or (n and {"que": "pedido", "hace": "cancelar", "nota": n["id"]})
+    if m := _A_ESA_HORA.fullmatch(p):   # «Laura pasa a buscar a las 21»: es la hora de su pedido, no otra cosa para hoy
+        quien = de(m, "c" if m["c"] else "c2")
+        l = _pendientes(neg, quien)
+        if len(l) == 1 and (hora := N.una_hora("a " + m["h"])):
+            return {"que": "pedido", "hace": "dia", "nota": l[0]["id"], "para": (N.para_cuando("pedido para " + m["d"]) if m["d"] else "") or l[0]["para"], "hora": hora, "quien": N._nombre(quien)}
     for hace, forma in _FORMAS:
         if not (m := forma.fullmatch(p)):
             continue
@@ -224,7 +237,7 @@ def hacer(neg, d):
         return {"texto": f"Pedido de {_de_quien(l[0])}: {_resumen(neg, l[0])}" if len(l) == 1 else f"{_de_quien(l[0])} tiene {len(l)} pedidos:\n" + "\n".join("• " + _resumen(neg, n) for n in l)}
     if not (n := todas.get(d["nota"])):
         return _falta("Ese pedido ya no está.")
-    quien = _de_quien(n)
+    quien = _de_quien(n) or d.get("quien", "")
     if hace == "entregado":
         sin = next((q for _, q, v in N._renglones(n["texto"])[0] if not v), None)
         if d["cobra"] and sin:
@@ -242,7 +255,7 @@ def hacer(neg, d):
     if hace == "dia":
         hora = d["hora"] or n["hora"]
         neg.guardar_nota(n["texto"], n["id"], para=d["para"], hora=hora)
-        return {"texto": f"Listo, pasé el pedido de {quien} para {N.dia_dicho(d['para'])}{' a las ' + hora if hora else ''}."}
+        return {"texto": f"Listo, pasé el pedido de {quien} para {N.dia_dicho(d['para'])}{' a las ' + hora if hora else ''}." if d["para"] else f"Listo, el pedido de {quien} queda para las {hora}."}
     viejos = N._renglones(n["texto"])[0]
     era = {N.llano(q): (k, v) for k, q, v in viejos}
     if hace == "cambia":

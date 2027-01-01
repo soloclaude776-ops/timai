@@ -43,7 +43,7 @@ _VIVO = re.compile(
 # Trámites e impuestos: de memoria inventaba oficinas, requisitos, montos y páginas.
 _TRAMITE = re.compile(
     r"\b(?:cedula|pasaporte|partida de nacimiento|libreta de (?:conducir|manejar|matrimonio)|licencia de conducir|carne de (?:salud|asistencia)|credencial(?: civica)?|monotribut(?:o|istas?)|unipersonal|patente de(?:l| la)|asignacion(?:es)? familiar(?:es)?|"
-    r"seguro de paro|jubilacion|pension|(?:tarjeta )?stm|boleto (?:estudiantil|gratuito)|beca\w*|apostilla\w*|antecedentes judiciales|certificado de buena conducta|tarjeta uruguay social|vui|dgi|bps)\b")
+    r"seguro de paro|aguinaldo|salario vacacional|licencia (?:anual|sin goce|maternal|paternal|medica|por enfermedad)|despido|salario minimo|irpf|jubilacion|pension|(?:tarjeta )?stm|boleto (?:estudiantil|gratuito)|beca\w*|apostilla\w*|antecedentes judiciales|certificado de buena conducta|tarjeta uruguay social|vui|dgi|bps)\b")
 _PIDE_TRAMITE = re.compile(r"\b(?:como|que (?:necesito|se necesita|hace falta|preciso|papeles|documentos|es|significa|son)|donde|cuanto|cuando|requisitos?|tramit\w*|sac(?:o|ar)|renov\w+|perdi|cobr\w+|pag\w+)\b")
 _ROBO = re.compile(r"\b(?:me robaron|me hurtaron|perdi) (?:el|mi) (?:celular|telefono|celu)\b|\bbloquear (?:el|un) (?:imei|celular robado)\b")
 # Paseos: inventaba plazas y puentes que no existen.
@@ -362,7 +362,7 @@ def leer(url):
 
 _RECETA = re.compile(r"\breceta (?:tradicional |facil |casera |rapida |clasica )*(?:de|del|para (?:hacer|preparar)) (?:la |el |las |los |unas? |unos? )?([a-zñ ]{3,40}?)(?: por favor)?\W*$")
 
-_COCINAR = re.compile(r"\bcomo (?:se )?(?:hago|hace|hacen|preparo|prepara|cocino|cocina) (?:un[ao]?s? |el |la |los |las )?((?:tortas? fritas?|arroz|milanesas?|flan|budin|pan|pizza|faina|empanadas?|guiso|puchero|chivito|pasta|pascualina|canelones|tuco|bizcochuelo|bizcochos|alfajor(?:es)?|panqueques?|pure|sopa|"
+_COCINAR = re.compile(r"\bcomo (?:se )?(?:hago|hace|hacen|preparo|prepara|cocino|cocina) (?:un[ao]?s? |el |la |los |las )?((?:guisos? [a-zñ ]{3,25}|tortas? fritas?|arroz|milanesas?|flan|budin|pan|pizza|faina|empanadas?|guiso|puchero|chivito|pasta|pascualina|canelones|tuco|bizcochuelo|bizcochos|alfajor(?:es)?|panqueques?|pure|sopa|"
                       r"mermelada|dulce de leche|galletitas?|bunuelos?|tallarines|ñoquis|carbonada|lentejas|locro|torta|pollo)\b[a-zñ ]{0,30}?)(?: por favor)?\W*$")
 
 

@@ -425,6 +425,19 @@ _DEPTOS = {"Artigas": "Artigas", "Canelones": "Canelones", "Cerro Largo": "Melo"
            "Maldonado": "Maldonado", "Montevideo": "Montevideo", "Paysandú": "Paysandú", "Río Negro": "Fray Bentos", "Rivera": "Rivera", "Rocha": "Rocha", "Salto": "Salto", "San José": "San José de Mayo", "Soriano": "Mercedes", "Tacuarembó": "Tacuarembó", "Treinta y Tres": "Treinta y Tres"}
 
 
+_DE_URUGUAY = (
+    (r"(?:cerro|montana|monte|punto|pico|lugar|sierra) mas alt[oa]|cerro mas grande", "El punto más alto de Uruguay es el cerro Catedral, de unos 514 metros, en Maldonado. Durante mucho tiempo se creyó que era el cerro de las Ánimas."),
+    (r"departamento mas grande", "El departamento más grande de Uruguay es Tacuarembó, con unos 15.400 km²."),
+    (r"departamento mas (?:chico|pequeno)", "El departamento más chico de Uruguay es Montevideo, con unos 530 km². También es el que tiene más gente."))
+
+
+def _de_uruguay(p):
+    """La IA inventaba cerros."""
+    q = p.strip(" ?¿!.")
+    m = re.fullmatch(r"(?:(?:cual|que) es |como se llama |decime )?(?:el |la )?(?P<q>[a-z ]+?) (?:de|del|en|que hay en) (?:el |la )?uruguay", q)
+    return next((t for r, t in _DE_URUGUAY if m and re.fullmatch(r, m["q"])), None)
+
+
 def _deptos(p):
     """Los 19 departamentos y sus capitales: la IA se salteaba alguno."""
     q = re.sub(r"\b(?:de|del|en) (?:el |la )?(?:uruguay|republica oriental del uruguay)\b", "uruguay", p).strip(" ?¿!.")
@@ -669,6 +682,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None

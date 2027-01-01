@@ -4,7 +4,7 @@ entender() devuelve un pedido (dict), la misma cuenta dicha derecha (str), o Non
 
 import re
 
-from . import mensual, negocio as N
+from . import amedida, mensual, negocio as N
 
 _K = rf"(?:\d{{1,4}}|{'|'.join(N.CANT)})"
 _C = r"(?P<c>[^\d$,:]{2,40}?)"
@@ -96,6 +96,25 @@ def entender(p, o, neg, pregunta):
         return {"que": "cerrar_pedido", "de": N._nombre(c), "entregado": True, "turno": True}
     if m := _PAPEL.fullmatch(p):
         return _recibo(m, de(m, "c"), neg, de)
+    if x := amedida.entender(p, o, neg, pregunta):
+        return x
+    if m := re.fullmatch(rf"{_C} (?:ya )?(?:retiro|se llevo|levanto|(?:paso|vino) a (?:buscar|retirar|levantar)) (?:el |la |su )(?:auto|moto|camioneta|camion|bici|bicicleta|coche|celular|celu|compu|computadora|notebook|ropa|arreglo|trabajo|televisor|tele|maquina|heladera|lavarropas)(?: y|,) (?:me |nos )?(?:lo |la )?pago {_V}", p):
+        return f"le cobré a {_sin_don(de(m, 'c'))} {N.corto(N._valor(m))}"
+    if re.fullmatch(r"(?:ya )?(?:cerre|cerramos|termine|terminamos) (?:el dia|por hoy|la jornada)|(?:como|con cuanto) (?:cerro|cerre|cerramos|termino) (?:el dia|la jornada|hoy)", p):
+        return "cerrar el día"
+    if m := re.fullmatch(r"(?:me |nos )?(?:quede|quedamos|estoy|estamos) sin (?P<q>[^\d$,]{2,40})|(?:ya )?no (?:me |nos )?(?:queda|quedan|hay) (?:mas |ningun[oa]? |nada de )*(?P<q2>[^\d$,]{2,40})|se (?:me |nos )?(?:termino|terminaron|acabo|acabaron) (?:el |la |los |las )?(?P<q3>[^\d$,]{2,40})", p):
+        q = de(m, next(g for g in ("q", "q2", "q3") if m[g]))
+        if x := _producto(neg, q):   # lo que se vende ya sabe ponerse en cero
+            return None if p.startswith("se ") else f"se me terminaron {x['nombre'].lower()}"
+        if len(q.split()) <= 3 and not re.match(r"(?:luz|agua|internet|wifi|plata|tiempo|ganas|nada|nadie|trabajo|clientes|ideas|voz|bateria|lugar|turnos?|apuro|problema|dia|mes|ano|fiesta|feriado|liquidacion|descuento|temporada)", N.llano(q)):
+            return {"que": "falta", "texto": f"¿Sumo {q} a la lista de compras?", "opciones": [{"texto": "Sí, sumalo", "frase": f"agregá {q} a la lista de compras"}]}
+    if m := re.fullmatch(r"cuanto (?:me |nos )?(?:cuesta|sale) (?:hacer|preparar|producir) (?:un |una |el |la )?(?P<q>[^\d$,]{2,50})", p) or re.fullmatch(rf"(?:la receta de )?(?:un |una |el |la )(?P<q>[^\d$,:]{{2,40}}?) lleva:? {_K} (?:g|gr|gramos|kg|kilos?|huevos?|litros?|ml|tazas?)\b.*", p):
+        x = _producto(neg, m["q"])
+        if x and p.startswith("cuanto"):
+            return None
+        if not x:
+            return {"que": "falta", "texto": f"Primero cargá «{de(m, 'q')}» en Productos: escribí, por ejemplo, «{N.llano(de(m, 'q'))} sale 900». Después, en los puntitos, «Qué lleva», ponés los ingredientes y te digo cuánto te cuesta hacerla."}
+        return {"que": "falta", "texto": f"Eso se carga en Productos, en los puntitos de «{x['nombre']}», «Qué lleva». Ahí ponés los ingredientes y te digo cuánto te cuesta."}
     # ---- la ropa: ofertas y liquidación
     if (m := re.fullmatch(rf"(?:(?:pone|poneme|poner|deja|puse) )?(?:el |la |los |las )?(?P<q>[^\d$,:]{{2,50}}?) (?:en|de) (?:oferta|liquidacion|promocion) (?:a|por|en) {_V}", p) or re.fullmatch(rf"(?:pone |poneme )?(?:en )?(?:oferta|liquidacion|promocion)(?: de|:)? (?:el |la |los |las )?(?P<q>[^\d$,:]{{2,50}}?) (?:a|por|en) {_V}", p)) and (x := _producto(neg, m["q"])):
         f = f"{x['nombre']} a {N.corto(N._valor(m))}"
