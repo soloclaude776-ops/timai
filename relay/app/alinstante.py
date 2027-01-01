@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from fractions import Fraction
 from math import factorial, gcd, isqrt, lcm
 
-from . import chistes, feriados, repartir
+from . import chistes, cocina, feriados, repartir
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
@@ -776,6 +776,8 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return r
     if len(p) > 140 or "\n" in texto:
         return None
+    if r := cocina.contestar(p):
+        return r
     if "dia de la madre" in p and pais != "Uruguay":   # en cada país es otro día
         return None
     hoy = (ahora or datetime.now()).date()

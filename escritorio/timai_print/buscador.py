@@ -96,7 +96,7 @@ _HISTORIA = re.compile(r"\b(?:quien(?:es)? (?:fue|fueron|era|eran)|en que (?:a[n
 _NO_TEMA = re.compile(r"\b(?:hac(?:e|eme|er) una? (?:pagina|juego|web|app|logo|afiche)|pagina|juego|cuento|poema|cancion|logo|codigo|mi (?:historia|vida|novi[oa]|abuel[oa])|historia de (?:amor|terror|instagram|mi)|quien fue (?:el que|la que|al)|(?:anoche|ayer|hoy))\b")
 _RELLENO = re.compile(r"\b(?:hola|che|timai|por favor|me|podes|puedes|tengo|hay|tomame|tomar|haceme|hace|hacer|dame|armame|ayudame|ayuda|explica(?:me)?|contame|decime|quiero|necesito|estudiar|estudio|repasar|repaso|saber|entender|"
                       r"un|una|unas|unos|el|la|los|las|de|del|al|en|con|para|por|sobre|acerca|y|que|quien|quienes|fue|fueron|era|eran|cuando|a[nñ]o|siglo|fecha|se|nacio|murio|empezo|termino|fundo|firmo|creo|"
-                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|semana|viene|cortas?|cortito|breve(?:mente)?|lineas?|renglon(?:es)?|palabras|parrafos?|puntos|facil|liceo|escuela|clase|\d{1,2})\b")
+                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|semana|viene|cortas?|cortito|breve(?:mente)?|lineas?|renglon(?:es)?|palabras|parrafos?|puntos|facil|liceo|escuela|clase|plan(?:es|ificar|ificame)?|organiza(?:me|r|rme)?|dias?|semanas|mes(?:es)?|horas?|horario|calendario|faltan?|dentro|\d{1,2})\b")
 
 
 def tema_de_estudio(pedido):

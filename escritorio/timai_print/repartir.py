@@ -33,8 +33,51 @@ def _pesos(c):
     return t + (f",{c % 100:02d}" if c % 100 else "")
 
 
+_NUM = {w: i for i, w in enumerate("cero un dos tres cuatro cinco seis siete ocho nueve diez once doce".split())} | {"uno": 1, "una": 1}
+_K = rf"(?:\d{{1,2}}|{'|'.join(_NUM)})"
+_M = r"\$? ?(?P<{0}>\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,2}})?|\d+(?:[.,]\d{{1,2}})?)(?P<{0}m> ?mil\b)?(?! ?(?:personas|amigos|%|por ciento))"
+_COSA = r"(?:alcohol|bebidas?|vinos?|cervezas?|birras?|fernet|tragos?|carne|asado|postres?|helados?|tortas?|picada|pizzas?|entradas?|cafes?)"
+_SIN_ESO = re.compile(rf"\b(?P<k>{_K}|(?!que\b|y\b|pero\b|ya\b|se\b|eso\b)[a-zñ]{{3,}}|yo) (?:personas? |amig[oa]s? )?(?:de (?:ellos|nosotros) )?(?:no|ni) (?:tom\w+|beb\w+|com\w+|pid\w+|prob\w+|quis\w+)(?: (?:nada de )?(?:el |la |los |las )?(?P<que>{_COSA}))?\b")
+_ESO = re.compile(rf"\b(?:el|la|los|las|de|del|en) (?P<que>{_COSA})(?: (?:aparte|fue|fueron|eran?|salio|salieron|costo|costaron|sale|son|gastamos|hubo))?(?: de)? {_M.format('v')}|{_M.format('w')}(?: pesos)? (?:era[n]? |fue(?:ron)? |son )?(?:de |del |en |por )(?:el |la |los |las )?(?P<que2>{_COSA})")
+_ENTRE = re.compile(rf"\b(?:somos|eramos|fuimos|entre)(?: los| las)? (?P<n>{_K})\b")
+
+
+def _monto(t, mil):
+    return round(float(t.replace(".", "").replace(",", ".") if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", t) else t.replace(",", ".")) * 100) * (1000 if mil else 1)
+
+
+def _con_excepcion(p):
+    """«3840 entre 6, uno no tomó alcohol y el alcohol salió 900»: lo de todos se divide entre todos y lo otro solo entre quienes lo consumieron. De memoria la IA daba un saldo negativo."""
+    n, no, eso = _ENTRE.search(p), _SIN_ESO.search(p), _ESO.search(p)
+    if not (n and no and eso):
+        return None
+    if no["k"] not in _NUM and not no["k"].isdigit() and (no["k"] in _NO_NOMBRE or no["k"] in {"nadie", "casi", "quien", "gente"} or not re.search(r"(?:no|ni) (?:tom[oe]|beb(?:io|i)|com(?:io|i)|pid(?:io|i)|pedi|prob[oe]|quis[oe])\b", no[0])):   # «los chicos no comieron» no se sabe cuántos son
+        return None
+    k = lambda t: int(t) if t.isdigit() else _NUM.get(t, 1)   # un nombre es una persona
+    n, fuera = k(n["n"]), k(no["k"])
+    que = eso["que"] or eso["que2"]
+    parte = _monto(eso["v"] or eso["w"], eso["vm"] or eso["wm"])
+    resto = _ENTRE.sub(" ; ", p[:eso.start()] + " ; " + p[eso.end():], count=1)
+    resto = _SIN_ESO.sub(" ; ", resto, count=1)
+    montos = [_monto(m["v"], m["vm"]) for m in re.finditer(_M.format("v"), resto)]
+    if len(montos) != 1 or not 0 < fuera < n or not parte:   # falta un dato o sobra plata: no se adivina
+        return None
+    aparte = bool(re.search(r"\b(?:aparte|ademas|sin contar|no incluye|mas el|mas la)\b", p))
+    total = montos[0] + (parte if aparte else 0)
+    if parte >= total or no["que"] and no["que"].rstrip("s") != que.rstrip("s") and {no["que"], que} & {"carne", "asado", "postre", "postres", "helado", "torta", "picada", "pizza", "pizzas"}:
+        return None
+    de_todos = total - parte
+    base, extra = de_todos / n, parte / (n - fuera)
+    come = not re.search(r"alcohol|bebida|vino|cerveza|birra|fernet|trago|cafe", que)
+    return (f"{('Quien no comió' if come else 'Quien no tomó') if fuera == 1 else ('Quienes no comieron' if come else 'Quienes no tomaron')}: **{_pesos(base)}**{'' if fuera == 1 else ' cada uno'}. {'El otro' if n - fuera == 1 else f'Los otros {n - fuera}'}: **{_pesos(base + extra)}**{'' if n - fuera == 1 else ' cada uno'}.\n\n"
+            f"- Lo de todos: {_pesos(total)} − {_pesos(parte)} = {_pesos(de_todos)}, entre {n}: {_pesos(base)}\n- Lo otro ({que}): {_pesos(parte)} entre {n - fuera}: {_pesos(extra)}"
+            + ("" if aparte else f"\n\nConté que los {_pesos(parte)} ya están adentro de los {_pesos(total)}."))
+
+
 def contestar(p, original=""):
-    """`p` viene en minúsculas y sin tildes. None si no es un reparto entre personas con nombre."""
+    """`p` viene en minúsculas y sin tildes. None si no es un reparto entre personas."""
+    if len(p) <= 300 and (r := _con_excepcion(p)):
+        return r
     if len(p) > 600 or not _PIDE.search(p) or not re.search(r"\d", p):
         return None
     escritos = {}
