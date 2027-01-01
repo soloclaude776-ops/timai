@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "22"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "23"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -848,6 +848,8 @@ def desktop():
         ("Hablale como te salga", "«Eh, Timai, anotame que vendí tres panes, por favor». «Turno para Marta mañana a las cinco y media de la tarde». Dictalo sin pensar cómo decirlo y queda bien anotado, con su hora y su precio."),
         ("Los que te pagan por mes", "Clases, gimnasio o abonos: decí «Sofía paga 2000 por mes el 5» y Timai te avisa ese día. Cuando te paga, «Sofía me pagó el mes». Y si preguntás «¿quién no me pagó este mes?», te da la lista con lo que falta. Los nombres quedan en tu computadora."),
         ("Para peluquería, taller o almacén", "«Hice 3 cortes», «le corté el pelo a Juan», «anotale 2 panes a Marta», «Juan pasó el turno para el sábado». Pone el precio de tu lista y queda anotado."),
+        ("Un taller, con una frase", "«Ford Fiesta de Gustavo: cambio de aceite 2500». Cuando decís «el auto de Gustavo está listo», te deja escrito el aviso para mandarle, y con «Gustavo retiró el auto y pagó 2500» queda entregado y cobrado."),
+        ("Presupuestos y pedidos con seña", "Si «Pablo aceptó el presupuesto», pasa solo a pedido con esos precios. Y «Marta encargó una torta para el domingo a 1500, dejó 500» guarda el pedido, la seña y lo que falta cobrar."),
         ("Carteles con precio y teléfono", "Escribís «cartel para vender empanadas, 3 por 200, pedidos al 099…» y elegís entre varios ya armados, con el precio bien grande."),
         ("Ropa, ofertas y clases", "«Vendí una remera talle M negra», «liquidación 20% en todo», «pasá la clase de Martín para el viernes». Cuando termina la liquidación, los precios vuelven."),
         ("Como se habla en el mostrador", "«Se llevó yerba don Carlos, me paga el viernes». «Me trajeron 24 refrescos a 70». «Mañana a las 10 voy a lo de Marta a arreglar la canilla» y, cuando terminás, «haceme un recibo para Marta»."),

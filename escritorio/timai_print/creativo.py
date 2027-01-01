@@ -429,6 +429,11 @@ def nota_final(pedido):
                 "Cerrá con el dato que te haría cambiar de idea, dicho como «Si…, entonces…», sin preguntar.)")
     if re.search(r"\bcomo (?:se |le |lo |la )?(?:hago|hace|hacen|cambi[oa]|sac[oa]|arregl[oa]|limpi[oa]|pong?[oe]|instal[oa]|quit[oa]|us[oa]|lav[oa]|destap[oa]|pint[oa]|coloc[oa]|plant[oa])\b", p) and not _RECETA.search(p) and tarea_de(pedido) == "charla":
         return "\n\n(Nota de Timai, no la menciones: pasos numerados y cortos, tratándolo de vos. Solo pasos que sirvan de verdad para eso, en el orden en que se hacen; si con cuatro alcanza, son cuatro. Con lo que hay en una casa común.)"
+    if re.search(r"\b(?:perr[oa]s?|gat[oa]s?|cachorr[oa]s?|mascota)\b.{0,30}\b(?:comio|trago|tomo|lamio|mordio)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: una mascota comió algo. Primera frase: si eso le hace mal o no, y qué hacer ya. Si le puede hacer mal, llamar o ir a una veterinaria ahora, sin esperar síntomas, y decir qué comió, cuánto, hace cuánto y cuánto pesa. "
+                "Que no la haga vomitar ni le dé leche ni remedios. Ningún teléfono ni página: no los tenés. Corto y calmo, sin exclamaciones.)")
+    if re.search(r"\b(?:como le (?:digo|aviso|escribo|pido)|que le (?:digo|pongo|escribo))\b.{0,30}\b(?:jef[ea]|profe\w*|director\w*|patron\w*|encargad[oa]|client[ea]s?)\b", p):
+        return "\n\n(Nota de Timai, no la menciones: dale un mensaje listo para mandar, de dos o tres frases, amable y correcto, sin «che». Si falta un dato, dejalo entre corchetes. No inventes el motivo.)"
     if re.search(r"\b(?:cuando|que dia|hasta cuando)\b.{0,30}\b(?:vacaciones|clases)\b", p):
         return ("\n\n(Nota de Timai, no la menciones: en Uruguay las clases terminan en diciembre y las vacaciones de verano duran hasta que empiezan las clases, entre fines de febrero y principios de marzo. "
                 "Da el día justo solo si lo que encontraste lo dice para este año; si no, decí la época y que la fecha la publica ANEP.)")

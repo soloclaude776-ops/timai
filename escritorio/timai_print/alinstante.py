@@ -673,6 +673,35 @@ def _ahorro(p):
     return None
 
 
+def _me_dura(p):
+    """«Tengo 9000 y gasto 350 por día, ¿cuánto me dura?»: la IA restaba un solo día."""
+    if not re.search(r"\bgast(?:o|ar|ando|amos)\b", p) or not re.search(r"\b(?:me (?:dura|duran|alcanza|alcanzan|queda)|para cuant[oa]s|cuant[oa]s (?:dias|semanas|meses))\b", p):
+        return None
+    c = re.search(rf"\bgast(?:o|ar|ando|amos) {_PLATA} {_CADA}", p)
+    t = re.search(rf"\b(?:tengo|tenemos|quedan|me dieron|cobre|con) {_PLATA}(?! ?{_CADA})", p)
+    if not c or not t or len(re.findall(rf"(?<![\w.,]){_NUM}", p)) != 2 or not (cada := numero(c[1])) or not (hay := numero(t[1])):
+        return None
+    per = _PER[(c["per"] or c["per2"])[:3]]
+    n, queda = divmod(hay, cada)
+    if not 0 < n <= 5000:
+        return f"No llega a {'una' if per[0][:3] in ('sem', 'qui') else 'un'} {per[0]}: gastás ${_centavos(cada)} y tenés ${_centavos(hay)}." if not n else None
+    return f"Con ${_centavos(hay)}, gastando ${_centavos(cada)} por {per[0]}, te alcanza para {escrito(Fraction(n))} {per[n != 1]}" + (f" y te quedan ${_centavos(queda)}." if queda else " justo.")
+
+
+_TRUCO = ("El truco uruguayo se juega de a 2, 4 o 6, con baraja española de 40 cartas (sin 8, 9 ni comodines). Tres cartas para cada uno y se da vuelta una: la muestra.\n\n"
+          "**Qué carta gana, de mayor a menor**\n"
+          "1. Las piezas, que son del palo de la muestra: 2, 4, 5, 11 y 10. Si la muestra es una de esas, el 12 de ese palo ocupa su lugar.\n"
+          "2. Las matas: 1 de espada, 1 de basto, 7 de espada y 7 de oro.\n"
+          "3. Las demás: 3, 2, 1 (copa y oro), 12, 11, 10, 7 (copa y basto), 6, 5 y 4.\n\n"
+          "**La mano:** se juega una carta por vez y gana quien se lleva dos de las tres vueltas. Sin cantar nada vale 1 punto.\n\n"
+          "**Los cantos**\n"
+          "- Truco, 2 puntos. Retruco, 3. Vale cuatro, 4. Si el otro no quiere, te llevás lo que valía antes.\n"
+          "- Envido, 2 puntos, en la primera vuelta: gana el que suma más. Dos cartas del mismo palo son 20 más sus números; 10, 11 y 12 valen 0. Con una pieza se suma lo que vale (2: 30, 4: 29, 5: 28, 11 y 10: 27) más tu otra carta más alta.\n"
+          "- Flor, 3 puntos: tres cartas del mismo palo, dos piezas, o una pieza y dos del mismo palo.\n\n"
+          "Se juega a 30 o a 40 puntos, según lo que arreglen antes. Algunas reglas cambian de una casa a otra.")
+_PIDE_TRUCO = re.compile(r"(?:(?:como|explicame como|ensename como|decime como) (?:se juega|jugar|juego)|(?:las |cuales son las |explicame las )?reglas|(?:ensename|explicame)(?: a jugar)?|quiero aprender a jugar|como son las reglas) ?(?:al?|del?|el)? ?truco(?: uruguayo| con muestra)?(?: (?:en|de) uruguay)?")
+
+
 _CARNE = re.compile(rf"\b(?:cuant[ao]s? (?:kilos? de )?(?:carne|asado)|cuantos kilos)\b.*?\b(?:para|somos) ({_W})(?: (?:personas?|adultos?)\b|\W*$)|"
                     rf"\b(?:asado|parrillada) para ({_W}) (?:personas?|adultos?)\b.*\bcuant[ao]s? (?:kilos? de )?(?:carne|asado|compro|kilos?)\b")
 
@@ -709,6 +738,6 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return None
     hoy = (ahora or datetime.now()).date()
     try:
-        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or _asado(p) or _ahorro(p) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
+        return feriados.contestar(p, hoy, pais == "Uruguay") or _fechas(p, hoy) or _deptos(p) or _de_uruguay(p) or _sol(p, hoy, pais == "Uruguay") or _asado(p) or _ahorro(p) or _me_dura(p) or (_TRUCO if _PIDE_TRUCO.fullmatch(p.strip(" ?¿!.")) and (pais == "Uruguay" or "urugua" in p or "muestra" in p) else None) or _plata(p.replace("¿", "")) or _medidas(p) or _otras(p, hoy, texto) or _cuentas(p, texto)
     except (ZeroDivisionError, OverflowError, ValueError):
         return None
