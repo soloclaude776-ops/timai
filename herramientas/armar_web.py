@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP = "https://timai.5-189-168-144.sslip.io"
 CONTACTO = "privacidad@timaitec.com"
 SITIO = "https://timaitec.com"
-V = "24"  # versión de estilo.css / sitio.js (subir al cambiarlos)
+V = "25"  # versión de estilo.css / sitio.js (subir al cambiarlos)
 
 PRODUCTOS = [
     ("tech", "Tech", "/tech"),
@@ -283,6 +283,11 @@ def inicio():
     </div>
     <figure class="hero-tec-foto"><img src="img/hero.webp" alt="Timai Tech sobre un escritorio, junto a Timai Glasses y una laptop" width="1344" height="752"></figure>
   </section>
+
+  <a class="despertalo" id="despertalo" href="/robot">
+    <img src="img/robot/portada.webp" alt="Timai dormido sobre un escritorio, de noche" width="1180" height="940">
+    <span><b>No lo despiertes.</b><i>Timai está durmiendo. Tocalo y fijate cuánto te cuesta.</i><em>Ir a molestarlo</em><small>Escena creada con IA. El robot está en desarrollo.</small></span>
+  </a>
 
   <section class="cifras">
     <div><b>9</b><span>productos, un mismo Timai</span></div>
@@ -1984,7 +1989,7 @@ def mapa():
     """robots.txt y sitemap.xml: por acá empieza Google."""
     (WEB / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITIO}/sitemap.xml\n", encoding="utf-8")
     (WEB / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                     + "".join(f"  <url><loc>{u}</loc></url>\n" for u in [*PAGINAS, f"{SITIO}/caja"] if not u.endswith("/cuenta")) + "</urlset>\n", encoding="utf-8")
+                                     + "".join(f"  <url><loc>{u}</loc></url>\n" for u in [*PAGINAS, f"{SITIO}/caja", f"{SITIO}/robot"] if not u.endswith("/cuenta")) + "</urlset>\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,48 @@
+/* timaitec.com/robot: la escena de «Las noches de Timai», para tocar */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #0b0d0e; }
+body { color: #fff; font: 500 17px/1.4 "Segoe UI Variable Display", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: #8ff5d8; }
+#fondo { position: fixed; inset: -40px; background: url(img/robot/mesa.webp) center/cover; filter: blur(34px) brightness(var(--luz, .2)); transition: filter .5s; }
+#escena { position: fixed; left: 0; top: 0; width: 864px; height: 1536px; transform-origin: 0 0; }
+#escena > img, #robot, #robot img { position: absolute; left: 0; top: 0; width: 864px; height: 1536px; }
+#robot { transform-origin: 400px 1070px; will-change: transform; }
+#cara { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#mesa, #robot img { transition: filter .12s linear; }
+#sombra { position: absolute; left: 150px; top: 985px; width: 500px; height: 100px; border-radius: 50%; background: radial-gradient(closest-side, #000c, #0000); }
+#brillo { position: absolute; left: 180px; top: 930px; width: 620px; height: 260px; background: radial-gradient(closest-side, rgba(70, 240, 190, .3), #0000); mix-blend-mode: plus-lighter; }
+#letras span { position: absolute; color: #a6ffe6; font-weight: 800; text-shadow: 0 0 26px #3df0bf; animation: sube 2.8s ease-out forwards; }
+@keyframes sube { from { opacity: 0; transform: translate(0, 0) scale(.6); } 20% { opacity: 1; } to { opacity: 0; transform: translate(110px, -330px) scale(1.25) rotate(12deg); } }
+#velo { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(#000b 0, #0005 26%, #0000 40%, #0000 62%, #000c 100%); }
+header { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center; }
+.marca { display: flex; gap: 9px; align-items: center; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; min-height: 44px; }
+#sonido { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #ffffff3d; background: #0b1413b8; font-size: 14px; }
+main { position: fixed; z-index: 2; left: 20px; right: 20px; top: calc(max(12px, env(safe-area-inset-top)) + 56px); text-align: center; pointer-events: none; text-shadow: 0 2px 16px #000d; }
+h1 { font-size: clamp(32px, 9.4vw, 52px); font-weight: 800; letter-spacing: -.022em; line-height: 1.08; text-wrap: balance; }
+#dice { margin: 8px auto 0; max-width: 32ch; font-size: clamp(17px, 4.7vw, 21px); font-weight: 600; text-wrap: balance; }
+#tocar, .cosa { position: fixed; border: 0; background: none; padding: 0; z-index: 1; }
+#tocar { z-index: 2; border-radius: 22%; }
+.cosa { display: none; }
+body.despierto .cosa { display: block; }
+button:focus-visible, a:focus-visible { outline: 3px solid #2dd4bf; outline-offset: 3px; }
+#abajo { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 26px 14px calc(30px + env(safe-area-inset-bottom)); background: linear-gradient(#0000, #07100fe8 34%); text-align: center; }
+#abajo[hidden] { display: none; }
+#abajo { pointer-events: none; }
+#opciones > * { pointer-events: auto; }
+#cuenta { font-size: 15px; font-weight: 600; color: #d5e4e0; margin-bottom: 10px; }
+#opciones { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; max-width: 560px; margin: 0 auto; }
+#opciones button, #opciones a { min-height: 46px; padding: 11px 17px; border-radius: 23px; border: 1px solid #ffffff42; background: #10201df0; color: #fff; text-decoration: none; font-size: 16px; font-weight: 600; line-height: 1.35; }
+#opciones .si { background: #2dd4bf; border-color: #2dd4bf; color: #06201c; }
+#opciones a.ancho { flex: 1 1 100%; display: block; text-align: left; border-radius: 15px; padding: 7px 15px; }
+#opciones a.ancho small { display: block; font-size: 14px; font-weight: 500; color: #b9cdc8; }
+#nota { position: fixed; z-index: 3; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); text-align: center; font-size: 12px; color: #ffffffb8; pointer-events: none; }
+.sin { position: fixed; z-index: 4; left: 20px; right: 20px; bottom: 60px; text-align: center; }
+.aviso-cookies { position: fixed; z-index: 5; left: 10px; right: 10px; top: 62px; max-width: 560px; margin: 0 auto; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-radius: 16px; background: #16211ff5; border: 1px solid #ffffff2e; font-size: 14px; }
+.aviso-cookies > span { flex: 1 1 220px; }
+.aviso-botones { display: flex; gap: 8px; }
+.aviso-cookies button { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #ffffff42; background: none; font-size: 14px; font-weight: 600; }
+.aviso-cookies button.si { background: #2dd4bf; border-color: #2dd4bf; color: #06201c; }
+@media (max-height: 560px) { h1 { font-size: 26px; } #dice { font-size: 16px; margin-top: 4px; } main { top: 48px; } #opciones button, #opciones a { min-height: 44px; padding: 8px 14px; } #opciones { max-width: 720px; } #opciones a.ancho { flex: 1 1 28%; } }
+@media (max-width: 420px) { #opciones button { padding: 11px 13px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { #letras span { animation-duration: 1.6s; } }

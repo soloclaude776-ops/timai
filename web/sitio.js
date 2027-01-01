@@ -6,6 +6,13 @@
   }
 })();
 
+// Quien llega desde Instagram viene a ver el robot: se lo mostramos primero
+(function () {
+  var b = document.getElementById("despertalo"), ig = /[?&]utm_source=(ig|instagram)\b/.test(location.search);
+  try { ig = ig || /(^|\.)instagram\.com$/.test(new URL(document.referrer).hostname); } catch (e) {}
+  if (b && ig) { b.parentNode.insertBefore(b, b.parentNode.firstChild); b.classList.add("primero"); }
+})();
+
 // Cookies de timaitec.com: pide consentimiento y, solo si lo aceptan, cuenta la visita.
 // timai_consent = "si" | "no" (necesaria, recuerda la elección)   timai_vid = id al azar del visitante (analítica)
 (function () {
@@ -53,8 +60,8 @@
     d.className = "aviso-cookies";
     d.setAttribute("role", "dialog");
     d.setAttribute("aria-label", "Cookies");
-    d.innerHTML = '<span>Usamos cookies de analítica para saber cuánta gente nos visita, desde qué zona y qué páginas mira. ' +
-      'No las usamos para publicidad. <a href="/cookies">Más info</a></span>' +
+    d.innerHTML = '<span>¿Nos dejás contar tu visita? Usamos cookies de analítica: qué páginas se miran y desde qué zona. ' +
+      'Nada de publicidad. <a href="/cookies">Más info</a></span>' +
       '<div class="aviso-botones"><button type="button" class="no">Rechazar</button><button type="button" class="si">Aceptar</button></div>';
     d.querySelector(".si").onclick = function () { poner("timai_consent", "si", ANIO); d.remove(); contar(); };
     d.querySelector(".no").onclick = function () { poner("timai_consent", "no", ANIO); borrarAnalitica(); d.remove(); };

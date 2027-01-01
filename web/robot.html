@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>No lo despiertes | Timai</title>
+  <meta name="description" content="Timai está durmiendo arriba del escritorio. Tocalo y fijate cuánto te cuesta despertarlo. Se juega en el navegador, gratis y sin registrarte.">
+  <link rel="canonical" href="https://timaitec.com/robot">
+  <meta name="theme-color" content="#0b0d0e">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Timai">
+  <meta property="og:locale" content="es_UY">
+  <meta property="og:url" content="https://timaitec.com/robot">
+  <meta property="og:title" content="No lo despiertes">
+  <meta property="og:description" content="Timai está durmiendo. ¿Cuántos toques te lleva despertarlo?">
+  <meta property="og:image" content="https://timaitec.com/img/robot/compartir.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="icono.svg?v=5" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <link rel="preload" as="image" href="img/robot/timai.webp">
+  <link rel="stylesheet" href="robot.css?v=1">
+</head>
+<body>
+<div id="fondo" aria-hidden="true"></div>
+<div id="escena" aria-hidden="true">
+  <img id="mesa" src="img/robot/mesa.webp" width="864" height="1536" alt="">
+  <div id="brillo"></div>
+  <div id="sombra"></div>
+  <div id="robot"><img src="img/robot/timai.webp" width="864" height="1536" alt=""><canvas id="cara" width="300" height="300"></canvas></div>
+  <div id="letras"></div>
+</div>
+<div id="velo" aria-hidden="true"></div>
+<header>
+  <a href="/" class="marca"><img src="icono.svg?v=5" alt="" width="28" height="28">timai</a>
+  <button id="sonido" type="button" aria-pressed="false">Sonido: no</button>
+</header>
+<main>
+  <h1 id="titulo">No lo despiertes.</h1>
+  <p id="dice" role="status" aria-live="polite">Bueno, un toquecito no le hace nada.</p>
+</main>
+<button id="tocar" type="button" aria-label="Tocar a Timai"></button>
+<button class="cosa" id="lampara" type="button" aria-label="La lámpara"></button>
+<button class="cosa" id="compu" type="button" aria-label="La computadora"></button>
+<button class="cosa" id="globo" type="button" aria-label="El globo terráqueo"></button>
+<button class="cosa" id="cuaderno" type="button" aria-label="El cuaderno"></button>
+<section id="abajo" hidden>
+  <p id="cuenta"></p>
+  <div id="opciones"></div>
+</section>
+<p id="nota">Escena creada con IA. El robot está en desarrollo.</p>
+<noscript><p class="sin">Para despertarlo hace falta JavaScript. Igual podés <a href="/">conocer Timai</a>.</p></noscript>
+<script src="robot.js?v=1"></script>
+</body>
+</html>
