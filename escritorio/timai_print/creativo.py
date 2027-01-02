@@ -625,21 +625,21 @@ def nota_sigue(pedido, antes):
         return ("\n\n(Nota de Timai, no la menciones: poné UN solo ejercicio corto, con UNA sola pregunta y números chicos, sobre lo último que venían viendo. Sin pistas ni la solución. Cerrá con «¿Cuánto te da?» o parecido.)")
     if previos and len(p) < 70 and _EJERCICIO.search(previos[-1]) and not re.search(r"\?|\b(?:no (?:se|entiendo|entendi)|otro|ayuda|pista|como|gracias|chau)\b", p):
         return ("\n\n(Nota de Timai, no la menciones: es su respuesta al ejercicio que le diste recién. Antes de contestar, resolvelo vos desde cero, paso a paso, y compará los dos resultados. Puede estar MAL: nunca digas que está bien por amabilidad ni acomodes la cuenta para que dé. "
-                "Escribí primero la cuenta en dos o tres renglones cortos y recién después si su resultado coincide. Si está mal, decile con buena onda en qué paso puede haberse confundido. Sin tablas ni títulos. Cerrá ofreciendo otro.)")
+                "Escribí primero la cuenta en dos o tres renglones cortos y recién después si su resultado coincide. Si está mal, decíselo con buena onda y mostrale el paso clave; no adivines por qué se equivocó: preguntale cómo lo hizo. Sin tablas ni títulos. Cerrá ofreciendo otro.)")
     if previos and _NO_ENTENDI.search(p) and len(p) < 60:
         return ("\n\n(Nota de Timai, no la menciones: no entendió lo anterior: no lo repitas ni lo cuentes entero otra vez. Elegí SOLO la primera idea, la más básica, y explicala distinto, con una cosa de todos los días. Como mucho seis renglones, sin títulos, tablas, fórmulas ni palabras técnicas. "
                 "Cerrá con una pregunta fácil para ver si esa parte quedó clara.)")
     if previos and re.search(r"\bno quiero (?:hacer |dar )?(?:descuentos?|promos?|promociones|rebajas?)\b", " ".join(previos + [p])) and len(p) < 120:
-        return ("\n\n(Nota de Timai, no la menciones: dijo que NO quiere descuentos. Regalar algo, «sin costo» o «gratis» también es un descuento: no lo ofrezcas. Si pide ideas, dale tres cortas y concretas. "
+        return ("\n\n(Nota de Timai, no la menciones: dijo que NO quiere descuentos. Regalar algo, «sin costo» o «gratis» también es un descuento: no lo ofrezcas, tampoco por medio de otro negocio (nada de «un café gratis»). Si pide ideas, dale tres cortas y concretas. "
                 "Si pide un texto, escribí uno de dos o tres frases, natural, que no prometa servicios, regalos ni horarios que no contó; dejá entre [corchetes] lo que falte.)")
-    if re.search(r"\bque (?:puedo |podemos |podria )?(?:cocin\w+|com\w+|hago de (?:comer|cenar|almorzar))(?: hoy| esta noche| de rico| rapido)?\W*$", p):
+    if re.search(r"\bque (?:puedo |podemos |podria )?(?:cocin\w+|com\w+|hago de (?:comer|cenar|almorzar))(?: hoy| esta noche| de rico| rapido)?\W*$", p) and not re.search(r"\b(?:tengo|hay|con) \w+", p):
         return ("\n\n(Nota de Timai, no la menciones: no sabés qué tiene en casa. Nombrá tres comidas fáciles y comunes de acá, un renglón cada una, sin receta, y preguntale qué tiene en la heladera para armarle una con eso.)")
     if previos and any(re.search(r"\b(?:cocin\w+|comer|cenar|almorzar|receta)\b", x) for x in previos) and len(p) < 120:
         return ("\n\n(Nota de Timai, no la menciones: siguen con la comida de hoy. Usá SOLO lo que dijo que tiene, más aceite, sal y agua; no agregues nada más, ni como opcional. Respetá lo que dijo que no tiene y para cuántos es, con cantidades que alcancen: por persona, media taza de arroz crudo y un huevo, o parecido. "
                 "Si solo corrige un dato, no cambies de plato: ajustalo. Ingredientes en un renglón y hasta cinco pasos cortos. Sin tablas.)")
     amigo = r"\b(?:me peleé|me pelee|nos peleamos|discuti|me dejo en visto|me clavo el visto|no me habla|me ignora)\b"
     if re.search(amigo, p) and len(p) < 90:
-        return ("\n\n(Nota de Timai, no la menciones: cuenta algo que le duele. Contestá como alguien cercano, en dos frases cortas, sin consejos de manual ni «estoy acá para vos», y hacele UNA pregunta sobre lo que pasó.)")
+        return ("\n\n(Nota de Timai, no la menciones: cuenta algo que le duele. Contestá como alguien cercano, en dos frases cortas, sin consejos de manual ni «estoy acá para vos», y hacele UNA pregunta simple, como «¿qué pasó?». No supongas que la amistad se terminó.)")
     if previos and any(re.search(amigo, x) for x in previos) and re.search(r"\bque le (?:escribo|digo|pongo|mando|contesto)\b", p):
         return ("\n\n(Nota de Timai, no la menciones: dale dos mensajes cortos para elegir, como los escribiría alguien por WhatsApp acá: uno para aflojar y otro para pedir hablar. Nada de reclamarle que no contestó ni que dejó en visto. Después, un solo renglón: que mande uno y le dé tiempo.)")
     if _ABURRIDO.search(p) and len(p) < 60:
