@@ -93,15 +93,21 @@ _HISTORIA = re.compile(r"\b(?:quien(?:es)? (?:fue|fueron|era|eran)|en que (?:a[n
                        r"\b(?:batalla|revolucion|guerra|independencia|imperio|dictadura|presidencia|civilizacion|conquista|jura|tratado) (?:de|del|en|grande|industrial|francesa|rusa|mundial|fria|civil|roman[oa]|oriental|inca|azteca|maya|egipci[oa])\b|"
                        r"\b(?:explica(?:me)?|conta(?:me)?|que (?:fue|paso (?:en|con|durante)))\b.{0,20}\b(?:dictadura|independencia|revolucion|conquista|colonia|cruzada libertadora|guerra grande)\b|"
                        r"\b(?:escrito|prueba|examen|parcial|oral|leccion|cuestionario|tarjetas|resumen|repas\w*|estudi\w*)\b.{0,60}\b(?:historia|artigas|rivera|lavalleja|oribe|varela|batlle|colonia|virreinato|cisplatina)\b")
+_ANIO_XIII = re.compile(r"\binstrucciones? del? (?:a[nñ]o )?(?:13|xiii|trece|1813)\b")
+_ESCRITO_HISTORIA = re.compile(r"\b(?:escrito|prueba|examen|parcial|oral|leccion)\b.{0,20}\bhistoria\b")
 _NO_TEMA = re.compile(r"\b(?:hac(?:e|eme|er) una? (?:pagina|juego|web|app|logo|afiche)|pagina|juego|cuento|poema|cancion|logo|codigo|mi (?:historia|vida|novi[oa]|abuel[oa])|historia de (?:amor|terror|instagram|mi)|quien fue (?:el que|la que|al)|(?:anoche|ayer|hoy))\b")
 _RELLENO = re.compile(r"\b(?:hola|che|timai|por favor|me|podes|puedes|tengo|hay|tomame|tomar|haceme|hace|hacer|dame|armame|ayudame|ayuda|explica(?:me)?|contame|decime|quiero|necesito|estudiar|estudio|repasar|repaso|saber|entender|"
                       r"un|una|unas|unos|el|la|los|las|de|del|al|en|con|para|por|sobre|acerca|y|que|quien|quienes|fue|fueron|era|eran|cuando|a[nñ]o|siglo|fecha|se|nacio|murio|empezo|termino|fundo|firmo|creo|"
-                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|semana|viene|cortas?|cortito|breve(?:mente)?|lineas?|renglon(?:es)?|palabras|parrafos?|puntos|facil|liceo|escuela|clase|plan(?:es|ificar|ificame)?|organiza(?:me|r|rme)?|dias?|semanas|mes(?:es)?|horas?|horario|calendario|faltan?|dentro|\d{1,2})\b")
+                      r"escrito|prueba|examen|parcial|oral|leccion|cuestionario|preguntas?|tarjetas|resumen|resumi(?:me)?|biografia|historia|lunes|martes|miercoles|jueves|viernes|sabado|domingo|ma[nñ]ana|pasado|hoy|tarde|noche|proxim[oa]|semana|viene|cortas?|cortito|breve(?:mente)?|lineas?|renglon(?:es)?|palabras|parrafos?|puntos|facil|liceo|escuela|clase|plan(?:es|ificar|ificame)?|organiza(?:me|r|rme)?|dias?|semanas|mes(?:es)?|horas?|horario|calendario|faltan?|dentro|\d{1,2})\b")
 
 
 def tema_de_estudio(pedido):
     """«tengo prueba de historia, tomame la lección sobre Artigas» → «artigas». Nada si no es de historia o no queda claro el tema."""
     t = _llano(pedido or "")
+    if len(t) < 200 and _ANIO_XIII.search(t):
+        return "instrucciones del ano xiii"
+    if len(t) < 200 and re.search(r"\b(?:redota|exodo (?:oriental|del pueblo oriental))\b", t):   # en la enciclopedia está con el otro nombre
+        return "exodo oriental"
     if len(t) > 200 or not _HISTORIA.search(t) or _NO_TEMA.search(t):
         return ""
     parte = re.split(r"\b(?:sobre|acerca de)\b", t)[-1]
@@ -117,7 +123,14 @@ def _venia_estudiando(pedido, antes):
     t = _llano(pedido or "")
     if not t.strip() or len(t) > 90 or _NO_TEMA.search(t) or _NO_VIVO.search(re.sub(r"\d{4}", "", t)) or _CORTESIA.search(t) or _CLIMA.search(t):
         return ""
-    return next((x for x in map(tema_de_estudio, reversed([str(a or "") for a in antes][-3:])) if x), "")
+    dichos = [str(a or "") for a in antes][-3:]
+    for i, a in reversed(list(enumerate(dichos))):   # «tengo escrito de historia» + «de artigas»: el tema vino en el mensaje siguiente
+        if not tema_de_estudio(a) and _ESCRITO_HISTORIA.search(_llano(a)):
+            if x := tema_de_estudio("escrito de historia sobre " + (dichos[i + 1] if i + 1 < len(dichos) else t)):
+                return x
+        elif x := tema_de_estudio(a):
+            return x
+    return ""
 
 
 def _estudiado(tema):
@@ -135,10 +148,39 @@ def _estudiado(tema):
     r = sorted((dict(x) for x in r if any(c in _llano(x["titulo"]) for c in claves)), key=lambda x: _llano(x["titulo"].removesuffix(" — Wikipedia")) != tema)[:2]   # primero la página que se llama igual
     if r:   # el comienzo solo no alcanza para tomar una lección
         try:
-            r[0]["texto"] = _recordado("entera " + r[0]["titulo"], lambda: _pagina_entera(r[0]["titulo"].removesuffix(" — Wikipedia")))[:9000] or r[0]["texto"]
+            r[0]["texto"] = _recordado("entera " + r[0]["titulo"], lambda: _pagina_entera(r[0]["titulo"].removesuffix(" — Wikipedia")))[:60_000] or r[0]["texto"]
         except (OSError, ValueError, KeyError, StopIteration) as e:
             log.info("Wikipedia: %s", e)
     return r
+
+
+_GRANDE = re.compile(r"\b(?:batallas?|victoria|derrota|congreso|instrucciones|liga federal|exodo|redota|reglamento|proclam\w+|independencia|constitucion|revolucion|tratado|asamblea|sitio|invasion|jura|ley|reforma|descubri\w+|invent\w+|fund\w+|murio|fallecio|nacio)\b")
+
+
+def _esencial(texto, tope, pregunta=""):
+    """De un artículo largo: el comienzo, lo que nombra la `pregunta` y los hechos grandes con fecha, en su orden. Cortado al principio, de Artigas quedaba solo la infancia."""
+    if len(texto) <= tope:
+        return texto
+    principio = re.split(r"\n==", texto)[0][:tope // 3]
+    frases = [f.strip() for r in texto[len(principio):].split("\n") if not r.startswith("==") for f in re.split(r"(?<=[a-zñáéíóú\])»]\.)\s+(?=[A-ZÁÉÍÓÚ«])", r)]
+    frases = [f for f in frases if 50 < len(f) < 480]
+    claves = [x[:7] for x in re.findall(r"[a-zñ]{5,}", _RELLENO.sub(" ", _llano(pregunta)))]
+    llanas = [_llano(f) for f in frases]
+    claves = [x for x in claves if sum(x in t for t in llanas) * 6 < len(llanas)]   # «artigas» está en todas: no distingue nada
+    def peso(f):
+        t = _llano(f)
+        return 10 * sum(c in t for c in claves) + 2 * min(2, len(_GRANDE.findall(t))) + bool(re.search(r"\b1[5-9]\d\d\b|\b20\d\d\b", f))
+    pesos = [peso(f) for f in frases]
+    if sum(x > 0 for x in pesos) < 6:
+        return texto[:tope]
+    van, lugar, tramo = set(), tope - len(principio), max(1, len(frases) // 12)
+    primero = [n for n in range(len(frases)) if pesos[n] >= 10]
+    por_tramo = [max(range(a, min(a + tramo, len(frases))), key=lambda n: pesos[n]) for a in range(0, len(frases), tramo)]   # de cada tramo, lo más importante: que llegue hasta el final
+    for n in sorted(primero, key=lambda n: -pesos[n])[:6] + sorted(por_tramo, key=lambda n: -pesos[n]) + sorted(range(len(frases)), key=lambda n: -pesos[n]):
+        if n not in van and pesos[n] and len(frases[n]) + 1 <= lugar:
+            van.add(n)
+            lugar -= len(frases[n]) + 1
+    return principio + "\n" + "\n".join(frases[n] for n in sorted(van))
 
 
 def para_tarjetas(tema):
@@ -151,6 +193,7 @@ def para_tarjetas(tema):
     if r and len(r[0]["texto"]) > 1500:
         principio = _llano(r[0]["titulo"] + " " + r[0]["texto"][:400])
         if all(x[:5] in principio for x in re.findall(r"[a-zñ]{4,}", t)):   # todo el tema, no una sola palabra parecida
+            r[0]["texto"] = _esencial(r[0]["texto"], 9000)
             return r
     return buscar(tema)
 
@@ -421,6 +464,11 @@ def para(pedido, modo="", antes=(), zona="", ahora=None):
             if tema in ("independencia", "dictadura", "revolucion", "constitucion", "jura constitucion", "conquista", "colonia"):   # la de acá
                 tema += " " + _llano(pais(zona))
             r = _estudiado(tema.strip())
+            if r and len(r[0]["texto"]) > 4000:   # con una página entera alcanza: la segunda solo le sacaba lugar
+                r = [{**r[0], "texto": _esencial(r[0]["texto"], 4000, pedido)}]
+            if not r:
+                return [], ("Es para estudiar y la enciclopedia no contestó. Explicá la idea general con pocas cosas, solo las que son muy conocidas; no des fechas exactas, lugares ni nombres de documentos "
+                            "si no estás seguro, y avisale en una frase que esas las confirme con sus apuntes.")
             return r, "Es para estudiar: las fechas, los nombres y los hechos salen SOLO de lo que traje de la enciclopedia, y las preguntas también. Lo que no esté ahí, no lo pongas." if r else ""
         if (m := _RECETA.search(_llano(pedido)) or _COCINAR.search(_llano(pedido))) and len(pedido) < 90 and modo in ("", "hablada"):   # de memoria le ponía queso crema a la torta frita
             yield {"t": "estado", "texto": "Buscando la receta…"}

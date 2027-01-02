@@ -762,6 +762,13 @@ def _aguinaldo(p):
                 "Si cobrás por día se cuenta en jornales: hacen falta 150. Con más de 50 años puede durar más. Lo que te toca a vos te lo dice el BPS.")
 
 
+# Sin el tema, la IA elegía uno cualquiera y llenaba de fechas inventadas.
+_DIA = r"(?: (?:para )?(?:el |la |este |esta )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|pasado manana|semana que viene|proxima semana|hoy))?"
+PIDIO_TEMA = "Dale, lo preparamos. ¿Qué tema entra"
+_SIN_TEMA = re.compile(r"(?:hola |che |ayuda |ayudame )?(?:" + _DIA.replace("(?: ", "(?:", 1).removesuffix("?") + r" )?(?:tengo|tenemos|hay) (?:un |una )?(?:escrito|prueba|examen|parcial|oral)" + _DIA +
+                       r"(?: de (?P<materia>historia|biologia|matematicas?|fisica|quimica|geografia|literatura|ingles|filosofia|ciencias|lengua|espanol|idioma espanol|ciencias sociales|ciencias naturales))?" + _DIA)
+
+
 def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
     """La respuesta, o None si es para la IA. `pais`: los feriados son los de Uruguay. `dichos`: lo que Timai ya contestó en la charla."""
     texto = str(texto or "").strip()
@@ -776,6 +783,9 @@ def contestar(texto, ahora=None, azar=None, pais="", dichos=()):
         return r
     if len(p) > 140 or "\n" in texto:
         return None
+    if m := _SIN_TEMA.fullmatch(p.strip(" .!?¿¡")):
+        materia = " de " + {"biologia": "biología", "matematica": "matemática", "matematicas": "matemáticas", "fisica": "física", "quimica": "química", "geografia": "geografía", "ingles": "inglés", "filosofia": "filosofía", "espanol": "español", "idioma espanol": "idioma español"}.get(m["materia"], m["materia"]) if m["materia"] else ""
+        return f"{PIDIO_TEMA}{materia}? Decime el tema, o pegá tus apuntes, y elegí: te lo explico cortito o te tomo preguntas."
     if r := cocina.contestar(p):
         return r
     if "dia de la madre" in p and pais != "Uruguay":   # en cada país es otro día

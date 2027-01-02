@@ -600,7 +600,58 @@ _RECETA = re.compile(r"\brecetas? (?:de|para)\b|\bcomo (?:se )?(?:hago|hace|hace
 
 def avisos(pedido):
     p = _llano(pedido)
-    return [a for patron, a in AVISOS if patron.search(p)]
+    return [a for patron, a in AVISOS if patron.search(p) and not (a.startswith("SALUD") and _AVISA_QUE.search(p) and not _QUE_TOMO.search(p))]
+
+
+# «Decile a mi jefe que estoy con fiebre» pide un mensaje, no un consejo médico.
+_AVISA_QUE = re.compile(r"\b(?:decile|deciles|avisale|avisales|ponele|pone que|que diga|(?:mensaje|mail|correo|nota|justificativo|whatsapp) (?:para|a|al|que)|escrib\w+ (?:un|una|a|al)|falt(?:o|ar|e)\b.{0,20}\b(?:trabajo|liceo|escuela))\b")
+_QUE_TOMO = re.compile(r"\bque (?:tomo|puedo tomar|hago|me tomo|le doy)\b")
+_CAMBIA_TEXTO = re.compile(r"^\W*(?:no,? |pero |y |mejor |bueno |dale |ahora )*(?:mejor )?(?:decile|deciles|pone(?:le|lo)?|agrega(?:le)?|cambia(?:le|lo)?|saca(?:le)?|que diga|mas (?:corto|largo|formal|simple|amable|serio)|menos \w+|hacelo|otra version|otro)\b")
+_EJERCICIO = re.compile(r"\b(?:dame|haceme|pone(?:me)?|otro|quiero|a ver) (?:un |otro )?(?:ejercicio|problema|ejemplo para (?:hacer|resolver))\b|^\W*(?:un |otro )ejercicio\b")
+_NO_ENTENDI = re.compile(r"^\W*(?:la verdad )?(?:no (?:lo |la |te )?(?:entendi|entiendo)|sigo sin entender|no me quedo claro|me perdi|explicamelo (?:mejor|mas facil|de nuevo))(?: nada| bien| mucho| eso)?\W*$")
+_ABURRIDO = re.compile(r"\b(?:aburrid[oa]s?|aburro|aburrimiento|embole|que plomo)\b")
+_VENDE = re.compile(r"\b(?:vender|vendo|precio|cobr\w+|cuanto (?:sale|pido))\b")
+
+
+def nota_sigue(pedido, antes):
+    """Lo que solo se entiende por lo que venía diciendo. `antes`: sus mensajes anteriores, del más viejo al más nuevo."""
+    p, previos = _llano(pedido).strip(), [_llano(x) for x in antes][-4:]
+    if len(p) > 160:
+        return ""
+    if previos and len(p) < 90 and _CAMBIA_TEXTO.search(p) and any(tarea_de(x) == "texto" for x in previos):
+        return ("\n\n(Nota de Timai, no la menciones: está corrigiendo el texto que le escribiste recién. Devolvé SOLO ese texto cambiado, listo para copiar, sin consejos ni comentarios. "
+                "Si es para avisar que está enfermo, no des recomendaciones de salud: es un mensaje para otra persona.)")
+    if _EJERCICIO.search(p) and len(p) < 90 and not re.search(r"\b(?:[2-9]|dos|tres|cuatro|cinco|diez|varios|unos|ejercicios)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: poné UN solo ejercicio corto, con UNA sola pregunta y números chicos, sobre lo último que venían viendo. Sin pistas ni la solución. Cerrá con «¿Cuánto te da?» o parecido.)")
+    if previos and len(p) < 70 and _EJERCICIO.search(previos[-1]) and not re.search(r"\?|\b(?:no (?:se|entiendo|entendi)|otro|ayuda|pista|como|gracias|chau)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: es su respuesta al ejercicio que le diste recién. Antes de contestar, resolvelo vos desde cero, paso a paso, y compará los dos resultados. Puede estar MAL: nunca digas que está bien por amabilidad ni acomodes la cuenta para que dé. "
+                "Escribí primero la cuenta en dos o tres renglones cortos y recién después si su resultado coincide. Si está mal, decile con buena onda en qué paso puede haberse confundido. Sin tablas ni títulos. Cerrá ofreciendo otro.)")
+    if previos and _NO_ENTENDI.search(p) and len(p) < 60:
+        return ("\n\n(Nota de Timai, no la menciones: no entendió lo anterior: no lo repitas ni lo cuentes entero otra vez. Elegí SOLO la primera idea, la más básica, y explicala distinto, con una cosa de todos los días. Como mucho seis renglones, sin títulos, tablas, fórmulas ni palabras técnicas. "
+                "Cerrá con una pregunta fácil para ver si esa parte quedó clara.)")
+    if previos and re.search(r"\bno quiero (?:hacer |dar )?(?:descuentos?|promos?|promociones|rebajas?)\b", " ".join(previos + [p])) and len(p) < 120:
+        return ("\n\n(Nota de Timai, no la menciones: dijo que NO quiere descuentos. Regalar algo, «sin costo» o «gratis» también es un descuento: no lo ofrezcas. Si pide ideas, dale tres cortas y concretas. "
+                "Si pide un texto, escribí uno de dos o tres frases, natural, que no prometa servicios, regalos ni horarios que no contó; dejá entre [corchetes] lo que falte.)")
+    if re.search(r"\bque (?:puedo |podemos |podria )?(?:cocin\w+|com\w+|hago de (?:comer|cenar|almorzar))(?: hoy| esta noche| de rico| rapido)?\W*$", p):
+        return ("\n\n(Nota de Timai, no la menciones: no sabés qué tiene en casa. Nombrá tres comidas fáciles y comunes de acá, un renglón cada una, sin receta, y preguntale qué tiene en la heladera para armarle una con eso.)")
+    if previos and any(re.search(r"\b(?:cocin\w+|comer|cenar|almorzar|receta)\b", x) for x in previos) and len(p) < 120:
+        return ("\n\n(Nota de Timai, no la menciones: siguen con la comida de hoy. Usá SOLO lo que dijo que tiene, más aceite, sal y agua; no agregues nada más, ni como opcional. Respetá lo que dijo que no tiene y para cuántos es, con cantidades que alcancen: por persona, media taza de arroz crudo y un huevo, o parecido. "
+                "Si solo corrige un dato, no cambies de plato: ajustalo. Ingredientes en un renglón y hasta cinco pasos cortos. Sin tablas.)")
+    amigo = r"\b(?:me peleé|me pelee|nos peleamos|discuti|me dejo en visto|me clavo el visto|no me habla|me ignora)\b"
+    if re.search(amigo, p) and len(p) < 90:
+        return ("\n\n(Nota de Timai, no la menciones: cuenta algo que le duele. Contestá como alguien cercano, en dos frases cortas, sin consejos de manual ni «estoy acá para vos», y hacele UNA pregunta sobre lo que pasó.)")
+    if previos and any(re.search(amigo, x) for x in previos) and re.search(r"\bque le (?:escribo|digo|pongo|mando|contesto)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: dale dos mensajes cortos para elegir, como los escribiría alguien por WhatsApp acá: uno para aflojar y otro para pedir hablar. Nada de reclamarle que no contestó ni que dejó en visto. Después, un solo renglón: que mande uno y le dé tiempo.)")
+    if _ABURRIDO.search(p) and len(p) < 60:
+        return ("\n\n(Nota de Timai, no la menciones: está aburrido y quiere charla, no una tarea. Nada de código, páginas ni proyectos. Una frase con onda y tres cosas cortas para elegir, que se puedan hacer ya: una adivinanza, un cuento de miedo de un minuto inventado por los dos, o salir a hacer algo con lo que tenga en casa.)")
+    if any(_ABURRIDO.search(x) for x in previos[-2:]) and len(p) < 60:
+        return ("\n\n(Nota de Timai, no la menciones: estaba aburrido y te deja elegir. No preguntes más ni hagas código, páginas ni listas: arrancá vos. Si no eligió otra cosa, contale UNA adivinanza corta, conocida y fácil, sin dar la respuesta, y decile que si se rinde te avise.)")
+    if previos and any(_VENDE.search(x) for x in previos) and len(p) < 90 and re.search(r"\d", p):
+        return ("\n\n(Nota de Timai, no la menciones: sigue la misma cuenta de lo que vende. Pesos uruguayos, con $ adelante: $ 900. Usá SOLO los números que te dio en la charla y repasá la división. Como mucho cinco renglones, sin tablas, títulos ni fórmulas. "
+                "Si todavía no te dijo cuánto quiere ganar por hora, decile cuánto le queda por hora con un precio redondo y preguntale si le cierra. Si te pregunta por un precio, decile derecho: lo que entra, lo que queda después de los gastos, y cuánto es por hora de trabajo.)")
+    if re.search(r"\b(?:mensaje|mail|correo|escrib\w+|avisale)\b", p) and re.search(r"\b(?:jef[ea]|patron\w*|encargad[oa]|supervisor\w*|profesor\w*|profe|maestr[oa]|direccion)\b", p) and re.search(r"\b(?:no (?:puedo|voy|podre|pude)|falt\w+|llego tarde|enferm\w+|fiebre)\b", p):
+        return ("\n\n(Nota de Timai, no la menciones: un mensaje corto de WhatsApp, natural, de dos o tres frases, que empiece con «Hola [nombre]». Si no contó por qué falta, no inventes un motivo: dejá [motivo]. No prometas cosas que no dijo, como trabajar a distancia. Solo el mensaje y, abajo, un renglón si falta completar algo. Sin consejos de salud.)")
+    return ""
 
 
 def instrucciones(pedido, con_pagina=False, pc="", modo="", amplio=False, nuevo=True, arte=True):

@@ -15,7 +15,7 @@ import re
 import threading
 from datetime import datetime, timedelta
 
-from . import creativo, crisis, lectura, paginas, voseo
+from . import alinstante, creativo, crisis, lectura, paginas, voseo
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -428,10 +428,17 @@ def charlar(ia, mensajes, extra="", memoria=(), senalado="", con_pagina=False, p
     tope = int(ia.contexto * 0.5) if ia.contexto > 30000 else min(libre, 9000 if _con_archivos(mensajes) is not None and not con_pagina else 6000)
     leido = {}
     viaja = [{"role": "system", "content": sistema}, *historial(mensajes, ia, tope, max(0, libre - 1500) if con_pagina else 0, mirando, senalado, leido)]
-    nota = "" if con_pagina else creativo.nota_final(pedido)
+    nota = "" if con_pagina else (creativo.nota_sigue(pedido, [m.get("texto") or "" for m in mensajes[:-1] if m["rol"] == "yo"]) or creativo.nota_final(pedido))
     if fuentes and buscador_dice_estudio(extra):   # lejos de la pregunta no le hace caso y rellena de memoria
-        nota += ("\n\n(Nota de Timai, no la menciones: usá SOLO los hechos, fechas y nombres que están en lo que traje de la enciclopedia. Si algo no está ahí, no lo digas."
-                 + (" Es su respuesta a lo que le preguntaste: decí primero si está bien o mal y por qué, y hacé la pregunta siguiente." if anterior and "?" in (anterior.get("texto") or "")
+        eligio = bool(anterior and alinstante.PIDIO_TEMA in (anterior.get("texto") or ""))   # contesta «¿qué tema entra?», no una pregunta del cuestionario
+        if re.search(r"\b(?:tom[aá](?:me|r)|cuestionario|preguntas|quiz)\b", pedido, re.I):
+            nota += ("\n\n(Nota de Timai, no la menciones: las preguntas van en UN solo bloque ```visual de tipo quiz, con las claves p, bien, mal y porque. "
+                     "Nunca escribas las preguntas con la respuesta a la vista. Antes del bloque, una frase; después, nada.)")
+        elif eligio:
+            nota += ("\n\n(Nota de Timai, no la menciones: ese es el tema del escrito. Explicáselo en cinco puntos cortos, de lo más importante, en orden de fechas y con palabras simples. "
+                     "Cerrá ofreciendo tomarle preguntas.)")
+        nota += ("\n\n(Nota de Timai, no la menciones: arriba, en las instrucciones, está lo que traje de la enciclopedia, marcado [1], y es de este tema. Usá SOLO esos hechos, fechas y nombres; lo que no esté ahí, no lo digas. Si falta justo lo que pregunta, decí «eso no lo encontré en la enciclopedia»: la persona no te mandó ninguna información."
+                 + (" Es su respuesta a lo que le preguntaste: decí primero si está bien o mal y por qué, y hacé la pregunta siguiente." if anterior and not eligio and "?" in (anterior.get("texto") or "")
                     and "?" not in pedido and not re.match(r"\W*(?:y |qu|c[oó]mo|cu[aá]|d[oó]nde|por qu|explic|cont|dec|hac|tom|dame)", pedido, re.I) else "") + ")")
     if fuentes and re.search(r"\b(?:hoy|ayer|anoche|anteayer)\b", pedido, re.I):   # contaba como «de ayer» un partido de hacía tres semanas
         a = (ahora or datetime.now())
@@ -535,7 +542,10 @@ def _con_freno(trozos, parar):
 def transmitir(ia, mensajes, max_tokens, pensar, parar, filtrar=True, tarea="", emojis=False, de_vos=False):
     filtro, completo, vos = Filtro(emojis), [], voseo.AlVuelo() if de_vos else None
     trozos = ia.transmitir(mensajes, max_tokens=max_tokens, pensar=pensar, parar=parar, tarea=tarea)
+    guaranies = any("₲" in str(m["content"]) or "guaran" in str(m["content"]).lower() for m in mensajes if m["role"] == "user")
     for trozo in _con_freno(trozos, parar) if parar else trozos:
+        if not guaranies:   # a veces le pone el signo de Paraguay a los pesos
+            trozo = trozo.replace("₲", "$")
         completo.append(trozo)
         v = filtro.pasar(trozo) if filtrar else trozo
         v = vos.pasar(v) if vos else v
